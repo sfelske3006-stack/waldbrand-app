@@ -735,13 +735,49 @@ button, select, input, textarea { font: inherit; color: inherit; }
 }
 .tool.active { background: var(--info); color: #fff; border-color: var(--info); }
 .tool.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Ein-/Ausklappen der Werkzeugleiste (0.9.1). Das Suchfeld bleibt immer sichtbar, nur dieser
+   Block klappt weg; Begründung in index.html. Trefferfläche wie alle Knöpfe: --tap.
+   `display: contents` (ausgeklappt): Der Block erzeugt KEINEN eigenen Kasten, die Knöpfe laufen im
+   Umbruch von `.maptools` mit. Als eigener Flex-Kasten belegte er eine zusätzliche Zeile – die
+   Leiste wurde dadurch 172 statt 112 px hoch, „Auf Lage zoomen“ geriet unter das Windfeld und war
+   nicht mehr anklickbar (im E2E-Test aufgefallen). */
+.maptools-btns { display: contents; }
+.maptools-btns[hidden] { display: none; }
+.tool-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; }
+.tool-chev {
+  flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid currentColor; transition: transform .12s linear;
+}
+.tool-toggle[aria-expanded="false"] .tool-chev { transform: rotate(-90deg); }
+@media (max-width: 520px) { .tool-toggle-txt { display: none; } }
 .maphint {
   position: absolute; z-index: 800; left: 12px; bottom: 12px; max-width: min(520px, calc(100% - 24px));
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 14px; font-weight: 600;
 }
+/* Hinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ (0.9.1).
+   LAGE AUF DER KARTE: oben MITTE. Die vier Ecken sind alle belegt – oben links die Werkzeugleiste,
+   oben rechts der Ebenenschalter von Leaflet, unten links Windfeld, Maßstab und Zoom, unten rechts
+   die Legende. Oben rechts platziert (erster Entwurf) hat der Hinweis den Legendenkasten und die
+   Darstellungsknöpfe „Konturen/Raster 25 m“ überdeckt und unklickbar gemacht (im E2E-Test
+   aufgefallen). Die Mitte ist frei: die Werkzeugleiste hat dort keine Bedienelemente. */
+.mapoffview {
+  position: absolute; z-index: 800; left: 50%; transform: translateX(-50%); top: 12px;
+  max-width: min(420px, calc(100% - 40px));
+  background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px;
+  padding: 8px 10px; font-size: 13px; font-weight: 600;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+}
+.mapoffview .btn { min-height: var(--tap, 44px); white-space: nowrap; }
+@media (max-width: 760px) { .mapoffview { grid-template-columns: 1fr; justify-items: start; } }
+/* HÖHENSCHRANKE (0.9.1): Der Kasten nimmt die Legenden der Prognose, der Rückzugsflächen und – nur
+   bei offenem Reiter „Wasser“ – des Wassermoduls auf. Ohne Schranke wuchs er in einer vollen Lage
+   auf 837 px und verdeckte bei 854 px Kartenhöhe fast die ganze rechte Kartenseite. Jetzt höchstens
+   60 % der Kartenhöhe mit eigenem Rollbalken; die Darstellungsknöpfe „Konturen/Raster“ stehen oben
+   und bleiben damit immer erreichbar. */
 .legend {
   position: absolute; z-index: 700; right: 12px; bottom: 28px; background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 3px; max-width: 250px;
+  max-height: 60%; overflow-y: auto; overscroll-behavior: contain;
 }
 .lg-title { font-weight: 700; }
 .lg-row { display: flex; align-items: center; gap: 8px; }
@@ -860,7 +896,9 @@ td.num, th.num { text-align: right; }
 .ready-label { background: #fff; color: #6a1b9a; border: 2px dotted #6a1b9a; border-radius: 4px; padding: 0 5px; font-weight: 800; font-size: 12px; white-space: nowrap; }
 .sw-ready { background: transparent; border: 0; border-top: 3px dotted #6a1b9a; height: 0; }
 .line-label { background: #6a1b9a; color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 1px 6px; font-weight: 800; white-space: nowrap; }
-.gps-marker { width: 22px; height: 22px; border-radius: 50%; background: #1e88e5; border: 4px solid #fff; box-shadow: 0 0 0 2px #000; }
+/* Beschriftung, für die die Entzerrung keinen freien Platz gefunden hat (0.9.1). Gilt nur für die
+   Wassermarker-Beschriftungen (Rang 3); Einsatzbeschriftungen bleiben immer stehen. */
+.wb-label-off { display: none !important; }
 
 /* Geländewind */
 .tw-box { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; display: grid; gap: 8px; margin: 0; min-width: 0; }
@@ -1009,6 +1047,23 @@ td.num, th.num { text-align: right; }
 }
 @media print { .sx-box { display: none !important; } }
 
+/* ---------------------------------------------------------- Ortsnamen im Luftbild (neu in 0.9.1)
+   Festlegung des Auftraggebers vom 29.11.2026: Im Luftbild muss lesbar sein, welcher Ort zu sehen
+   ist. LESBARKEIT AUF DEM LUFTBILD: heller Textkern mit dunkler Kontur – keine schwarze Schrift auf
+   dunklem Wald und kein deckender Kasten, der das Bild verdeckt. Die Kontur wird mit vier
+   text-shadow-Richtungen gezeichnet (paint-order/-webkit-text-stroke liegt bei HTML-Text je nach
+   Browser hinter dem Text und frisst dünne Buchstaben auf).
+   Die Namen sind nicht anklickbar: pointer-events bleiben aus, damit sie nichts auf der Karte
+   blockieren. Sie haben den niedrigsten Vorrang und entfallen bei Überdeckung (.sx-ortname-off). */
+.sx-ortname {
+  display: inline-block; white-space: nowrap; pointer-events: none;
+  color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .02em;
+  text-shadow:
+    0 0 3px #000, 0 0 3px #000,
+    1.5px 0 1px #000, -1.5px 0 1px #000, 0 1.5px 1px #000, 0 -1.5px 1px #000;
+}
+.sx-ortname.sx-ortname-off { display: none; }
+
 /* css/water.css */
 /* Modul Wasserversorgung – Oberfläche. Ergänzt css/app.css (gleiche Variablen, gleicher Dark/Light-Mechanismus).
    Tablet-tauglich: Bedienelemente mindestens --tap hoch, Schriftgrößen >= 15 px, hoher Kontrast für Sonnenlicht. */
@@ -1116,13 +1171,22 @@ td.num, th.num { text-align: right; }
   position: absolute; right: -7px; top: -9px; background: var(--warn-bg); color: var(--warn-ink);
   border: 1px solid var(--warn-ink); border-radius: 50%; width: 15px; height: 15px; font-size: 11px; line-height: 13px; text-align: center;
 }
+/*
+ * Rollen als KURZWORT statt Buchstabe (0.9.1, Festlegung Auftraggeber 29.11.2026):
+ * Riegel, Objekt, Pumpe, Verstärker. Form und Maße wie die vorhandenen Fahrzeug- und
+ * Linienbeschriftungen (.veh-marker, .line-label in css/app.css): abgerundetes Feld, kein
+ * aufgeblasener Kreis. Farbgebung unverändert: --accent für Abnehmer, --w-hose für Pumpen.
+ */
+.wcons, .wpump {
+  display: inline-block; white-space: nowrap; font-weight: 800; border-radius: 4px;
+}
 .wcons {
-  width: 26px; height: 26px; display: grid; place-items: center; font-weight: 900; font-size: 13px;
-  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--ink); border-radius: 50%;
+  font-size: 12px; padding: 1px 6px;
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--ink);
 }
 .wpump {
-  width: 22px; height: 22px; display: grid; place-items: center; font-weight: 900; font-size: 12px;
-  background: var(--surface); color: var(--w-hose); border: 2px solid var(--w-hose); border-radius: 50%;
+  font-size: 11px; padding: 1px 5px;
+  background: var(--surface); color: var(--w-hose); border: 2px solid var(--w-hose);
 }
 
 /* Becken mit Füllstandsanzeige */
@@ -1182,6 +1246,18 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
   .w-chart { max-height: 120px; }
   .w-det[open] summary ~ * { display: block; }
 }
+
+/* ---------------------------------------------------------------- Kartenlegende (neu in 0.9.1)
+   Bis 0.9.0 gab es keine Legende für die Wassermarker; die Buchstaben „R“, „O“, „P“ und „V“ waren
+   nirgends nachschlagbar. Aufbau wie die Legende der Rückzugsflächen (css/safearea.css). */
+.w-lg { display: grid; gap: 3px; font-size: 12px; line-height: 1.35; margin-top: 6px; }
+.w-lg-title { font-weight: 700; }
+.w-lg-row { display: flex; gap: 6px; align-items: center; }
+.w-lg-row .wcons, .w-lg-row .wpump { flex: none; }
+.w-lg-sw { width: 20px; height: 0; flex: none; }
+.w-lg-hose { border-top: 5px solid var(--w-hose); }
+.w-lg-route { border-top: 3px dashed var(--w-route); }
+.w-lg-note { color: var(--muted); font-size: 11px; }
 
 /* css/safearea.css */
 /* Safe Areas und Fluchtwege – Darstellung.
@@ -1337,7 +1413,24 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
 .wb-wind.manual { border: 2px solid var(--accent, #b3261e); }
 /* Zwei feste Zeilen: die Kennzeichnung erscheint/verschwindet, ohne das Element zu verschieben
    (sonst wandert der Drehpunkt des Pfeils mitten im Ziehen). */
-.wb-wind-head { display: grid; gap: 2px; justify-items: start; }
+.wb-wind-head { display: grid; gap: 2px; justify-items: stretch; }
+/* Ein-/Ausklappen (Festlegung Auftraggeber 29.11.2026). Die Schaltfläche ist so hoch wie die
+   übrigen Bedienflächen der App (--tap), damit sie mit Handschuhen zu treffen ist. */
+.wb-wind-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: var(--tap); padding: 0 6px; margin: 0;
+  background: transparent; color: inherit; border: 0; border-radius: 4px;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.wb-wind-toggle:hover { background: color-mix(in srgb, var(--ink, #111820) 8%, transparent); }
+.wb-wind-toggle:focus-visible { outline: 3px solid var(--focus, #0b4f8a); outline-offset: 2px; }
+.wb-wind-chev {
+  flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid currentColor; transition: transform .12s linear;
+}
+.wb-wind-toggle[aria-expanded="false"] .wb-wind-chev { transform: rotate(-90deg); }
+.wb-wind-body { display: grid; gap: 6px; }
+.wb-wind-body[hidden] { display: none; }
 .wb-wind-flag {
   background: var(--accent, #b3261e); color: var(--accent-ink, #fff);
   font-weight: 800; font-size: 11px; padding: 2px 6px; border-radius: 4px; letter-spacing: .02em;
@@ -1384,6 +1477,11 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
 .leaflet-control .wb-wind .wb-wind-check { min-height: 26px; font-size: 12px; }
 .leaflet-control .wb-wind .wb-wind-label { min-height: 2.5em; }
 .leaflet-control .wb-wind .wb-wind-note { font-size: 10.5px; line-height: 1.3; }
+/* Eingeklappt: nur Kopfzeile mit Kennzeichnung, Pfeil und der Kurztext (Richtung/Stärke).
+   Der Pfeil bleibt in voller Trefferfläche bedienbar (Ziehen und Pfeiltasten). Die Höhenschranke
+   entfällt, weil nichts mehr überlaufen kann. */
+.leaflet-control .wb-wind.collapsed { max-height: none; overflow: visible; }
+.wb-wind.collapsed .wb-wind-label { min-height: 0; }
 
 /* ------------------------------------------------------------------ Ziehen von Fahrzeugen */
 .wb-veh-handle {
@@ -1568,7 +1666,7 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
 }
 
 </style>
-<script>window.WB_VERSION = "0.9.0-prototyp"; window.WB_ASSET = function (p) { return p; };</script>
+<script>window.WB_VERSION = "0.9.1-prototyp"; window.WB_ASSET = function (p) { return p; };</script>
 
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
@@ -1599,15 +1697,34 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
           <div id="sx-status" class="sx-status" role="status" aria-live="polite" hidden></div>
           <div id="sx-card" class="sx-card" role="region" aria-label="Gewählter Suchtreffer" aria-live="polite" hidden></div>
         </div>
-        <button id="btn-draw" class="tool" type="button">Brandfläche zeichnen</button>
-        <button id="btn-point" class="tool" type="button">Zündpunkt + Radius</button>
-        <button id="btn-undo" class="tool" type="button" hidden>Letzten Punkt entfernen</button>
-        <button id="btn-finish" class="tool primary" type="button" hidden>Fläche fertig</button>
-        <button id="btn-clear" class="tool" type="button">Fläche löschen</button>
-        <button id="btn-gps" class="tool" type="button">Mein Standort</button>
-        <button id="btn-addwater" class="tool" type="button">Entnahmestelle setzen</button>
+        <!-- EIN-/AUSKLAPPEN (0.9.1, Festlegung Auftraggeber 29.11.2026).
+             ENTSCHEIDUNG: Das Suchfeld bleibt sichtbar, nur die Knöpfe klappen weg.
+             BEGRÜNDUNG: Im Einsatz wird am häufigsten gesucht. Eine Lupe, die das Feld erst
+             aufzieht, kostet einen zusätzlichen Griff und blendet genau die Eingabe aus, die
+             gebraucht wird; dazu wäre sie mit Handschuhen ein zweites Ziel. Das Suchfeld ist
+             zugleich das schmalste Element der Leiste – es sichtbar zu lassen kostet kaum
+             Kartenfläche, während die sechs Knöpfe über die ganze Breite laufen. -->
+        <button id="btn-tools-toggle" class="tool tool-toggle" type="button" aria-expanded="true" aria-controls="maptools-btns"
+          title="Werkzeuge ein- oder ausklappen (Suchfeld bleibt immer bedienbar)">
+          <span class="tool-chev" aria-hidden="true"></span><span class="tool-toggle-txt">Werkzeuge</span>
+        </button>
+        <div id="maptools-btns" class="maptools-btns">
+          <button id="btn-draw" class="tool" type="button">Brandfläche zeichnen</button>
+          <button id="btn-point" class="tool" type="button">Zündpunkt + Radius</button>
+          <button id="btn-undo" class="tool" type="button" hidden>Letzten Punkt entfernen</button>
+          <button id="btn-finish" class="tool primary" type="button" hidden>Fläche fertig</button>
+          <button id="btn-clear" class="tool" type="button">Fläche löschen</button>
+          <button id="btn-addwater" class="tool" type="button">Entnahmestelle setzen</button>
+          <button id="btn-fit" class="tool" type="button" title="Ansicht bewusst auf Brandfläche und Prognose setzen">Auf Lage zoomen</button>
+        </div>
       </div>
       <div id="map-hint" class="maphint" hidden></div>
+      <!-- Dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht (0.9.1).
+           Kein Zwangszoom: der Ausschnitt bleibt, wo der Anwender ihn hingestellt hat. -->
+      <div id="map-offview" class="mapoffview" hidden role="status">
+        <span id="map-offview-text"></span>
+        <button type="button" class="btn small" id="btn-offview-fit">Auf Lage zoomen</button>
+      </div>
       <div class="legend" id="legend" aria-label="Legende">
         <div class="lg-title">Legende Prognose</div>
         <div class="lg-mode" role="radiogroup" aria-label="Darstellung der Prognose">
@@ -1627,6 +1744,9 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
           <div class="lg-note">Pfeil = lokale Windrichtung, Farbe = Faktor lokal/synoptisch (10 m), vereinfachte Geländekorrektur, kein Strömungsmodell.</div>
         </div>
         <div id="sa-legend"></div>
+        <!-- Legende des Wassermoduls (neu in 0.9.1): nennt die vier Rollen Riegel, Objekt, Pumpe
+             und Verstärker im Klartext. Wird von js/water-ui.js gefüllt, sobald das Modul läuft. -->
+        <div id="w-legend"></div>
       </div>
     </section>
 
@@ -1645,8 +1765,9 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
           <p id="poly-status" class="muted">Noch keine Fläche. „Brandfläche zeichnen“ und Punkte auf der Karte antippen.</p>
           <div class="row">
             <label for="sel-radius">Startradius Zündpunkt</label>
-            <select id="sel-radius"><option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
+            <select id="sel-radius" aria-describedby="radius-hint"><option value="10">10 m</option><option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
           </div>
+          <p id="radius-hint" class="muted small">Die Rechenauflösung beträgt 25 m: ein Startradius unter 25 m wird auf <b>eine ganze Rasterzelle (25 × 25 m = 625 m²)</b> aufgerundet. 10 m liefert deshalb dasselbe Startfeld wie jeder Radius bis etwa 15 m.</p>
         </section>
 
         <section class="card" id="sec-wetter">
@@ -1934,12 +2055,22 @@ window.APP_CONFIG = {
  * Jede Zahl hier ist eine ANNAHME, solange sie nicht mit Feuerwehr/Forst
  * (z. B. Landesbetrieb Wald und Holz NRW) abgestimmt ist. Siehe docs/assumptions.md.
  * Änderungen hier erhöhen PARAMS.version.
+ *
+ * FESTLEGUNGEN DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026 – KEINE ANNAHMEN,
+ * in 0.9.1 umgesetzt. Die früheren Werte stehen mit Datum als überholt daneben:
+ *   1. safearea.ssdFlameFactor = 6 (vorher 4)              – Sicherheitsabstand der Rückzugsflächen
+ *   2. Rollentrennung Bereitstellungsraum / Wasserversorgung – js/rollen.js (kein Zahlenwert)
+ *   3. suggestions.sectionPerVehicleM = 100 (vorher 300)   – Linienabschnitt je Fahrzeug
+ *      dazu suggestions.maxVehiclesPerLine = 12 (vorher 4) – abgeleitet, Begründung unten
+ *   4. suggestions.setupMin = 20 (vorher 45)               – Aufbauzeit nach Ankunft
+ *   5. suggestions.lineMinLeadMin = 30 (UNVERÄNDERT, am 29.11.2026 ausdrücklich bestätigt)
+ *   6. wasser.becken.maxEntleerer = 3 (vorher 1)           – js/water-params.js
  */
 (function (root) {
   const TPA = 0.0459137; // 1 ton/acre (US short ton) in lb/ft²
 
   const PARAMS = {
-    version: "0.9.0-prototyp",
+    version: "0.9.1-prototyp",
     modelName: "Rothermel-1972-Raster-MTT (vereinfachte Eigenimplementierung)",
 
     // Prognosehorizonte in Stunden (Spezifikation 2.3)
@@ -2158,8 +2289,16 @@ window.APP_CONFIG = {
       // SEIT 0.4.0 NUR NOCH ERSATZWERT: Die Bereitschaft wird aus der geschätzten Anfahrt der Fahrzeuge
       // (PARAMS.anfahrt) berechnet. 30 min gelten nur, wenn kein Fahrzeug eine Wachenkoordinate hat.
       anfahrtMin: 30,
-      // Annahme: Aufbau einer Riegelstellung (Schlauchleitungen, Stellung beziehen) (min), offen
-      setupMin: 45,
+      // Aufbau einer Riegelstellung (Schlauchleitungen, Stellung beziehen) in min.
+      // FESTLEGUNG AUFTRAGGEBER 29.11.2026: 20 min (Schnellangriff, kurze Schlauchstrecke).
+      // Überholt: 45 min (Annahme bis 0.9.0, nicht abgestimmt).
+      // WICHTIG, kein Doppelansatz: Für die Fahrzeuge der eigenen Wehr gilt im Gemeindegebiet die
+      // Bereitschaftsvorgabe bereitschaftEigeneWehr (25/40 min GESAMT inkl. Ausrücken, Anfahrt UND
+      // Aufbau). Dispatch.readiness() gibt dort den Vorgabewert unverändert zurück und addiert
+      // setupMin NICHT (js/dispatch.js, Zweig `if (own) { if (teil && teil.teil) ... }`). setupMin
+      // wird nur addiert, wo keine Vorgabe greift: Fahrzeuge anderer Kommunen und Einsatzort
+      // außerhalb des Gemeindegebiets. Siehe docs/assumptions.md.
+      setupMin: 20,
       // Annahme: Aufbau Objektschutz (kürzere Leitungen am Objekt) (min), offen
       objectSetupMin: 15,
       // Annahme: Sicherheitspuffer Fahrzeugstandort: früheste Ankunft der Front (einzelner Lauf) muss
@@ -2168,8 +2307,11 @@ window.APP_CONFIG = {
       // Annahme: Mindestabstand Fahrzeug zum "möglich"-Bereich 1 h (m)
       vehicleMinDistM: 100,
       // --- Riegellinien ---
-      // Annahme: Mindest-Wirkzeit an der Linie nach Einsatzbereitschaft (min). Geprüft wird gegen die
-      // "möglich"-Zone zum Zeitpunkt Bereitschaft + Wirkzeit (75 + 30 = 105 min). 0 = nur Bereitschaft.
+      // Mindest-Wirkzeit an der Linie nach Einsatzbereitschaft (min). Geprüft wird gegen die
+      // "möglich"-Zone zum Zeitpunkt Bereitschaft + Wirkzeit. 0 = nur Bereitschaft.
+      // AM 29.11.2026 VOM AUFTRAGGEBER AUSDRÜCKLICH BESTÄTIGT: 30 min bleiben unverändert.
+      // (Mit setupMin 20 statt 45 liegt der Prüfzeitpunkt damit früher, die Prüfung selbst ist
+      // unverändert streng: die Linie muss zum Zeitpunkt Bereitschaft + 30 min außerhalb liegen.)
       lineMinLeadMin: 30,
       // Annahme: Mindestabstand jeder Linienzelle zur "möglich"-Zone zum Prüfzeitpunkt (m)
       lineClearanceM: 50,
@@ -2191,14 +2333,25 @@ window.APP_CONFIG = {
         forest_edge_broadleaf: 0.4,
       },
       // --- Fahrzeugzuordnung ---
-      // Annahme: wirksamer Linienabschnitt je Löschfahrzeug (m), z. B. Schlauchleitung nach beiden Seiten
-      // vom Standort; Anzahl Fahrzeuge je Linie = Linienlänge / Abschnitt (aufgerundet)
-      sectionPerVehicleM: 300,
-      maxVehiclesPerLine: 4,
+      // Wirksamer Linienabschnitt je Löschfahrzeug (m), z. B. Schlauchleitung nach beiden Seiten
+      // vom Standort; Anzahl Fahrzeuge je Linie = Linienlänge / Abschnitt (aufgerundet).
+      // FESTLEGUNG AUFTRAGGEBER 29.11.2026: 100 m. Überholt: 300 m (Annahme bis 0.9.0).
+      sectionPerVehicleM: 100,
+      // Obergrenze Fahrzeuge je Linie. ABGELEITET aus der Festlegung vom 29.11.2026, keine eigene
+      // Festlegung des Auftraggebers: Mit 300 m je Fahrzeug und 4 Fahrzeugen konnte eine Linie bis
+      // 4 × 300 m = 1.200 m besetzt werden. Bei 100 m je Fahrzeug deckt derselbe Deckel nur noch
+      // 4 × 100 m = 400 m – die App hätte eine Abdeckung behauptet, die es nicht gibt. 12 hält die
+      // bisher erreichbare Linienlänge: 12 × 100 m = 1.200 m. Längere Linien bleiben unvollständig
+      // besetzt; die Lücke wird als Warnung ausgegeben (js/suggest.js, Hinweis „Lücke“), nicht
+      // weggerechnet. Mit der Feuerwehr zu klären: Personalbedarf von 12 Fahrzeugen je Linie.
+      maxVehiclesPerLine: 12,
       // ANNAHME (0.4.2, NICHT fachlich belegt): sind nach der Grundbesetzung (Linienlänge / sectionPerVehicleM)
-      // noch rechtzeitig einsatzbereite Löschfahrzeuge übrig, wird die Linie bis maxVehiclesPerLine dichter
-      // besetzt (Verstärkung/Ablösung), statt die Fahrzeuge als Reserve zu parken. Mit der Feuerwehr klären:
-      // wirksamer Abschnitt je Fahrzeug und sinnvolle Mindestbesetzung je Linie (offen).
+      // noch rechtzeitig einsatzbereite Löschfahrzeuge übrig, werden offen gebliebene Abschnitte
+      // nachbesetzt (Verstärkung/Ablösung), statt die Fahrzeuge als Reserve zu parken.
+      // GEÄNDERT in 0.9.1: Die Nachbesetzung geht nur noch bis zur Grundbesetzung der Linie
+      // (Linienlänge / sectionPerVehicleM), nicht mehr bis maxVehiclesPerLine. Mit 100 m je Fahrzeug
+      // und Deckel 12 hätte die alte Regel 12 Fahrzeuge auf eine 250 m lange Linie gestellt.
+      // Mit der Feuerwehr klären: wirksamer Abschnitt je Fahrzeug und Ablösungsbedarf (offen).
       lineReinforceToMax: true,
       // ANNAHME (0.4.2): zweite Riegelstellung (Auffanglinie) für die ZWEITE Bereitschaftsstufe, wenn
       // Fahrzeuge für die vorderste Linie zu spät einsatzbereit sind (z. B. Löschzug im anderen Gemeindeteil:
@@ -2242,18 +2395,44 @@ window.APP_CONFIG = {
     safearea: {
       // Flammenlänge: Abbrandzeit t_res = 384/sigma (min, zu prüfen), Byram (1959) metrisch nach Alexander (1982)
       residenceTimeConst: 384, byramA: 0.0775, byramB: 0.46,
-      // Soll-Radius: 4 x Flammenlänge, mindestens 10 m Radius (= 20 m Breite) – Butler & Cohen (1998)
-      ssdFlameFactor: 4, minSsdM: 10,
-      // Hang-/Windzuschlag Δ = (1 + 7,5·tan) · (1 + 0,6·u/16,09 km/h), begrenzt auf 10 (ANNAHME, interpoliert)
+
+      // ---- Soll-Radius = ssdFlameFactor x Flammenlänge x Δ, mindestens minSsdM ----
+      // ssdFlameFactor ist die EINZIGE MASSGEBLICHE STELLE für den Faktor im ganzen Projekt.
+      // js/safearea.js enthält die Zahl bewusst NICHT mehr; SafeArea.DEFAULTS.ssdFlameFactor liest
+      // sie über einen Getter von hier. Wer den Faktor ändert, ändert ihn nur hier.
+      //
+      // FESTLEGUNG DES AUFTRAGGEBERS VOM 29.11.2026: 6 x Flammenlänge.
+      // Überholt: 4 x Flammenlänge (Butler & Cohen 1998, verwendet bis Version 0.9.0).
+      // Gestützt auf Page & Butler (2017), Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213:
+      // die empirische Auswertung von Entrapments hält die Vierfach-Regel für ZU KLEIN; 6 ist die
+      // Untergrenze des dort berichteten Bereichs. ES GIBT WEITERHIN KEINE BELEGTE DEUTSCHE VORGABE
+      // MIT ZAHLEN – die deutschen Regelwerke (LACES, Taschenkarte 423 SFS Bayern, Fachinfo 312)
+      // beschreiben den Sicherheitsbereich nur qualitativ.
+      ssdFlameFactor: 6,
+      // Mindestradius 10 m (= 20 m Breite) – Butler & Cohen (1998): „die meisten Sicherheitsflächen
+      // müssen breiter als 20 m sein“. WANDERT NICHT MIT: eigenständige untere Schranke aus derselben
+      // Quelle, kein Vielfaches der Flammenlänge. Sie greift nur bei sehr kleinen Flammenlängen und
+      // wird durch den größeren Faktor seltener bindend, nicht falsch.
+      minSsdM: 10,
+      // Hang-/Windzuschlag Δ = (1 + 7,5·tan) · (1 + 0,6·u/16,09 km/h), begrenzt auf 10 (ANNAHME, interpoliert).
+      // WANDERT NICHT MIT: Δ stammt aus Butlers Regel SSD = 8 · Δ · Vegetationshöhe und ist von der
+      // Wahl des Flammenlängen-Faktors unabhängig; der NWCG-Bereich 1–10 gilt unverändert.
       deltaSlopePerTan: 7.5, deltaWindPerRef: 0.6, windRefKmh: 16.09344, deltaMax: 10,
       // Zuschlag 10 ft je 20 Einsatzkräfte, 5 ft je Fahrzeug (USFS-Zusammenfassung 2019, Primärabgleich offen)
       addPer20PersonsM: 3.048, addPerVehicleM: 1.524, defaultPersons: 9, defaultVehicles: 1,
+      // ab 70 % des Soll-Radius „bedingt geeignet“ (ANNAHME). WANDERT MIT, weil relativ zum
+      // Soll-Radius definiert: mit 6 x statt 4 x steigt auch die Schwelle für „bedingt“ automatisch.
       conditionalFactor: 0.7,
-      // Kandidatensuche (alles ANNAHME)
+      // Kandidatensuche (alles ANNAHME).
+      // minAreaCells WANDERT NICHT MIT: das ist nur ein Vorfilter der Komponentensuche (kleiner als
+      // 4 Zellen = 2.500 m² wird nicht bewertet), keine Sicherheitsprüfung. Eine Erhöhung würde
+      // kleine Flächen VERSCHWINDEN lassen statt sie als „ungeeignet“ zu melden – das wäre eine
+      // Abschwächung der Prüfung. Zu kleine Flächen erscheinen weiter mit Status „ungeeignet“.
       minAreaCells: 4, maxAreas: 12, maxAreaDistM: 3000, blackAfterMin: 30, edgeShareMin: 0.05,
       // Fluchtwege (Fahrzeuggeschwindigkeiten OHNE BELEG, Fußweg nach Tobler 1993)
       roadKmh: 40, trackKmh: 20, slopeSlowK: 4, footOffPath: 0.6, reactionMin: 2, maxRouteMin: 60,
-      // Warnung (ANNAHME)
+      // Warnung (ANNAHME). WANDERT NICHT MIT: „knapp“/„kritisch“ bewerten die FLUCHTZEIT gegen die
+      // Ankunft der „möglich“-Front, nicht die Größe der Fläche. Der Soll-Radius geht dort nicht ein.
       bufferMin: 15, warnReserveMin: 10,
     },
   };
@@ -4398,6 +4577,38 @@ out center;`;
   }
 
   /**
+   * Wasserentnahmestellen aus den OSM-Rohdaten. RASTERUNABHÄNGIG (nur el.lat/el.lon bzw. der
+   * Mittelpunkt einer Gewässerfläche) und daher schon verfügbar, sobald OSM geladen ist – also
+   * BEVOR eine Prognose gerechnet wurde.
+   *
+   * FEHLERBEHEBUNG 0.9.1 (B, gemeldet vom Auftraggeber: „Wasserentnahmestellen trotz Häkchen
+   * unsichtbar“): Bis 0.9.0 gab es die Punkte ausschließlich als Teil von applyOsm(), also nur im
+   * Ergebnis eines Prognoselaufs. Die Kartenebene las sie aus S.run.osmApplied.waterPoints und war
+   * deshalb nach „OSM laden“ leer, obwohl die Daten vorlagen und das Häkchen gesetzt war.
+   * applyOsm() ruft diese Funktion auf – es gibt nur EINE Ableitung der Punkte.
+   */
+  function waterPointsOf(json) {
+    const waterPoints = [];
+    let n = 0;
+    for (const el of (json && json.elements) || []) {
+      const t = el.tags || {};
+      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+      if (lat === undefined || lon === undefined) continue;
+      if (t.emergency) { waterPoints.push({ id: `${el.type}/${el.id}`, lat, lon, kind: t.emergency, tags: t, source: "OSM", verified: false }); n++; }
+    }
+    // Gewässerflächen als mögliche Entnahmestellen (Mittelpunkt grob)
+    for (const el of (json && json.elements) || []) {
+      const t = el.tags || {};
+      if (el.type === "way" && t.natural === "water" && el.geometry && el.geometry.length > 2) {
+        const lat = el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length;
+        const lon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
+        waterPoints.push({ id: `way/${el.id}`, lat, lon, kind: t.water ? `Gewässer (${t.water})` : "Gewässer", tags: t, source: "OSM", verified: false });
+      }
+    }
+    return { waterPoints, entnahmestellen: n };
+  }
+
+  /**
    * Überträgt OSM-Daten auf das Raster. Verändert grid.fuel.
    * @returns {objects, candidates, drivable, waterPoints, stats}
    */
@@ -4480,24 +4691,15 @@ out center;`;
         g.fuel[i] = siedlungIdx; // Annahme: Gebäudezelle nicht brennbar gerechnet
         stats.gebaeude++;
       }
-      if (t.emergency) {
-        waterPoints.push({ id: `${el.type}/${el.id}`, lat, lon, kind: t.emergency, tags: t, source: "OSM", verified: false });
-        stats.entnahmestellen++;
-      }
     }
-    // Gewässerflächen als mögliche Entnahmestellen (Mittelpunkt grob)
-    for (const el of els) {
-      const t = el.tags || {};
-      if (el.type === "way" && t.natural === "water" && el.geometry && el.geometry.length > 2) {
-        const lat = el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length;
-        const lon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
-        waterPoints.push({ id: `way/${el.id}`, lat, lon, kind: t.water ? `Gewässer (${t.water})` : "Gewässer", tags: t, source: "OSM", verified: false });
-      }
-    }
+    // Entnahmestellen: EINE Ableitung für Karte und Wassermodul (siehe waterPointsOf).
+    const wp = waterPointsOf(json);
+    waterPoints.push(...wp.waterPoints);
+    stats.entnahmestellen = wp.entnahmestellen;
     return { objects, candidates, drivable, waterPoints, stats };
   }
 
-  const Osm = { buildQuery, fetchOsm, applyOsm, areaClass };
+  const Osm = { buildQuery, fetchOsm, applyOsm, areaClass, waterPointsOf };
   root.Osm = Osm;
   if (typeof module !== "undefined" && module.exports) module.exports = Osm;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -4565,6 +4767,52 @@ out center;`;
   }
 
   const fmt = (v, d = 1) => Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  // ------------------------------------------------------------------ Schreibweise der Ortsangaben
+  /*
+   * FESTLEGUNG AUFTRAGGEBER 29.11.2026: Ortskürzel und Ortsteilnamen werden mit großem
+   * Anfangsbuchstaben geschrieben („LF 10 Ru-Winterscheid“ statt „LF 10 ru-winterscheid“).
+   *
+   * BEFUND dazu: In data/fahrzeuge.json sind ALLE Anzeigefelder (bezeichnung, name, einheit,
+   * wache_name, kommune, adresse) bereits korrekt geschrieben. Kleingeschrieben sind dort nur die
+   * technischen KENNUNGEN (`id`, `wache`) sowie URLs und Domainnamen. Die Kleinschreibung, die der
+   * Auftraggeber auf dem Bildschirm sieht, entsteht also NICHT in den Daten, sondern in der
+   * Anzeige: dort wurde die Kennung als Ortsname ausgegeben.
+   *
+   * Die Kennungen dürfen NICHT umbenannt werden – sie sind an verbindliche Vorgaben gebunden:
+   * PARAMS.pflichtFahrzeuge ("se-hlf20", "se-lfkats", "se-lf20"), PARAMS.grundschutz.wachen und
+   * PARAMS.bereitschaftEigeneWehr.wachenTeil ("lz-nk"/"lz-se"), die Quellen-URLs der Fahrzeuge und
+   * die lokal gespeicherten Nutzereinstellungen (von Hand gesetzte Fahrzeuge, Grundschutz-Auswahl,
+   * verworfene Rückzugsflächen) verwenden sie als Schlüssel.
+   *
+   * Deshalb genau EINE Stelle für die Anzeige: diese Funktion.
+   */
+  // Wörter, die klein bleiben (Ortsnamen wie „Rösrath an der Sülz“, „Haus am Berg“)
+  const KLEIN = new Set(["von", "vom", "am", "an", "der", "die", "das", "den", "dem", "auf", "im", "in", "zu", "zur", "zum", "bei", "beim", "und", "ob", "unter", "ueber", "über", "vor", "hinter", "auf-dem", "a", "d"]);
+  // Eigene Gemeindeteile: eingeführte Großkürzel, auch in den Vorgaben des Auftraggebers so benutzt
+  // („HLF 20 SE“, „Grundschutz NK“). Bleiben zweistellig groß.
+  const EIGEN = { "lz-nk": "NK", "lz-se": "SE", nk: "NK", se: "SE" };
+
+  /**
+   * Ortsangabe lesbar schreiben. Nimmt eine technische Kennung („ru-winterscheid“) oder einen
+   * bereits geschriebenen Namen und gibt die Anzeigeform zurück („Ru-Winterscheid“).
+   * Fahrzeugtyp-Kürzel laufen NIE durch diese Funktion (sie bleiben unverändert kurz und groß).
+   * Bereits korrekt geschriebene Namen bleiben unangetastet.
+   */
+  function ortLabel(value) {
+    const s = String(value === null || value === undefined ? "" : value).trim();
+    if (!s) return "";
+    const key = s.toLowerCase();
+    if (EIGEN[key]) return EIGEN[key];
+    // Kennungen bestehen aus Kleinbuchstaben, Ziffern, Binde- und Unterstrichen. Alles andere
+    // (Leerzeichen, Großbuchstaben, Klammern) ist ein gepflegter Name und bleibt unverändert.
+    if (!/^[a-z0-9äöüß][a-z0-9äöüß_-]*$/.test(s)) return s;
+    return s.split("-").map((teil, i) => {
+      if (!teil) return teil;
+      if (i > 0 && KLEIN.has(teil)) return teil;
+      return teil.charAt(0).toLocaleUpperCase("de-DE") + teil.slice(1);
+    }).join("-");
+  }
 
   /**
    * Geschätzte Anfahrt eines Fahrzeugs zur Einsatzstelle (lat, lon).
@@ -4771,7 +5019,7 @@ out center;`;
     return { ok: true, ready: e.min + setupMin, kind: "geschaetzt", e, short: `${Math.round(e.min + setupMin)} min löschbereit`, text: `löschbereit ca. ${Math.round(e.min + setupMin)} min = Anfahrt ${e.text} + ${setupMin} min Aufbau (Annahme)` };
   }
 
-  const Dispatch = { gemeindeteil, eigenerTeil, readiness, haversineM, stationMap, origin, speedFor, ausrueckFor, estimate, normalize, filterSort, groupByScreen, hasCoord };
+  const Dispatch = { gemeindeteil, eigenerTeil, readiness, haversineM, stationMap, origin, speedFor, ausrueckFor, estimate, normalize, filterSort, groupByScreen, hasCoord, ortLabel };
   root.Dispatch = Dispatch;
   if (typeof module !== "undefined" && module.exports) module.exports = Dispatch;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -5405,7 +5653,20 @@ out center;`;
       const nxt = rieg.slice(rank).find((x) => rdy.get(x.id).ready > r.ready + 5);
       if (nxt) ready2 = { min: Math.ceil(rdy.get(nxt.id).ready - 1e-9), vehicle: nxt.id, text: `${nxt.bezeichnung || nxt.typ} ${rdy.get(nxt.id).text}` };
     } else if (vehicles.length) notes.push(`Riegelbereitschaft mit pauschal ${S.anfahrtMin} min Anfahrt + ${S.setupMin} min Aufbau gerechnet (kein einplanbares Löschfahrzeug).`);
-    const anfahrtMin = readyMin - S.setupMin, anfahrtText = readyText;
+    // Ausgewiesene Anfahrtszeit zur Linie. KEIN Doppelansatz des Aufbaus (geprüft 29.11.2026):
+    // Dispatch.readiness() gibt für die Fahrzeuge der eigenen Wehr im Gemeindegebiet den
+    // Vorgabewert (25/40 min) unverändert zurück – der Aufbau ist darin ENTHALTEN und wird NICHT
+    // addiert. Eine Rückrechnung readyMin - setupMin ist deshalb nur dort richtig, wo die
+    // Bereitschaft aus Anfahrt + Aufbau geschätzt (oder pauschal angenommen) wird. Bei der Vorgabe
+    // ergab sie bis 0.9.0 mit setupMin = 45 min sogar negative Anfahrtszeiten (25 - 45 = -20).
+    // Dort wird stattdessen die geschätzte Anfahrt des maßgeblichen Fahrzeugs ausgewiesen.
+    let anfahrtMin;
+    if (anfahrtSource === "geschätzt" || anfahrtSource === "pauschal") anfahrtMin = readyMin - S.setupMin;
+    else {
+      const e = anfahrtVehicle ? (rdy.get(anfahrtVehicle) || {}).e : null;
+      anfahrtMin = e && e.ok ? Math.round(e.min) : null;
+    }
+    const anfahrtText = readyText;
     const ctx = context(g, result, ignition, P, { readyMin, readyText, anfahrtMin });
 
     const ls = lineSuggestions(g, result, osm, ignition, P, ctx, mainDir, excluded);
@@ -5446,7 +5707,7 @@ out center;`;
       : [];
     let ctx2 = null;
     if (ready2 && (S.secondStageLines || 0) > 0 && allLines.length && tooLateForFirst.length) {
-      ctx2 = context(g, result, ignition, P, { readyMin: ready2.min, readyText: ready2.text, anfahrtMin: ready2.min - S.setupMin });
+      ctx2 = context(g, result, ignition, P, { readyMin: ready2.min, readyText: ready2.text, anfahrtMin: Math.max(0, ready2.min - S.setupMin) });
       const ex2 = new Set([...excluded, ...allLines.map((l) => l.candId)]);
       const l2 = lineSuggestions(g, result, osm, ignition, P, ctx2, mainDir, ex2);
       const along = (l) => { const m = pointAt(lineXY(l), 0.5); return (m[0] - ctx.ignXY[0]) * dirU[0] + (m[1] - ctx.ignXY[1]) * dirU[1]; };
@@ -5599,7 +5860,16 @@ out center;`;
         const xy = lineXY(l);
         let n = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
         const base = Math.max(1, Math.min(S.maxVehiclesPerLine, Math.ceil(l.lengthM / S.sectionPerVehicleM)));
-        while (n > 0 && n < S.maxVehiclesPerLine && pool.some((v) => !supplyOnly(v))) {
+        // 0.9.1: Verstärkung nur bis zu der Fahrzeugzahl, die die Linienlänge beim wirksamen Abschnitt
+        // überhaupt aufnehmen kann (base), nicht bis maxVehiclesPerLine. Grund: Mit der Festlegung vom
+        // 29.11.2026 (100 m je Fahrzeug statt 300 m) ist die Grundbesetzung selbst schon dreimal so
+        // dicht; der auf 12 angehobene Deckel hätte sonst z. B. 12 Fahrzeuge auf eine 250 m lange
+        // Linie gestellt (= 1.200 m nominale Abdeckung auf 250 m Linie), während längere Linien
+        // unbesetzt bleiben. Verstärkung füllt damit nur noch Abschnitte auf, die bei der
+        // Grundbesetzung an der Verfügbarkeit gescheitert sind. Die Sicherheitsprüfung je Standort
+        // (sicherer, rechtzeitig erreichbarer Standort) ist unverändert.
+        const bis = base;
+        while (n > 0 && n < bis && pool.some((v) => !supplyOnly(v))) {
           const [x, y] = pointAt(xy, (n + 0.5) / (n + 1));
           if (!assignTask({ task: "Verstärkung", line: l, x, y, sections: base }, { optional: true })) break;
           n++;
@@ -5619,6 +5889,28 @@ out center;`;
       }
     }
     if (unmet) notes.push(`Bedarf übersteigt die verfügbaren Löschfahrzeuge: ${unmet} Aufgabe(n) ohne Fahrzeug (Nachalarmierung/Überlandhilfe prüfen).`);
+
+    // ---------------- Nicht geschlossene Riegellinie (neu in 0.9.1): Mit sectionPerVehicleM = 100 m
+    // (Festlegung Auftraggeber 29.11.2026) braucht eine lange Linie mehr Fahrzeuge, als
+    // maxVehiclesPerLine zulässt bzw. als verfügbar sind. Die App darf dann KEINE durchgehende
+    // Abdeckung behaupten: die Lücke wird je Linie mit Zahlen gemeldet (Deckel und Fahrzeugmangel
+    // getrennt), zusätzlich als Alarmzeile, wenn sie größer als ein Abschnitt ist.
+    for (const l of allLines) {
+      const besetzt = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
+      const gebraucht = Math.max(1, Math.ceil(l.lengthM / S.sectionPerVehicleM));
+      const abgedeckt = besetzt * S.sectionPerVehicleM;
+      if (abgedeckt + 1e-9 >= l.lengthM) continue;
+      const luecke = Math.round(l.lengthM - abgedeckt);
+      const gedeckelt = gebraucht > S.maxVehiclesPerLine;
+      const txt = `${lineName(allLines, l)}: Linie NICHT durchgehend besetzt. Länge ca. ${Math.round(l.lengthM)} m, `
+        + `${besetzt} Fahrzeug(e) × ${S.sectionPerVehicleM} m wirksamer Abschnitt = ca. ${abgedeckt} m abgedeckt, `
+        + `Lücke ca. ${luecke} m. Gebraucht würden ${gebraucht} Fahrzeuge`
+        + `${gedeckelt ? `, die Obergrenze liegt bei ${S.maxVehiclesPerLine} je Linie (= ${S.maxVehiclesPerLine * S.sectionPerVehicleM} m)` : ""}`
+        + `${besetzt < Math.min(gebraucht, S.maxVehiclesPerLine) ? `; zusätzlich fehlen rechtzeitig einsatzbereite Fahrzeuge (${besetzt} von ${Math.min(gebraucht, S.maxVehiclesPerLine)} Abschnitten besetzt)` : ""}. `
+        + "Die Lücke ist nicht abgedeckt: Lage vor Ort erkunden, Nachalarmierung/Überlandhilfe prüfen.";
+      notes.push(txt);
+      if (luecke >= S.sectionPerVehicleM) alerts.push(`ACHTUNG: ${txt}`);
+    }
     if (late.size) notes.push(`Zu spät für Riegel (Bereitschaft + ${S.lineMinLeadMin || 0} min Mindest-Wirkzeit nach Eintreffen der „möglich“-Front, Anfahrt geschätzt): ${[...late.entries()].map(([id, ls]) => `${(vehicles.find((v) => v.id === id) || {}).bezeichnung || id} (${ls.join(", ")})`).join("; ")}.`);
 
     // ---------------- Bereitstellungsraum: rückwärtig (Halbebene gegen die Hauptrichtung), sicher, befahrbar,
@@ -6582,6 +6874,13 @@ out center;`;
 
   const Search = {
     configure, load, loadData, ensureLoaded, query, parseCoordinate, online, rettungspunkte, rpInfo, status,
+    /**
+     * Ortslagen des Suchindex (neu zugänglich in 0.9.1 für die Kartenebene „Ortsnamen“).
+     * Jede Ortslage: {i, name, k (Index der Kommune), lat, lon, bbox:[minLat,minLon,maxLat,maxLon]}.
+     * Dieselben Daten, die die Suche verwendet – es gibt keine zweite Namensliste.
+     */
+    ortslagen: () => S.ortslagen.slice(),
+    kommunen: () => S.kommunen.slice(),
     utmToWgs84, wgs84ToUtm, ATTR, config: CFG,
     _internal: { fold, compact, osa, nameScore, prepName, parseQuery, _reset },
   };
@@ -6912,7 +7211,151 @@ out center;`;
     return grp;
   }
 
-  const SearchUI = { init, rettungspunkteLayer, rpAttrHtml, OSM_ATTR_HTML };
+  /*
+   * ----------------------------------------------------------------- Ortsnamen (neu in 0.9.1)
+   * FESTLEGUNG DES AUFTRAGGEBERS VOM 29.11.2026: Im Luftbild muss man lesen können, welcher Ort zu
+   * sehen ist. Das Luftbild (DOP NRW) bringt keine Beschriftung mit.
+   *
+   * ENTSCHEIDUNG: AUS EIGENEN DATEN (`data/suche-index.json`, 306 Ortslagen mit Koordinaten und
+   * Ausdehnung) – nicht über einen Beschriftungsdienst.
+   * BEGRÜNDUNG: (1) Die Daten sind schon geladen und offline verfügbar; die App bleibt ohne Netz
+   * benutzbar, was für den Einsatz der ausschlaggebende Punkt ist. (2) Schrift, Kontur und
+   * Entzerrung sind vollständig steuerbar – nur so lassen sich die Namen den Einsatzbeschriftungen
+   * unterordnen (siehe unten). (3) Von Geobasis NRW liegt KEIN geprüfter WMS-Layer mit
+   * transparenten Beschriftungen vor; `nw_dtk_col` ist deckend und verdeckt das Luftbild
+   * vollständig, scheidet also aus. Ein Dienst wäre zudem eine weitere Abhängigkeit vom Netz.
+   * (4) Es entsteht keine zweite Namensliste: es sind dieselben Daten, die die Suche verwendet.
+   *
+   * GRENZE DER DATEN (im Bericht genannt): Der Suchindex führt keine Einwohnerzahl und keine
+   * amtliche Ortsklasse. Als Rangfolge dient deshalb die AUSDEHNUNG der Ortslage (Diagonale ihrer
+   * Hüllbox) – größere Ortslagen erscheinen früher. Das ist eine Annahme, keine amtliche
+   * Gewichtung; Gewerbegebiete können dadurch vor kleinen Dörfern erscheinen.
+   */
+  function ortsnamenLayer(map, opt) {
+    const L = root.L, Search = root.Search;
+    const o = opt || {};
+    const minZoom = o.minZoom || 12;       // darunter keine Namen (Übersicht bleibt frei)
+    const obstacleSel = o.obstacleSelector || null;
+    // Ab welcher Zoomstufe wie viele Namen: Schwelle für die Diagonale der Ortslage in Metern.
+    // Annahme, an der Lesbarkeit im Luftbild ausgerichtet (Messwerte im Bericht zu 0.9.1).
+    const STUFEN = o.stufen || [
+      { z: 12, minDiagM: 1600 }, { z: 13, minDiagM: 1100 }, { z: 14, minDiagM: 700 },
+      { z: 15, minDiagM: 400 }, { z: 16, minDiagM: 0 },
+    ];
+    const grp = L.layerGroup();
+    let markers = null;
+    const diagM = (b) => {
+      const [laMin, loMin, laMax, loMax] = b;
+      const dy = (laMax - laMin) * 111195;
+      const dx = (loMax - loMin) * 111195 * Math.cos(((laMax + laMin) / 2) * Math.PI / 180);
+      return Math.hypot(dx, dy);
+    };
+    function schwelle(z) {
+      let s = STUFEN[0].minDiagM;
+      for (const st of STUFEN) if (z >= st.z) s = st.minDiagM;
+      return s;
+    }
+    function build() {
+      if (markers) return;
+      markers = Search.ortslagen().map((ol) => {
+        const m = L.marker([ol.lat, ol.lon], {
+          interactive: false, keyboard: false,
+          icon: L.divIcon({ className: "", iconSize: null, iconAnchor: [0, 9], html: `<span class="sx-ortname">${esc(ol.name)}</span>` }),
+        });
+        m._wbDiag = diagM(ol.bbox);
+        m._wbName = ol.name;
+        m._wbHome = [ol.lat, ol.lon];                 // Mittelpunkt der Ortslage
+        m._wbBox = ol.bbox;                            // [minLat, minLon, maxLat, maxLon]
+        return m;
+      }).sort((a, b) => b._wbDiag - a._wbDiag);
+    }
+    function update() {
+      if (!markers || !map.hasLayer(grp)) return;
+      const z = map.getZoom();
+      const sicht = map.getBounds();
+      const b = sicht.pad(0.2);
+      // Auf der topografischen Karte tritt die Ebene automatisch zurück: die Karte bringt eigene
+      // Beschriftung mit, zwei Namensebenen übereinander sind unlesbar (Vorgabe 0.9.1).
+      const eigen = typeof o.hatEigeneBeschriftung === "function" && o.hatEigeneBeschriftung();
+      const grenze = schwelle(z);
+      /*
+       * GEMESSEN UND BEHOBEN (0.9.1): Zuerst wurde nur geprüft, ob der MITTELPUNKT der Ortslage im
+       * Ausschnitt liegt. Ab Zoom 16 (Ausschnitt rund 400 m breit) lag kein Mittelpunkt mehr im
+       * Bild – gerade beim Hineinzoomen auf die Einsatzstelle stand KEIN Name auf der Karte, obwohl
+       * man mitten in einer Ortslage war. Geprüft wird deshalb die Überschneidung mit der
+       * AUSDEHNUNG der Ortslage; liegt der Mittelpunkt außerhalb des Bildes, wird die Beschriftung
+       * an den Bildrand gezogen (auf den sichtbaren Bereich begrenzt), damit sie lesbar bleibt.
+       */
+      const ue = (box) => box[0] <= b.getNorth() && box[2] >= b.getSouth() && box[1] <= b.getEast() && box[3] >= b.getWest();
+      const klemm = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+      // Rand von etwa 40 px, damit die Beschriftung nicht halb aus dem Bild ragt
+      const nw = map.containerPointToLatLng([40, 40]), se = map.containerPointToLatLng([map.getSize().x - 120, map.getSize().y - 40]);
+      for (const m of markers) {
+        const show = !eigen && z >= minZoom && m._wbDiag >= grenze && ue(m._wbBox);
+        if (show) {
+          const [la, lo] = m._wbHome;
+          const ziel = sicht.contains([la, lo])
+            ? [la, lo]
+            : [klemm(la, Math.min(se.lat, nw.lat), Math.max(se.lat, nw.lat)), klemm(lo, Math.min(nw.lng, se.lng), Math.max(nw.lng, se.lng))];
+          const jetzt = m.getLatLng();
+          if (Math.abs(jetzt.lat - ziel[0]) > 1e-9 || Math.abs(jetzt.lng - ziel[1]) > 1e-9) m.setLatLng(ziel);
+          if (!grp.hasLayer(m)) grp.addLayer(m);
+        } else if (grp.hasLayer(m)) grp.removeLayer(m);
+      }
+      scheduleDeclutter();
+    }
+    /*
+     * Die Ortsnamen haben den NIEDRIGSTEN Vorrang: Fahrzeuge, Linien, Prüfgrenzen, Rettungspunkte
+     * und Wassermarker (obstacleSelector) behalten ihren Platz, die Ortsnamen weichen aus und
+     * ENTFALLEN, wenn kein freier Platz bleibt. Nie umgekehrt – ein verdeckter Fahrzeugstandort
+     * wäre im Einsatz ein Fehler, ein fehlender Ortsname nur unbequem.
+     */
+    let pending = false, letzteUeberdeckungen = 0, letzteSichtbar = 0;
+    function scheduleDeclutter() {
+      if (pending || !root.requestAnimationFrame) return;
+      pending = true;
+      root.requestAnimationFrame(() => { pending = false; try { declutter(); } catch { /* nur Anzeige */ } });
+    }
+    function declutter() {
+      const els = [];
+      grp.eachLayer((m) => {
+        const el = m.getElement && m.getElement();
+        const sp = el && el.querySelector(".sx-ortname");
+        if (sp) { sp.classList.remove("sx-ortname-off"); els.push({ sp, diag: m._wbDiag }); }
+      });
+      if (!els.length) { letzteUeberdeckungen = 0; letzteSichtbar = 0; return; }
+      const placed = (obstacleSel ? [...map.getContainer().querySelectorAll(obstacleSel)] : [])
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const hits = (r) => placed.some((q) => r.left < q.right + 3 && r.right > q.left - 3 && r.top < q.bottom + 3 && r.bottom > q.top - 3);
+      let aus = 0;
+      // Größere Ortslagen zuerst platzieren (sie sind im Zweifel die wichtigere Angabe).
+      for (const it of els.sort((a, b) => b.diag - a.diag)) {
+        const r = it.sp.getBoundingClientRect();
+        if (r.width === 0) continue;
+        if (hits(r)) { it.sp.classList.add("sx-ortname-off"); aus++; } else placed.push(r);
+      }
+      letzteUeberdeckungen = aus;
+      letzteSichtbar = els.length - aus;
+    }
+    grp.on("add", () => {
+      Search.ensureLoaded().then(() => { build(); update(); }).catch(() => {});
+      map.on("moveend zoomend", update);
+    });
+    grp.on("remove", () => { map.off("moveend zoomend", update); });
+    grp.refresh = update;
+    /** Messwerte für Test und Bericht: sichtbare und wegen Überdeckung entfallene Namen. */
+    grp.stats = () => ({
+      geladen: markers ? markers.length : 0,
+      aufDerKarte: grp.getLayers().length,
+      sichtbar: letzteSichtbar,
+      entfallen: letzteUeberdeckungen,
+      schwelleM: schwelle(map.getZoom()),
+      zoom: map.getZoom(),
+    });
+    return grp;
+  }
+
+  const SearchUI = { init, rettungspunkteLayer, ortsnamenLayer, rpAttrHtml, OSM_ATTR_HTML };
   root.SearchUI = SearchUI;
   if (typeof module !== "undefined" && module.exports) module.exports = SearchUI;
 })(typeof globalThis !== "undefined" ? globalThis : this);
@@ -7028,7 +7471,10 @@ out center;`;
     becken: {
       volumenL: 5000, // [V] Faltbehälter 5.000 l
       aufbauMin: 5, // [A] Aufbau ab Eintreffen des ersten zugeordneten Versorgungsfahrzeugs
-      maxEntleerer: 1, // [A] ein Fahrzeug speist gleichzeitig ein
+      // [V] FESTLEGUNG AUFTRAGGEBER 29.11.2026: 3 Fahrzeuge dürfen gleichzeitig in ein Faltbecken
+      // einspeisen. Überholt: 1 (Annahme bis 0.9.0) – das war mit rund 14–23 % Wartezeitanteil der
+      // größte modellierte Engpass der Pendelkette.
+      maxEntleerer: 3,
       clusterM: 400, // [A] Abnehmer bis 400 m Abstand teilen sich eine Beckengruppe
       bedarfJeBeckenLpm: 600, // [A] Anzahl Becken je Gruppe = Bedarf / 600 l/min, aufgerundet
       maxJeGruppe: 4,
@@ -7331,29 +7777,44 @@ out center;`;
    * Prüft, welche Fahrzeuge für die Wasserversorgung eingeplant werden dürfen (Vorgabe Auftraggeber):
    * nicht Grundschutz, nicht Pflichtfahrzeuge, nicht Fahrzeuge der eigenen Kommune, nicht bereits an Riegel/Objektschutz,
    * nur wasserführend mit bekanntem Tank und bekannter Anfahrt bis pendel.maxAnfahrtMin.
-   * @returns {eligible: [], excluded: [{id, label, reason}]}
+   *
+   * ROLLENTRENNUNG (Festlegung Auftraggeber 29.11.2026, seit 0.9.1): exclude.rollen ist die
+   * maßgebliche Rollenliste aus js/rollen.js ({vehicleId: Rollentext}). Jedes Fahrzeug, das dort
+   * eine Rolle trägt – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke ODER Bereitstellungsraum –,
+   * ist für die Wasserversorgung gesperrt und wird mit genau dieser Rolle als Grund gemeldet.
+   * Bis 0.9.0 waren Fahrzeuge des Bereitstellungsraums hier noch verfügbar (Doppelrolle).
+   * @returns {eligible: [], excluded: [{id, label, reason, rolle?}]}
    */
   function eligibleSupplyVehicles(vehicles, exclude, W) {
     const ex = exclude || {};
     const set = (a) => new Set((a || []).map(String));
     const gs = set(ex.grundschutzIds), pf = set(ex.pflichtIds), as = set(ex.assignedIds), ids = set(ex.ids);
+    const rollen = ex.rollen || {};
     const own = up(W.fahrzeuge.ausschlussKommune);
     const eligible = [], excluded = [];
     for (const v of vehicles || []) {
       const id = String(v.id);
       const label = v.bezeichnung || v.typ || id;
-      let reason = null;
-      if (v.verfuegbar === false) reason = "nicht verfügbar";
-      else if (gs.has(id)) reason = "Grundschutz an einem Gerätehaus";
-      else if (pf.has(id) || v.pflicht === true) reason = "Pflichtfahrzeug (Riegel/Objektschutz)";
-      else if (own && up(v.kommune) === own) reason = `Fahrzeug der eigenen Kommune (${W.fahrzeuge.ausschlussKommune})`;
-      else if (as.has(id)) reason = "bereits Riegel/Objektschutz zugeordnet";
-      else if (ids.has(id)) reason = "manuell ausgeschlossen";
-      else if (W.fahrzeuge.keinWasserTypen.some((t) => up(v.typ) === up(t) || up(v.typ).startsWith(up(t) + " ") || up(v.typ).startsWith(up(t) + "-"))) reason = "kein Löschwasser (Fahrzeugtyp)";
-      else if (!(num(v.tank_l) > 0)) reason = "Tankvolumen unbekannt oder 0";
-      else if (num(v.anfahrtMin) === null) reason = "Anfahrt nicht schätzbar";
-      else if (num(v.anfahrtMin) > W.pendel.maxAnfahrtMin) reason = `Anfahrt über ${W.pendel.maxAnfahrtMin} min`;
-      if (reason) excluded.push({ id, label, reason });
+      let reason = null, rolle = rollen[id] || null, kind = null;
+      // reasonKind ist die GRUPPIERBARE Kurzform des Grundes: ohne Fahrzeug- und Rollentext, damit
+      // Protokoll und Export die Ausschlüsse zählen können (Protokolleintrag „wasser_plan“ nennt nur
+      // Zahlen je Grund). Bis zur Rollentrennung war dafür der Grundtext selbst brauchbar; seit
+      // 0.9.1 trägt er den Rollennamen des einzelnen Fahrzeugs und wäre je Fahrzeug verschieden.
+      if (v.verfuegbar === false) { kind = "nicht verfügbar"; reason = kind; }
+      else if (gs.has(id)) { kind = "Grundschutz an einem Gerätehaus"; reason = `${kind}${rolle ? ` (Rolle: ${rolle})` : ""}`; }
+      else if (pf.has(id) || v.pflicht === true) { kind = "Pflichtfahrzeug"; reason = `${kind}${rolle ? ` (Rolle: ${rolle})` : " (Riegel/Objektschutz)"}`; }
+      else if (own && up(v.kommune) === own) { kind = `Fahrzeug der eigenen Kommune (${W.fahrzeuge.ausschlussKommune})`; reason = kind; }
+      else if (rolle) { kind = "schon in anderer Rolle eingeplant (Rollentrennung, Festlegung vom 29.11.2026)"; reason = `schon in anderer Rolle eingeplant (Rolle: ${rolle}) – Rollentrennung, Festlegung vom 29.11.2026`; }
+      else if (as.has(id)) { kind = "bereits Riegel/Objektschutz zugeordnet"; reason = kind; }
+      else if (ids.has(id)) { kind = "manuell ausgeschlossen"; reason = kind; }
+      else if (W.fahrzeuge.keinWasserTypen.some((t) => up(v.typ) === up(t) || up(v.typ).startsWith(up(t) + " ") || up(v.typ).startsWith(up(t) + "-"))) { kind = "kein Löschwasser (Fahrzeugtyp)"; reason = kind; }
+      else if (!(num(v.tank_l) > 0)) { kind = "Tankvolumen unbekannt oder 0"; reason = kind; }
+      else if (num(v.anfahrtMin) === null) { kind = "Anfahrt nicht schätzbar"; reason = kind; }
+      else if (num(v.anfahrtMin) > W.pendel.maxAnfahrtMin) { kind = `Anfahrt über ${W.pendel.maxAnfahrtMin} min`; reason = kind; }
+      // Rolle immer sichtbar machen (Nachvollziehbarkeit: warum fehlt das Fahrzeug hier?), auch wenn
+      // der Ausschluss aus einem anderen Grund greift (z. B. eigene Kommune).
+      if (reason && rolle && !/Rolle:/.test(reason)) reason += ` (Rolle: ${rolle})`;
+      if (reason) excluded.push({ id, label, reason, reasonKind: kind, rolle });
       else eligible.push(v);
     }
     return { eligible, excluded };
@@ -7629,8 +8090,33 @@ out center;`;
       used.add(x.id); sum += x.est.lpm; nSh++;
       roles.set(x.id, { role: "pendel", est: x.est });
     }
+    // Unterbesetzung ausdrücklich benennen (Festlegung Auftraggeber 29.11.2026): Reicht die Zahl der
+    // nach der Rollentrennung übrigen Fahrzeuge nicht, um die Front zu versorgen, wird NICHT
+    // stillschweigend eine schwächere Kette gerechnet, sondern die Lücke mit Fahrzeugzahl gemeldet.
+    let unterbesetzt = null;
     if (targets.length && !sources.length) warnings.push("Keine Entnahmestelle in den Daten: Pendelverkehr nicht möglich.");
-    else if (targets.length && sum < need / W.pendel.reserveFaktor) warnings.push(`Pendelverkehr: geschätzte Lieferung ${Math.round(sum)} l/min < Bedarf ${Math.round(need / W.pendel.reserveFaktor)} l/min (zu wenige geeignete Fahrzeuge).`);
+    else if (targets.length && sum < need / W.pendel.reserveFaktor) {
+      const soll = need / W.pendel.reserveFaktor;
+      const fehlendLpm = soll - sum;
+      // Lieferrate je Fahrzeug: Mittel der eingeplanten Pendelfahrzeuge, sonst Referenzfahrzeug
+      // (4.000 l Tank, 2.000 l/min Pumpe) auf dem günstigsten Weg zum Hauptbecken.
+      let perVeh = nSh > 0 ? sum / nSh : 0;
+      if (!(perVeh > 0) && main) {
+        for (const s of sources) {
+          const c = cycle({ tank_l: 4000, pumpe_lpm: 2000 }, s, main, W);
+          if (c.ok && c.lpm > perVeh) perVeh = c.lpm;
+        }
+      }
+      const fehlt = perVeh > 0 ? Math.ceil(fehlendLpm / perVeh) : null;
+      const rollenGesperrt = el.excluded.filter((e) => e.rolle).length;
+      unterbesetzt = { sollLpm: soll, istLpm: sum, fehlendLpm, fehlt, perVeh };
+      warnings.push(`Wasserversorgung unterbesetzt – ${fehlt === null ? "unbekannt viele" : fehlt} Fahrzeuge fehlen: `
+        + `geschätzte Lieferung ${Math.round(sum)} l/min deckt den Bedarf von ${Math.round(soll)} l/min nicht `
+        + `(${Math.round(fehlendLpm)} l/min offen, je Pendelfahrzeug ca. ${Math.round(perVeh)} l/min). `
+        + `${nSh} Pendelfahrzeug(e) eingeplant, ${veh.filter((x) => !used.has(x.id)).length} geeignete Fahrzeuge ohne nutzbaren Pendelweg übrig`
+        + `${rollenGesperrt ? `, ${rollenGesperrt} weitere sind in anderer Rolle gebunden (Rollentrennung, Festlegung vom 29.11.2026 – Lage und Wasser teilen sich keine Fahrzeuge)` : ""}. `
+        + "Nachalarmierung/Überlandhilfe prüfen.");
+    }
 
     const vehicles = veh.map((x) => {
       const r = roles.get(x.id) || { role: "reserve" };
@@ -7647,6 +8133,7 @@ out center;`;
     return {
       version: W.version, W, consumers, basins, sources, sourcesRejected: allSources.filter((s) => !s.usable), vehicles, excluded: el.excluded,
       notes, warnings, manualBasins: manual, shuttleNeedLpm: need / W.pendel.reserveFaktor, shuttleEstLpm: sum, extraShuttle: extra,
+      unterbesetzt,
       reserveCount: vehicles.filter((v) => v.role === "reserve").length,
     };
   }
@@ -8034,7 +8521,7 @@ out center;`;
       const worst = sources.filter((s) => s.waitMin > 0).sort((a, b) => b.waitMin - a.waitMin)[0];
       D.push({ level: "warnung", code: "quelle_engpass", sourceId: worst ? worst.id : null, text: `Engpass Entnahmestelle: Pendelfahrzeuge warten ${pct(shuttleStats.waitSrcShare)} ihrer Einsatzzeit an der Entnahmestelle${worst ? ` (v. a. ${worst.label} ${worst.id}: mittlere Wartezeit ${r1(worst.meanWaitMin)} min je Füllung, max. ${worst.maxQueue} wartend)` : ""}. Zweite Entnahmestelle bzw. zweiten Füllplatz einplanen.` });
     }
-    if (basinBottleneck) D.push({ level: "warnung", code: "becken_engpass", text: `Engpass Becken: Pendelfahrzeuge warten ${pct(shuttleStats.waitBasinShare)} ihrer Einsatzzeit am vollen bzw. belegten Becken (Tankerinhalt größer als Beckenplatz, nur ${W.becken.maxEntleerer} Einspeisestelle je Becken). Weiteres Becken koppeln oder zweite Einspeisestelle.` });
+    if (basinBottleneck) D.push({ level: "warnung", code: "becken_engpass", text: `Engpass Becken: Pendelfahrzeuge warten ${pct(shuttleStats.waitBasinShare)} ihrer Einsatzzeit am vollen bzw. belegten Becken (Tankerinhalt größer als Beckenplatz, ${W.becken.maxEntleerer} gleichzeitige Einspeisestelle${W.becken.maxEntleerer === 1 ? "" : "n"} je Becken). Weiteres Becken koppeln oder weitere Einspeisestelle.` });
     for (const s of sources) if (s.depletedAt !== null) D.push({ level: "warnung", code: "quelle_leer", sourceId: s.id, text: `${s.label} ${s.id} nach ca. ${fmtT(s.depletedAt)} erschöpft (Volumen Annahme/OSM).` });
     const deficit = kpi.unmetLpm;
     const hasDeficit = deficit > Math.max(1, W.pendel.defizitSchwelle * kpi.demandLpm);
@@ -8193,6 +8680,56 @@ out center;`;
 
   const SRC_SYMBOL = { hydrant: "H", offen: "≈", behaelter: "T", unbekannt: "?" };
   const SRC_TITLE = { hydrant: "Hydrant", offen: "offenes Gewässer / Saugstelle", behaelter: "Löschwasserbehälter/-teich", unbekannt: "Entnahmestelle, Typ offen" };
+  /*
+   * Darstellung einer Entnahmestelle (0.9.1, Fehlerbehebung B). Bis 0.9.0 baute dieses Modul die
+   * Marker selbst in eine eigene Kartenebene; dieselben Punkte lagen zugleich in der Ebene
+   * „Wasserentnahmestellen“ der App. Die Ebenen wurden gegeneinander umgeschaltet, gesetzte
+   * Häkchen zeigten nichts. Die Punkte stehen jetzt in genau EINER Ebene (js/app.js, renderWater);
+   * Symbol und Zahlen werden hier aufbereitet, damit es dafür weiterhin nur eine Stelle gibt.
+   */
+  /** Inneres HTML des Markersymbols. used=false: vom Modul nicht berücksichtigt. */
+  function sourceIconHtml(s, opt = {}) {
+    const used = opt.used !== false;
+    const unverified = opt.verified === false || (opt.verified === undefined && s && !s.verified);
+    const typ = used ? (s && s.typ) || "unbekannt" : "aus";
+    const titel = used ? SRC_TITLE[typ] || "Entnahmestelle" : "nicht berücksichtigt";
+    const sym = used ? SRC_SYMBOL[typ] || "?" : "×";
+    return `<div class="wsrc t-${esc(typ)}${unverified ? " unverified" : ""}" title="${esc(titel)}">`
+      + `<span class="sym">${esc(sym)}</span>${unverified ? '<span class="flag" aria-hidden="true">?</span>' : ""}</div>`;
+  }
+  /** Zahlen des Versorgungsplans zu einer Entnahmestelle als HTML-Abschnitt (ohne Umschlag). */
+  function sourceInfoHtml(s, used) {
+    if (!s) return "";
+    if (used === false) return `<div><b>Wassermodul:</b> nicht berücksichtigt – ${esc(s.why || "Grund nicht angegeben")}</div>`;
+    const cap = s.capLpm === null ? "durch Fahrzeugpumpe begrenzt (Saugbetrieb)" : nf(s.capLpm) + " l/min";
+    const vol = s.volumeL === Infinity ? "unbegrenzt (Annahme)" : nf(s.volumeL) + " l";
+    return `<div><b>Wassermodul:</b> ${esc(s.label)} <span class="w-id">${esc(s.id)}</span></div>
+      <div>Ergiebigkeit: ${esc(cap)}<br><span class="w-small">${esc(s.capWhy || s.statusWhy || "")}</span></div>
+      <div>Vorrat: ${esc(vol)}</div>
+      <div>Füllplätze gleichzeitig: ${s.maxConcurrent} · Rüstzeit ${s.ruestMin} min (Annahme)</div>
+      ${s.annahmen && s.annahmen.length ? `<div class="w-warn">Annahme ohne Beleg: ${esc(s.annahmen.join(", "))}</div>` : ""}`;
+  }
+
+  /*
+   * Kartenlegende des Wassermoduls (NEU in 0.9.1). Sie fehlte bis 0.9.0 vollständig – deshalb
+   * konnte der Auftraggeber die Buchstaben „R“, „O“, „P“ und „V“ auf der Karte nirgends
+   * nachschlagen. Die Rollen stehen jetzt als Kurzwort auf dem Marker UND hier im Klartext.
+   */
+  function legendHtml() {
+    const row = (cls, wort, text) => `<div class="w-lg-row"><span class="${cls}">${esc(wort)}</span><span>${text}</span></div>`;
+    return `<div class="w-lg">
+      <div class="w-lg-title">Legende Wasserversorgung</div>
+      ${row("wcons", "Riegel", "Riegelstellung mit Löschwasserbedarf (Abnehmer)")}
+      ${row("wcons", "Objekt", "Objektschutzstelle mit Löschwasserbedarf (Abnehmer)")}
+      ${row("wpump", "Pumpe", "Pumpe an der Entnahmestelle (Beginn der Förderstrecke)")}
+      ${row("wpump", "Verstärker", "Verstärkerpumpe in der Förderstrecke")}
+      <div class="w-lg-row"><span class="w-lg-sw w-lg-hose"></span><span>Förderstrecke (Schlauchleitung)</span></div>
+      <div class="w-lg-row"><span class="w-lg-sw w-lg-route"></span><span>Pendelroute (Luftlinie, kein Routing)</span></div>
+      <div class="w-lg-note">Zeigen Sie auf einen Marker: Rolle im Klartext, Bedarf bzw. Zulauf in l/min und Entfernung.
+        Entnahmestellen und Pufferbecken haben eigene Ebenen im Ebenenschalter. Simulation mit Annahmen, keine Einsatzplanung.</div>
+    </div>`;
+  }
+
   const STATE_CLASS = {
     anfahrt: "s-fahrt", rueckfahrt: "s-fahrt", fahrt_beladen: "s-voll", fuellen: "s-fuellen",
     entleeren: "s-entleeren", warten_quelle: "s-warten", warten_becken: "s-warten", pumpen: "s-pumpe", reserve: "s-reserve",
@@ -8342,6 +8879,18 @@ out center;`;
     const listeners = {};
     const emit = (ev, a) => { (listeners[ev] || []).forEach((f) => { try { f(a); } catch (e) { console.error(e); } }); };
 
+    /*
+     * Kartenlegende (0.9.1). Sie steht NUR auf der Karte, solange der Reiter „Wasser“ offen ist.
+     * GEMESSEN und deshalb so gelöst: dauerhaft eingehängt wuchs der Legendenkasten der App
+     * (Prognose + Rückzugsflächen + Wasser) von 235 px auf 837 px Höhe und verdeckte bei 854 px
+     * Kartenhöhe fast die ganze rechte Kartenseite – genau der Fehler, den der Auftraggeber an
+     * Windfeld und Werkzeugleiste beanstandet hat. Die vier Rollen sind trotzdem jederzeit
+     * nachschlagbar: sie stehen als Wort auf dem Marker, im Tooltip und dauerhaft im Reiter
+     * „Wasser“ (w-legend-panel).
+     */
+    const legendEl = opts.legendEl || null;
+    function setLegend(on) { if (legendEl) legendEl.innerHTML = on ? legendHtml() : ""; }
+
     const layers = {
       sources: L.layerGroup(), hoses: L.layerGroup(), routes: L.layerGroup(),
       basins: L.layerGroup(), vehicles: L.layerGroup(),
@@ -8358,6 +8907,11 @@ out center;`;
       <div class="w-ui">
         <p class="w-disclaimer" role="note"><strong>Simulation mit Annahmen, keine Einsatzplanung.</strong>
           Fahrwege sind Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten und Zeiten sind Annahmen (docs/assumptions.md).</p>
+
+        <!-- Legende der Kartenmarker, DAUERHAFT im Reiter (neu in 0.9.1). Auf der Karte erscheint sie
+             nur, solange dieser Reiter offen ist (sonst verdeckt der Legendenkasten die halbe Karte);
+             hier ist sie immer nachschlagbar. -->
+        <section class="w-card" id="w-legend-panel">${legendHtml()}</section>
 
         <section class="w-card" id="w-timecard">
           <h3>Zeitverlauf</h3>
@@ -8481,25 +9035,6 @@ out center;`;
     }
 
     // ---------------------------------------------------------------- Karte: statische Ebenen
-    function sourceMarker(s) {
-      const sym = SRC_SYMBOL[s.typ] || "?";
-      const unverified = !s.verified;
-      const html = `<div class="wsrc t-${esc(s.typ)}${unverified ? " unverified" : ""}" title="${esc(SRC_TITLE[s.typ] || "")}">
-          <span class="sym">${esc(sym)}</span>${unverified ? '<span class="flag" aria-hidden="true">?</span>' : ""}</div>`;
-      const icon = L.divIcon({ className: "", html, iconSize: [30, 30], iconAnchor: [15, 15] });
-      const m = L.marker([s.lat, s.lon], { icon, keyboard: false, zIndexOffset: 100 });
-      const cap = s.capLpm === null ? "durch Fahrzeugpumpe begrenzt (Saugbetrieb)" : nf(s.capLpm) + " l/min";
-      const vol = s.volumeL === Infinity ? "unbegrenzt (Annahme)" : nf(s.volumeL) + " l";
-      m.bindPopup(`<div class="w-pop"><b>${esc(s.label)} <span class="w-id">${esc(s.id)}</span></b>
-        <div>${s.verified ? "<b>geprüft</b>" : '<b class="w-warn">ungeprüft</b> (Quelle: ' + esc(s.source) + ")"}</div>
-        <div>Ergiebigkeit: ${esc(cap)}<br><span class="w-small">${esc(s.capWhy || s.statusWhy || "")}</span></div>
-        <div>Vorrat: ${esc(vol)}</div>
-        <div>Füllplätze gleichzeitig: ${s.maxConcurrent} · Rüstzeit ${s.ruestMin} min (Annahme)</div>
-        ${s.annahmen && s.annahmen.length ? `<div class="w-warn">Annahme ohne Beleg: ${esc(s.annahmen.join(", "))}</div>` : ""}
-      </div>`);
-      return m;
-    }
-
     function basinMarker(b, sim) {
       const r = sim.basins.find((x) => x.id === b.id) || null;
       const html = `<div class="wbasin${b.manual ? " manual" : ""}${b.reserve ? " reserve" : ""}" data-basin="${esc(b.id)}">
@@ -8535,11 +9070,17 @@ out center;`;
       if (!S.res) return;
       const { plan, sim } = S.res;
 
-      for (const s of plan.sources) sourceMarker(s).addTo(layers.sources);
-      for (const s of plan.sourcesRejected || []) {
-        const icon = L.divIcon({ className: "", html: `<div class="wsrc t-aus" title="nicht berücksichtigt">×</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
-        L.marker([s.lat, s.lon], { icon, keyboard: false }).bindPopup(`<div class="w-pop"><b>${esc(s.label)}</b><div>nicht berücksichtigt: ${esc(s.why || "")}</div></div>`).addTo(layers.sources);
-      }
+      /*
+       * FEHLERBEHEBUNG 0.9.1 (B): Hier wurden bis 0.9.0 plan.sources und plan.sourcesRejected
+       * gezeichnet – dieselben Punkte, die die App in der Ebene „Wasserentnahmestellen“ schon
+       * zeigt. Zwei Ebenen für dieselbe Sache, die gegeneinander umgeschaltet wurden; der
+       * Auftraggeber sah bei gesetzten Häkchen keine Marker. Die Entnahmestellen stehen jetzt
+       * ausschließlich in der einen Ebene „Wasserentnahmestellen“ (js/app.js, renderWater), die
+       * die Angaben dieses Plans übernimmt. layers.sources führt nur noch die ABNEHMER (siehe
+       * unten) – die gibt es in der anderen Ebene nicht.
+       * sourceMarker() bleibt als einzige Stelle, die die Zahlen einer Entnahmestelle aufbereitet,
+       * und wird über die Fahrzeug-/Beckenpopups weitergenutzt.
+       */
 
       // Schlauchleitungen: durchgezogen
       for (const b of plan.basins) {
@@ -8554,9 +9095,24 @@ out center;`;
             <div>höchster Punkt +${nf(h.dhMaxM)} m${h.terrainOk ? " (DGM)" : " (Höhe nicht vollständig geprüft)"}</div>
             <div class="w-small">Aufbau ca. ${nf(h.setupMin)} min (Annahme)</div></div>`)
           .addTo(layers.hoses);
+        /*
+         * BESCHRIFTUNG MIT KURZWÖRTERN (0.9.1, Festlegung Auftraggeber 29.11.2026).
+         * Bis 0.9.0 stand hier „P“ bzw. „V“ in einem Kreis. Der Auftraggeber konnte die Buchstaben
+         * nirgends nachschlagen – es gab auch keine Legende dafür. Jetzt stehen die Rollen als Wort
+         * in einem abgerundeten Beschriftungsfeld im Stil der Fahrzeug- und Linienbeschriftungen
+         * (.veh-marker/.line-label); die Farbgebung (--w-hose) bleibt.
+         */
         (h.pumpPos || []).forEach((p, i) => {
-          const icon = L.divIcon({ className: "", html: `<div class="wpump">${i === 0 ? "P" : "V"}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
-          L.marker([p.lat, p.lon], { icon, keyboard: false }).bindTooltip(i === 0 ? "Pumpe an der Entnahmestelle" : "Verstärkerpumpe").addTo(layers.hoses);
+          const rolle = i === 0 ? "Pumpe" : "Verstärker";
+          const icon = L.divIcon({ className: "", html: `<div class="wpump">${esc(rolle)}</div>`, iconSize: null, iconAnchor: [0, 10] });
+          const vorher = i === 0 ? s : h.pumpPos[i - 1];
+          const abstand = Water.distM({ lat: p.lat, lon: p.lon }, vorher) * W.schlauch.umwegFaktor;
+          L.marker([p.lat, p.lon], { icon, keyboard: false }).bindTooltip(
+            `<b>${esc(rolle)}</b> – ${i === 0 ? `Pumpe an der Entnahmestelle ${esc(s.label)}` : `Verstärkerpumpe ${i} von ${h.boosters} in der Förderstrecke`}<br>`
+            + `Zulauf: ${nf(h.flowLpm)} l/min (Förderstrom der Strecke)<br>`
+            + `Entfernung: ${nf(abstand)} m Schlauchweg ${i === 0 ? "bis zur ersten Verstärkerpumpe bzw. zum Becken" : "zur vorhergehenden Pumpe"}<br>`
+            + `<span class="w-small">Förderstrecke ${esc(s.id)} → ${esc(b.id)}: ${nf(h.lengthM)} m, ${h.pumps} Pumpe(n), höchster Punkt +${nf(h.dhMaxM)} m</span>`,
+          ).addTo(layers.hoses);
         });
       }
 
@@ -8567,11 +9123,20 @@ out center;`;
         }).bindTooltip(`Pendelroute ${r.source.id} → ${r.basin.id}: ${r.trips} Fahrten, ${r.vehicles.size} Fahrzeug(e) (Luftlinie, kein Routing)`).addTo(layers.routes);
       }
 
-      // Abnehmer
+      // Abnehmer – Kurzwort statt Buchstabe (0.9.1, Festlegung Auftraggeber 29.11.2026);
+      // Farbgebung (--accent) bleibt, siehe Begründung an den Pumpen oben.
       for (const c of plan.consumers) {
-        const icon = L.divIcon({ className: "", html: `<div class="wcons">${c.kind === "Objektschutz" ? "O" : "R"}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+        const rolle = c.kind === "Objektschutz" ? "Objekt" : "Riegel";
+        const icon = L.divIcon({ className: "", html: `<div class="wcons">${esc(rolle)}</div>`, iconSize: null, iconAnchor: [0, 12] });
+        // Becken, aus dem dieser Abnehmer versorgt wird, mit Entfernung (Luftlinie × Umwegfaktor).
+        const b = plan.basins.find((x) => (x.consumerIds || []).includes(c.id));
+        const zulauf = b && b.supply && b.supply.hose ? `${nf(b.supply.hose.flowLpm)} l/min über die Förderstrecke` : b ? "nur Pendelverkehr" : "kein Becken zugeordnet";
         L.marker([c.lat, c.lon], { icon, keyboard: false })
-          .bindTooltip(`${c.label}: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}`).addTo(layers.sources);
+          .bindTooltip(`<b>${esc(rolle)}</b> – ${esc(c.kind === "Objektschutz" ? "Objektschutzstelle" : "Riegelstellung")}: ${esc(c.label)}<br>`
+            + `Bedarf: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}<br>`
+            + `Zulauf: ${esc(zulauf)}<br>`
+            + `Entfernung: ${b ? `${nf(Water.distM(c, b) * W.schlauch.umwegFaktor)} m zum Pufferbecken ${esc(b.id)}` : "–"}`)
+          .addTo(layers.sources);
       }
 
       // Becken
@@ -8689,8 +9254,12 @@ out center;`;
 
     function renderExcluded() {
       const ex = S.res.plan.excluded || [];
+      const mitRolle = ex.filter((e) => e.rolle).length;
       $("w-excluded").innerHTML = ex.length
-        ? `<details class="w-det"><summary>${ex.length} Fahrzeuge nicht für die Wasserversorgung (Grundschutz, Pflichtfahrzeuge, eigene Kommune)</summary>
+        ? `<details class="w-det"><summary>${ex.length} Fahrzeuge nicht für die Wasserversorgung${mitRolle ? ` – davon ${mitRolle} in anderer Rolle gebunden (Rollentrennung)` : ""}</summary>
+            <p class="w-small">Rollentrennung (Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug erscheint nur an einer Stelle.
+            Fahrzeuge mit einer Rolle im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder
+            Bereitstellungsraum – werden hier <b>nicht</b> noch einmal verplant. Die Rolle steht hinter jedem Eintrag.</p>
             <ul class="w-small">${ex.map((e) => `<li>${esc(e.label)} <span class="w-id">${esc(e.id)}</span>: ${esc(e.reason)}</li>`).join("")}</ul></details>`
         : "";
     }
@@ -8760,6 +9329,9 @@ out center;`;
       const res = plan.vehicles.filter((p) => p.role === "reserve").length;
       $("w-vehtable").innerHTML = `<table class="w-table"><thead><tr><th scope="col">Fahrzeug</th><th scope="col">Rolle</th><th scope="col">Zustand</th><th scope="col">Inhalt</th><th scope="col">geliefert gesamt</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5">keine Fahrzeuge eingeplant</td></tr>'}</tbody></table>
+        <p class="w-small">Jedes Fahrzeug hier trägt <b>nur</b> diese Rolle; Fahrzeuge mit einer Rolle im Reiter „Lage“
+        (Einsatzaufgabe, Grundschutz, Verstärkung/Flanke, Bereitstellungsraum) stehen nicht in dieser Tabelle
+        (Rollentrennung, Festlegung des Auftraggebers vom 29.11.2026 – siehe Liste darunter).</p>
         ${res ? `<p class="w-small">${res} geeignete Fahrzeuge nicht benötigt (Reserve).</p>` : ""}`;
     }
 
@@ -8799,7 +9371,7 @@ out center;`;
     function redraw() { if (S.res) { drawStatic(); paintTime(); } }
 
     const api = {
-      layers, setInput, recompute, setTime, play, pause, fitBounds, redraw,
+      layers, setInput, recompute, setTime, play, pause, fitBounds, redraw, setLegend, legendHtml,
       get result() { return S.res; },
       get time() { return S.t; },
       get playing() { return S.playing; },
@@ -8814,7 +9386,7 @@ out center;`;
     return api;
   }
 
-  root.WaterUI = { create, fmtTime, routesFromSim };
+  root.WaterUI = { create, fmtTime, routesFromSim, sourceIconHtml, sourceInfoHtml, legendHtml };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WaterUI;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
@@ -8827,18 +9399,27 @@ out center;`;
  * Fluchtweg dorthin mit geschätzter Zeit angeben und warnen, wenn die Fluchtzeit plus
  * Sicherheitspuffer größer ist als die Zeit, bis die „möglich“-Front den Standort erreichen kann.
  *
+ * SICHERHEITSABSTAND (Stand 0.9.1): Der Soll-Radius wird mit dem 6-FACHEN der Flammenlänge
+ * bemessen – FESTLEGUNG DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026,
+ * gestützt auf Page & Butler (2017). Die bis 0.9.0 verwendete Vierfach-Regel (Butler & Cohen 1998)
+ * gilt nach dieser Arbeit als zu klein. Der Faktor steht ausschließlich in js/params.js
+ * (PARAMS.safearea.ssdFlameFactor); dieses Modul liest ihn von dort.
+ * ES GIBT WEITERHIN KEINE BELEGTE DEUTSCHE VORGABE MIT ZAHLEN.
+ *
  * FACHLICHE GRUNDLAGE (Belege siehe ASSUMPTIONS.md; alles andere ist ausdrücklich Annahme):
  *  - Butler & Cohen (1998), Int. J. Wildland Fire 7(2):73–77 (doi:10.1071/WF9980073):
  *    Strahlungsmodell, Grenzwert 7,0 kW/m² (Verbrennung 2. Grades an unbedeckter Haut in < 90 s);
- *    Faustregel Radius der Sicherheitsfläche >= 4 x maximale Flammenhöhe; die meisten Flächen
- *    müssen breiter als 20 m sein. Gilt für EBENES Gelände ohne Wind.
+ *    Faustregel Radius der Sicherheitsfläche >= 4 x maximale Flammenhöhe (SEIT 0.9.1 NICHT MEHR
+ *    MASSGEBLICH, siehe oben); die meisten Flächen müssen breiter als 20 m sein (daraus minSsdM,
+ *    weiter gültig). Gilt für EBENES Gelände ohne Wind.
  *  - Butler (2014), Int. J. Wildland Fire 23(3):295–308 (doi:10.1071/WF13021): Überblick,
  *    Forschungsbedarf; daraus abgeleitete, vom Autor selbst als VORLÄUFIG bezeichnete Regel
  *    SSD = 8 * Δ * H_Vegetation mit einem Hang-/Wind-Faktor Δ aus einer Tabelle (Δ zwischen 1 und
  *    10; Butler hält 1 bis 5 für wahrscheinlicher). Die Tabelle selbst lag hier NICHT vor.
  *  - Page & Butler (2017), Int. J. Wildland Fire 26:655–667 (doi:10.1071/WF16213): empirisch aus
  *    Entrapments; ohne Feuerschutzzelt und bei Hang < 25 % rund 20–50 m bei Flammen unter 10 m,
- *    darüber das 1- bis 4-fache der Flammenhöhe (Timber/Brush/Grass).
+ *    darüber das 1- bis 4-fache der Flammenhöhe (Timber/Brush/Grass). Die Arbeit hält die
+ *    Vierfach-Regel für ZU KLEIN; sie ist die Grundlage der Festlegung 6 x Flammenlänge.
  *  - Byram (1959), metrische Form nach Alexander (1982): Flammenlänge L[m] = 0,0775 * I[kW/m]^0,46.
  *  - Tobler (1993) Hiking Function: v = 6 * exp(-3,5 * |s + 0,05|) km/h, abseits der Wege * 3/5.
  *  - LACES (Lookout, Anchor point, Communication, Escape route, Safety zone) ist in Deutschland
@@ -8866,7 +9447,9 @@ out center;`;
     byramA: 0.0775, byramB: 0.46, // Byram (1959), metrisch nach Alexander (1982)
 
     // --- Sicherheitsabstand (Safe Separation Distance) ---
-    ssdFlameFactor: 4,  // Butler & Cohen (1998)
+    // ssdFlameFactor steht hier ABSICHTLICH NICHT: einzige maßgebliche Stelle ist
+    // PARAMS.safearea.ssdFlameFactor in js/params.js (Festlegung Auftraggeber 29.11.2026: 6 x
+    // Flammenlänge). DEFAULTS.ssdFlameFactor liest den Wert unten über einen Getter von dort.
     minSsdM: 10,        // Butler & Cohen (1998): Flächen müssen breiter als 20 m sein -> Radius 10 m
     // Hang-/Windzuschlag Δ. ANNAHME: Δ = Δ_Hang * Δ_Wind, linear interpoliert über zwei Stützstellen
     // aus der USFS-Zusammenfassung zu Butlers Regel (20 % Hang + 10 mph Wind -> Δ = 4; über 40 % Hang
@@ -8903,6 +9486,21 @@ out center;`;
     warnReserveMin: 10,      // ANNAHME: unter 10 min Reserve = „knapp“
   };
 
+  /**
+   * Faktor für den Sicherheitsabstand: ausschließlich aus PARAMS.safearea.ssdFlameFactor
+   * (js/params.js). Dieses Modul hält die Zahl NICHT selbst, damit es genau eine maßgebliche
+   * Stelle gibt. js/params.js wird im Loader (index.html) und in den Tests vor js/safearea.js
+   * geladen; fehlt der Wert, bricht params() mit einer deutlichen Meldung ab, statt still mit
+   * einem zweiten, womöglich veralteten Wert zu rechnen.
+   */
+  Object.defineProperty(DEFAULTS, "ssdFlameFactor", {
+    enumerable: true,
+    get() {
+      const s = root.PARAMS && root.PARAMS.safearea;
+      return s ? s.ssdFlameFactor : undefined;
+    },
+  });
+
   /** Kandidatentypen: Brandlast auf der Fläche entscheidet über die erreichbare Höchstbewertung. */
   const TYPES = {
     gewaesser:  { label: "Gewässer",            brandlast: false, befahrbar: false, osm: "natural=water / landuse=reservoir|basin" },
@@ -8925,7 +9523,11 @@ out center;`;
   const de = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
 
   function params(P) {
-    return Object.assign({}, DEFAULTS, (P && P.safearea) || {});
+    const s = Object.assign({}, DEFAULTS, (P && P.safearea) || {});
+    if (!Number.isFinite(s.ssdFlameFactor)) {
+      throw new Error("js/safearea.js: PARAMS.safearea.ssdFlameFactor fehlt. js/params.js muss vor js/safearea.js geladen sein (einzige maßgebliche Stelle für den Faktor).");
+    }
+    return s;
   }
 
   // ------------------------------------------------------------------ Flammenlänge
@@ -9001,6 +9603,7 @@ out center;`;
   /**
    * Erforderlicher Radius der Rückzugsfläche.
    * SSD = max(minSsdM, ssdFlameFactor * Flammenlänge * Δ), dazu Zuschlag für Personal und Fahrzeuge.
+   * ssdFlameFactor = 6 (Festlegung Auftraggeber 29.11.2026, einzige Stelle: js/params.js).
    */
   function requiredRadius(flameM, slopeTan, windKmh, opt = {}, sp) {
     const s = params(sp);
@@ -9445,7 +10048,7 @@ out center;`;
     const drv = osm && osm.drivable ? osm.drivable : null;
 
     // Ziele sind NICHT die ganze Fläche, sondern ihr Kernbereich: Zellen mit ausreichendem Abstand
-    // zum Flächenrand (dort ist der Sicherheitsabstand nach Butler & Cohen eingehalten).
+    // zum Flächenrand (dort ist der Soll-Radius nach PARAMS.safearea.ssdFlameFactor eingehalten).
     // Für Fahrzeuge zählen nur befahrbare Flächentypen, zu Fuß alle.
     const targetsVeh = [], targetsFoot = [];
     const areaOf = new Int32Array(grid.nx * grid.ny).fill(-1);
@@ -9635,6 +10238,7 @@ out center;`;
         osm: !!inp.osm, dem: !!inp.grid.elev, positions: (inp.positions || []).length,
         version: "0.1.0-safearea",
         quellen: [
+          `Sicherheitsabstand ${s.ssdFlameFactor} x Flammenlänge: Festlegung des Auftraggebers vom 29.11.2026, gestützt auf Page & Butler (2017); die frühere Vierfach-Regel (Butler & Cohen 1998) gilt dort als zu klein. Keine belegte deutsche Vorgabe mit Zahlen.`,
           "Butler & Cohen (1998), Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073",
           "Butler (2014), Int. J. Wildland Fire 23(3):295–308, doi:10.1071/WF13021",
           "Page & Butler (2017), Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213",
@@ -11275,9 +11879,21 @@ out center;`;
 
     const box = doc.createElement("div");
     box.className = "wb-wind";
+    // EIN-/AUSKLAPPBAR (Festlegung Auftraggeber 29.11.2026): Das Feld verdeckte dauerhaft einen
+    // großen Teil der linken Kartenseite. Eingeklappt bleiben die Teile sichtbar, die im Einsatz
+    // auf einen Blick gebraucht werden und die Hauptfunktion tragen:
+    //   - der Windpfeil selbst (Drehen mit Maus, Finger und Pfeiltasten funktioniert eingeklappt),
+    //   - Richtung und Stärke als kurzer Text,
+    //   - die Kennzeichnung „manuell überschrieben“ (SICHERHEITSRELEVANT: sonst übersieht jemand,
+    //     dass die Prognose nicht mit echtem Wetter rechnet),
+    //   - die Fortschrittsanzeige mit „Abbrechen“ (eine laufende Rechnung muss abbrechbar bleiben).
+    // Nur die Einstellungen wandern in #wb-wind-body: Stärkeregler, die beiden Kästchen,
+    // „Zeitplan …“, „Zurück auf echtes Wetter“ und der Tastaturhinweis.
     box.innerHTML = `
       <div class="wb-wind-head">
-        <b>Wind (Bedienung)</b>
+        <button type="button" class="wb-wind-toggle" id="wb-wind-toggle" aria-expanded="true" aria-controls="wb-wind-body">
+          <span class="wb-wind-chev" aria-hidden="true"></span><b>Wind (Bedienung)</b>
+        </button>
         <span class="wb-wind-flag" id="wb-wind-flag" data-on="0">manuell überschrieben</span>
       </div>
       <div class="wb-wind-dial">
@@ -11285,23 +11901,25 @@ out center;`;
              role="slider" tabindex="0" aria-label="Windrichtung, Richtung aus der der Wind weht"
              aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-valuetext="–"></svg>
       </div>
-      <label class="wb-wind-speed">Windstärke
-        <input id="wb-wind-kmh" type="range" min="0" max="${p.maxKmh}" step="${p.snapKmh}" value="0"
-               aria-label="Windstärke in Kilometer pro Stunde">
-        <output id="wb-wind-kmh-out">–</output>
-      </label>
-      <label class="wb-wind-check"><input type="checkbox" id="wb-wind-radius"> Stärke beim Ziehen mitändern (Radius)</label>
-      <label class="wb-wind-check"><input type="checkbox" id="wb-wind-fine"> Feinmodus (1°, 0,5 km/h)</label>
       <p class="wb-wind-label" id="wb-wind-label">–</p>
-      <div class="wb-wind-btns">
-        <button type="button" class="btn small" id="wb-wind-schedule">Zeitplan …</button>
-        <button type="button" class="btn small danger" id="wb-wind-reset" disabled>Zurück auf echtes Wetter</button>
+      <div class="wb-wind-body" id="wb-wind-body">
+        <label class="wb-wind-speed">Windstärke
+          <input id="wb-wind-kmh" type="range" min="0" max="${p.maxKmh}" step="${p.snapKmh}" value="0"
+                 aria-label="Windstärke in Kilometer pro Stunde">
+          <output id="wb-wind-kmh-out">–</output>
+        </label>
+        <label class="wb-wind-check"><input type="checkbox" id="wb-wind-radius"> Stärke beim Ziehen mitändern (Radius)</label>
+        <label class="wb-wind-check"><input type="checkbox" id="wb-wind-fine"> Feinmodus (1°, 0,5 km/h)</label>
+        <div class="wb-wind-btns">
+          <button type="button" class="btn small" id="wb-wind-schedule">Zeitplan …</button>
+          <button type="button" class="btn small danger" id="wb-wind-reset" disabled>Zurück auf echtes Wetter</button>
+        </div>
+        <p class="wb-wind-note muted small" title="Tastatur: Pfeiltasten Richtung/Stärke, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende = 0/Maximum, 0 = echtes Wetter">Richtung = Richtung, AUS der der Wind weht; der Pfeil zeigt in Strömungsrichtung. Tastatur: Pfeiltasten, Umschalt = fein, 0 = echtes Wetter.</p>
       </div>
       <div class="wb-wind-progress" id="wb-wind-progress" hidden>
         <div class="bar"></div><span class="ptext"></span>
         <button type="button" class="btn small" id="wb-wind-abort">Abbrechen</button>
-      </div>
-      <p class="wb-wind-note muted small" title="Tastatur: Pfeiltasten Richtung/Stärke, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende = 0/Maximum, 0 = echtes Wetter">Richtung = Richtung, AUS der der Wind weht; der Pfeil zeigt in Strömungsrichtung. Tastatur: Pfeiltasten, Umschalt = fein, 0 = echtes Wetter.</p>`;
+      </div>`;
     parent.appendChild(box);
 
     const $ = (id) => box.querySelector(`#${id}`);
@@ -11314,6 +11932,33 @@ out center;`;
     const fineChk = $("wb-wind-fine");
     const radiusChk = $("wb-wind-radius");
     const prog = $("wb-wind-progress");
+    const body = $("wb-wind-body");
+    const toggle = $("wb-wind-toggle");
+
+    // ---- Ein-/Ausklappen; Zustand bleibt auf dem Gerät (localStorage wie die übrigen Einstellungen)
+    const STORE_KEY = opt.storeKey || "wb_wind_open";
+    const readOpen = () => {
+      if (typeof opt.getOpen === "function") return opt.getOpen() !== false;
+      try { const v = root.localStorage.getItem(STORE_KEY); return v === null ? true : v === "1"; } catch { return true; }
+    };
+    const writeOpen = (open) => {
+      if (typeof opt.setOpen === "function") { opt.setOpen(open); return; }
+      try { root.localStorage.setItem(STORE_KEY, open ? "1" : "0"); } catch { /* nicht verfügbar */ }
+    };
+    let open = readOpen();
+    function applyOpen() {
+      body.hidden = !open;
+      box.classList.toggle("collapsed", !open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.title = open ? "Windfeld einklappen (Karte freigeben)" : "Windfeld ausklappen (Stärkeregler, Zeitplan, Optionen)";
+    }
+    function setOpen(next, persist = true) {
+      open = !!next;
+      applyOpen();
+      if (persist) writeOpen(open);
+    }
+    toggle.addEventListener("click", () => setOpen(!open));
+    applyOpen();
 
     let base = (opt.getBase && opt.getBase()) || { windDirDeg: 0, windKmh: 0, gustKmh: null };
     let ov = W().emptyOverride();
@@ -11430,6 +12075,9 @@ out center;`;
       value: () => ({ ...ov }),
       set(next) { ov = next ? { ...next } : W().emptyOverride(); draw(); },
       setBase(b) { base = b || base; draw(); },
+      /** Ein-/Ausklappen von außen (Zustand wird gespeichert). */
+      isOpen: () => open,
+      setOpen,
       /** Fortschrittsanzeige der Neuberechnung mit Abbruch. */
       progress: {
         show(done, total, text) {
@@ -12822,6 +13470,147 @@ out center;`;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 </script>
+<script>/* js/rollen.js */
+/*
+ * Rollenvergabe (neu in 0.9.1): die EINZIGE maßgebliche Zuordnung Fahrzeug -> Rolle.
+ *
+ * FESTLEGUNG DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026:
+ * Rollen werden getrennt gehalten – ein Fahrzeug erscheint nur an EINER Stelle. Bis Version 0.9.0
+ * hat das Wassermodul Fahrzeuge aus dem Bereitstellungsraum (und die Fahrzeuge des Vorschlags
+ * „Wasserversorgung“) ein ZWEITES Mal für die Pendelkette eingeplant; die Reiter „Lage“ und
+ * „Wasser“ zeigten dasselbe Fahrzeug in zwei Rollen an zwei Orten.
+ *
+ * Dieses Modul bildet aus dem Ergebnis von Suggest.compute() genau eine Liste
+ * „Fahrzeug -> Rolle -> Bereich“. Reiter „Lage“ und Reiter „Wasser“ lesen BEIDE diese Liste.
+ * Es gibt keine zweite Liste, die auseinanderlaufen kann.
+ *
+ * REIHENFOLGE DER VERGABE (verbindlich, Vorgabe vom 29.11.2026). Die Einsatzvorschläge vergeben
+ * zuerst, die Wasserversorgung bedient sich danach aus dem, was übrig bleibt:
+ *
+ *   Stufe 1  Einsatzaufgaben      Riegel/Auffanglinie, Objektschutz, Wasserversorgung einer Linie
+ *                                 (Vorschlag im Reiter „Lage“, js/suggest.js: tasks)
+ *   Stufe 2  Grundschutz          je ein wasserführendes Fahrzeug an den Gerätehäusern NK und SE
+ *   Stufe 3  Verstärkung/Flanke   Linien dichter besetzen, Flankensicherung
+ *   Stufe 4  Bereitstellungsraum  Pflichtfahrzeug bereitgestellt, Reserve, Führung, Personalreserve
+ *   ------------------------------ ab hier ist das Fahrzeug NICHT mehr frei --------------------
+ *   Stufe 5  Wasserversorgung     Pumpe/Verstärker/Pendelverkehr im Reiter „Wasser“
+ *                                 (nur Fahrzeuge, die keine Rolle der Stufen 1–4 haben)
+ *
+ * NIEMALS in die Wasserversorgung, auch wenn sie im Bereitstellungsraum stehen:
+ *   - die drei Pflichtfahrzeuge (PARAMS.pflichtFahrzeuge: HLF 20 SE, LF KatS SE, LF 20 SE),
+ *   - der Grundschutz an den Gerätehäusern Neunkirchen und Seelscheid.
+ * Beide tragen eine Rolle der Stufen 1–4 und sind damit über die Bereichszuordnung gesperrt;
+ * zusätzlich meldet waterExclude() sie eigens, damit das Wassermodul den Grund benennen kann.
+ */
+(function (root) {
+  /** Bereiche: "einsatz" = Reiter „Lage“, "wasser" = Reiter „Wasser“. */
+  const BEREICH_LABEL = { einsatz: "Reiter „Lage“ (Einsatzvorschläge)", wasser: "Reiter „Wasser“ (Wasserversorgung)" };
+
+  const STUFE_LABEL = {
+    1: "Einsatzaufgabe",
+    2: "Grundschutz",
+    3: "Verstärkung/Flanke",
+    4: "Bereitstellungsraum",
+    5: "Wasserversorgung",
+  };
+
+  /** Stufe einer Fahrzeugzuordnung aus js/suggest.js. */
+  function stufeOf(s) {
+    if (s.taskKind === "Bereitstellung") return 4;
+    if (s.taskKind === "Flanke") return 3;
+    if (s.taskKind === "Riegel" && /Verstärkung/.test(String(s.task || ""))) return 3;
+    return 1; // Riegel, Objektschutz, Wasserversorgung einer Linie
+  }
+
+  /**
+   * Baut die maßgebliche Zuordnung aus dem Ergebnis von Suggest.compute().
+   * @param sug Ergebnis von Suggest.compute() ({vehicles, grundschutz, dispatch, ...})
+   * @param P   PARAMS (für die Pflichtfahrzeuge)
+   * @returns {byId, list, einsatzIds, pflichtIds, grundschutzIds, konflikte}
+   */
+  function assign(sug, P) {
+    const byId = new Map();
+    const konflikte = [];
+    const pflichtIds = new Set((sug && sug.dispatch && sug.dispatch.pflicht) || (P && P.pflichtFahrzeuge) || []);
+
+    const put = (e) => {
+      if (!e.vehicleId) return;
+      const id = String(e.vehicleId);
+      const alt = byId.get(id);
+      if (alt) {
+        // Doppelte Rolle: die zuerst vergebene (niedrigere Stufe) gilt. Der Konflikt wird gemeldet,
+        // nicht stillschweigend überschrieben.
+        konflikte.push({ vehicleId: id, behalten: alt.rolle, verworfen: e.rolle });
+        if (e.stufe < alt.stufe) byId.set(id, Object.assign(e, { ersetzt: alt.rolle }));
+        return;
+      }
+      byId.set(id, e);
+    };
+
+    for (const s of (sug && sug.vehicles) || []) {
+      const stufe = stufeOf(s);
+      put({
+        vehicleId: s.vehicleId, label: (s.vehicle && (s.vehicle.bezeichnung || s.vehicle.typ)) || s.vehicleId,
+        rolle: s.task, stufe, stufeLabel: STUFE_LABEL[stufe], bereich: "einsatz",
+        taskKind: s.taskKind, suggestionId: s.id, lineId: s.lineId || null,
+        pflicht: !!s.pflicht || pflichtIds.has(String(s.vehicleId)),
+        grund: s.taskKind === "Bereitstellung"
+          ? "im Bereitstellungsraum gebunden (Stufe 4); wird deshalb nicht zusätzlich für die Wasserversorgung verplant"
+          : `Einsatzvorschlag im Reiter „Lage“ (Stufe ${stufe}: ${STUFE_LABEL[stufe]})`,
+      });
+    }
+
+    for (const a of (sug && sug.grundschutz) || []) {
+      if (!a || !a.vehicle) continue;
+      const wache = (a.wache && a.wache.name) || a.wacheId || "Gerätehaus";
+      put({
+        vehicleId: a.vehicle.id, label: a.vehicle.bezeichnung || a.vehicle.typ || a.vehicle.id,
+        rolle: `Grundschutz ${wache}`, stufe: 2, stufeLabel: STUFE_LABEL[2], bereich: "einsatz",
+        taskKind: "Grundschutz", suggestionId: null, lineId: null,
+        pflicht: pflichtIds.has(String(a.vehicle.id)),
+        grund: "Grundschutz am Gerätehaus (Vorgabe Auftraggeber); darf nie in die Wasserversorgung abwandern",
+      });
+    }
+
+    const list = [...byId.values()].sort((a, b) => a.stufe - b.stufe || String(a.label).localeCompare(String(b.label), "de"));
+    return {
+      byId, list, konflikte,
+      einsatzIds: list.filter((e) => e.bereich === "einsatz").map((e) => e.vehicleId),
+      pflichtIds: [...pflichtIds],
+      grundschutzIds: list.filter((e) => e.taskKind === "Grundschutz").map((e) => e.vehicleId),
+    };
+  }
+
+  /** Rollentext eines Fahrzeugs, oder null, wenn es keine Rolle der Stufen 1–4 hat. */
+  function rolleOf(z, vehicleId) {
+    const e = z && z.byId.get(String(vehicleId));
+    return e ? e.rolle : null;
+  }
+
+  /**
+   * Ausschlussliste für Water.planSupply(). Alles, was eine Rolle der Stufen 1–4 trägt, ist für die
+   * Wasserversorgung gesperrt – einschließlich Bereitstellungsraum (das ist die Änderung in 0.9.1).
+   * pflichtIds/grundschutzIds werden zusätzlich getrennt übergeben, damit das Wassermodul den
+   * genaueren Grund nennen kann.
+   */
+  function waterExclude(z, extraIds) {
+    const rollen = {};
+    for (const e of (z && z.list) || []) if (e.bereich === "einsatz") rollen[e.vehicleId] = e.rolle;
+    return {
+      pflichtIds: (z && z.pflichtIds) || [],
+      grundschutzIds: (z && z.grundschutzIds) || [],
+      assignedIds: [],
+      ids: extraIds || [],
+      rollen,
+    };
+  }
+
+  const Rollen = { BEREICH_LABEL, STUFE_LABEL, stufeOf, assign, rolleOf, waterExclude };
+  root.Rollen = Rollen;
+  if (typeof module !== "undefined" && module.exports) module.exports = Rollen;
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
 <script>/* js/app.js */
 /*
  * UI-Steuerung: Karte, Zeichnen, Wetter, OSM, Prognose, Vorschläge, Protokoll.
@@ -12857,7 +13646,7 @@ out center;`;
     osm: null, osmApplied: null,
     vehicles: [], stations: [], vehMeta: null,
     run: null, runB: null, mapShows: "A",
-    sug: null, sugState: { locked: new Map(), excluded: new Set() }, sugCtx: null,
+    sug: null, sugState: { locked: new Map(), excluded: new Set() }, sugCtx: null, rollen: null,
     manualWater: store.get("wb_water_manual", []), waterEdits: store.get("wb_water_edits", {}),
     tileErrors: 0,
     dem: null, demError: null, demPromise: null, shadeBuilt: false,
@@ -12870,6 +13659,7 @@ out center;`;
     // Rückzugsflächen und Fluchtwege (0.7.0): Ergebnis von SafeArea.plan() und die verworfenen Flächen
     // (bleiben über Neuberechnungen hinweg erhalten, damit eine Entscheidung der Einsatzleitung Bestand hat).
     sa: null, saState: { dismissed: store.get("wb_sa_dismissed", []) },
+    lageBounds: null,
     // Karten-Interaktion (0.8.0): manuelle Windüberschreibung (Pfeil + Zeitplan) und die von Hand
     // gesetzten Fahrzeuge (Controller aus VehicleDrag.attach).
     windOv: Windrose.emptyOverride(), windCtl: null, manual: null,
@@ -12893,16 +13683,36 @@ out center;`;
     <li><b>Wetterdaten</b> sind Modell- oder Stationswerte, keine Messung am Brandort.</li>
     <li><b>Vereinfachtes Rothermel-Modell</b> (ohne Größenklassen-Gewichtung), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
     <li><b>Manuelle Eingriffe auf der Karte</b> (ab 0.8.0): Der Windpfeil unten links setzt den synoptischen 10-m-Wind; das ist ein <b>vom Bediener gesetzter Eingangswert, keine Messung und keine Vorhersage</b>. Jede Überschreibung ist gekennzeichnet („*“ in der Wettertabelle, Vermerk in Protokoll und Export) und mit „Zurück auf echtes Wetter“ aufhebbar. Von Hand gesetzte Fahrzeuge werden mit derselben Prüfung bewertet wie die Vorschläge; das Platzieren bleibt immer erlaubt, die Warnung geht ins Protokoll. Rückgängig gilt nur für die von Hand gesetzten Fahrzeuge, nicht für Windänderungen und Linienanpassungen. Alle Zahlen der Bedienung (Rastung, Zuordnungsradius, Verlängerung, Verschiebung) sind Annahmen.</li>
-    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. <b>Es gibt keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Laut Page &amp; Butler (2017) ist die Vierfach-Regel <b>eher zu klein</b>. Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen &amp; Quellen“.</li>
+    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen &amp; Quellen“.</li>
+    <li><b>Rollen der Fahrzeuge sind getrennt</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug trägt genau <b>eine</b> Rolle. Fahrzeuge mit einer Aufgabe im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – werden <b>nicht zusätzlich</b> für die Wasserversorgung verplant; die Wasserversorgung bedient sich nur aus den Fahrzeugen, die danach übrig sind. Bis 0.9.0 erschien dasselbe Fahrzeug in beiden Reitern in zwei Rollen. Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung unterbesetzt“ mit Fahrzeugzahl – es wird <b>keine</b> schwächere Kette stillschweigend gerechnet.</li>
+    <li><b>Taktikwerte der Feuerwehr</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026, keine Annahmen): wirksamer Linienabschnitt <b>100 m je Fahrzeug</b> (vorher 300 m), <b>Aufbauzeit 20 min</b> nach Ankunft (vorher 45 min), Mindest-Wirkzeit <b>30 min unverändert</b>. Daraus abgeleitet: höchstens <b>12 Fahrzeuge je Linie</b> (vorher 4), damit die bisher erreichbare Linienlänge von 1.200 m erhalten bleibt. Eine Linie, die damit <b>nicht durchgehend besetzt</b> ist, wird mit der Länge der Lücke gemeldet; die App behauptet keine Abdeckung, die es nicht gibt. Die Bereitschaftsvorgabe der eigenen Wehr (25/40 min, Vorgabe vom 22.11.2026) ist eine <b>Gesamtzeit und enthält den Aufbau bereits</b> – die 20 min werden dort nicht zusätzlich addiert.</li>
     <li><b>Vorschläge</b> berücksichtigen keine echten Fahrzeiten: Die Anfahrt wird aus der Luftlinie Wache–Einsatzstelle × Umwegfaktor ÷ Durchschnittsgeschwindigkeit + Ausrückzeit <b>geschätzt (kein Routing)</b>; Fahrzeuge ohne Wachenkoordinate werden nicht eingeplant. Rückzugswege und Rückzugsflächen werden ab 0.7.0 geprüft (eigener Abschnitt 6), feuerwehrinterne Sicherheitsregeln sind darüber hinaus nicht abgebildet. Riegel werden nur vorgeschlagen, wenn sie bei Einsatzbereitschaft außerhalb der „möglich“-Zone liegen; sonst erscheint „Keine geeignete Riegelstellung gefunden“.</li>
   </ul>`;
   const SAFEAREA_HTML = `
   <p class="muted small">Modul „Rückzugsflächen und Fluchtwege“ (0.7.0). Vorschläge sind keine Anordnung.</p>
+  <h3>Festlegung des Auftraggebers</h3>
+  <ul>
+    <li><b>Sicherheitsabstand = 6 × Flammenlänge</b> (zuzüglich Hang-/Windfaktor Δ und Zuschlag für Personal
+      und Fahrzeuge, mindestens 10 m Radius). <b>Festlegung der Feuerwehr Neunkirchen-Seelscheid vom
+      29.11.2026</b>, gestützt auf Page &amp; Butler (2017): 6 ist die Untergrenze des dort empirisch
+      berichteten Bereichs. <b>Überholt:</b> die bis Version 0.9.0 verwendete Vierfach-Regel aus
+      Butler &amp; Cohen (1998) – sie gilt nach Page &amp; Butler (2017) als <b>zu klein</b>.
+      Der Faktor steht an genau einer Stelle (<code>PARAMS.safearea.ssdFlameFactor</code> in
+      <code>js/params.js</code>); ein Test hält den Wert fest.</li>
+    <li><b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen.</b> Die Festlegung ist eine
+      Entscheidung des Auftraggebers auf Grundlage von US-Literatur, keine deutsche Norm.</li>
+    <li><b>Nicht mitgewandert</b> (jeweils eigene Bezugsgröße, Begründung in <code>js/params.js</code>):
+      Mindestradius 10 m (Butler &amp; Cohen 1998: Flächen breiter als 20 m), Obergrenze des Faktors Δ
+      (NWCG 1–10), Sicherheitspuffer 15 min und Schwelle „knapp“ 10 min (bewerten die <b>Fluchtzeit</b>,
+      nicht die Flächengröße), Vorfilter der Kandidatensuche 4 Zellen (eine Erhöhung würde kleine
+      Flächen verschwinden lassen statt sie als „ungeeignet“ zu melden).
+      <b>Mitgewandert</b>: die Schwelle „bedingt geeignet“ (70 % des Soll-Radius, relativ definiert).</li>
+  </ul>
   <h3>Belegt</h3>
   <ul>
-    <li>Radius der Sicherheitsfläche <b>≥ 4 × maximale Flammenhöhe</b>, Grenzwert 7,0 kW/m² (Verbrennung 2. Grades an unbedeckter Haut in unter 90 s); gilt für <b>ebenes Gelände ohne Wind</b>; „für die meisten Feuer müssen Sicherheitsflächen breiter als 20 m sein“ – <b>Butler, B.&nbsp;W. &amp; Cohen, J.&nbsp;D. (1998)</b>, Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073.</li>
+    <li>Radius der Sicherheitsfläche <b>≥ 4 × maximale Flammenhöhe</b>, Grenzwert 7,0 kW/m² (Verbrennung 2. Grades an unbedeckter Haut in unter 90 s); gilt für <b>ebenes Gelände ohne Wind</b>; „für die meisten Feuer müssen Sicherheitsflächen breiter als 20 m sein“ – <b>Butler, B.&nbsp;W. &amp; Cohen, J.&nbsp;D. (1998)</b>, Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073. <b>Der Faktor 4 ist seit 0.9.1 nicht mehr maßgeblich</b> (siehe Festlegung oben); der Mindestradius von 10 m aus derselben Quelle gilt weiter.</li>
     <li>Überblick und Forschungsbedarf, Grundlage der neueren (vom Autor selbst als <b>vorläufig</b> bezeichneten) Regel SSD = 8 · Δ · Vegetationshöhe – <b>Butler, B.&nbsp;W. (2014)</b>, Int. J. Wildland Fire 23(3):295–308, doi:10.1071/WF13021.</li>
-    <li>Empirische Auswertung von Entrapments: <b>die Vierfach-Regel ist eher zu klein</b> – für nicht tödliche Verletzungen ergaben sich Abstände beim 1–2-, 6–7- bzw. 12–16-fachen der heutigen 4×-Regel (Timber/Brush/Grass) – <b>Page, W.&nbsp;G. &amp; Butler, B.&nbsp;W. (2017)</b>, Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213 (Open Access).</li>
+    <li>Empirische Auswertung von Entrapments: <b>die Vierfach-Regel ist eher zu klein</b> – für nicht tödliche Verletzungen ergaben sich Abstände beim 1–2-, 6–7- bzw. 12–16-fachen der heutigen 4×-Regel (Timber/Brush/Grass) – <b>Page, W.&nbsp;G. &amp; Butler, B.&nbsp;W. (2017)</b>, Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213 (Open Access). <b>Grundlage der Festlegung 6 × Flammenlänge vom 29.11.2026.</b> Auch 6 liegt noch am unteren Rand dieses Bereichs; die oberen Werte wären ein Vielfaches davon.</li>
     <li>Flammenlänge aus Feuerlinienintensität L[m] = 0,0775 · I[kW/m]<sup>0,46</sup> – Byram (1959), metrische Form nach Alexander (1982).</li>
     <li>Gehgeschwindigkeit im Gelände v = 6 · exp(−3,5 · |s + 0,05|) km/h, abseits der Wege Faktor 0,6 – Tobler (1993) Hiking Function (Originaltext nicht eingesehen).</li>
     <li>In Deutschland gilt <b>LACES</b> (Lookout, Anchor point, Communication, Escape route, Safety zone; löste „FRAU“ ab): Sicherheitsbereich bekanntgeben, frei von Brandlast, keine Gefährdungen, Sammelplatz beim Rückzug; Rückzugsweg erkunden, markieren, einweisen – Taschenkarte 423 und Fachinfo 312 (Staatliche Feuerwehrschulen Bayern), Taschenkarte Vegetationsbrand (BKS-Portal RLP, 04.07.2023).</li>
@@ -13028,10 +13838,55 @@ out center;`;
     maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende',
   });
   baseLayers["Ohne Hintergrund"] = L.layerGroup();
-  for (const [name, layer] of Object.entries(baseLayers)) {
-    if (layer.on) layer.on("tileerror", () => { S.tileErrors++; updateHeader(); });
-    if (layer.on) layer.on("tileload", () => { if (S.tileErrors) { S.tileErrors = 0; updateHeader(); } });
+  /*
+   * Kachelfehler-Zähler (Fehlerbehebung 0.9.1). Bis 0.9.0 hingen die Zähler NUR an den Einträgen von
+   * baseLayers. „Ohne Hintergrund“ ist aber eine reine L.layerGroup() ohne Kachel-Ereignisse: schaltete
+   * man darauf, konnte S.tileErrors nie mehr auf 0 zurückgehen und die Kopfzeile zeigte dauerhaft
+   * „Kartenhintergrund lädt nicht (Netz/Dienst)“, obwohl nichts fehlte. Eine Warnung ohne Grund wird
+   * im Einsatz irgendwann ignoriert – auch dann, wenn sie stimmt.
+   *
+   * Seit 0.9.1 folgt der Zustand den TATSÄCHLICH SICHTBAREN Kachelebenen, Overlays eingeschlossen
+   * (Schummerung, Rettungspunkte): watchTiles() hängt sich an jede Ebene mit Kachel-Ereignissen, und
+   * bei jedem Ebenenwechsel wird neu bewertet. Ist keine Kachelebene aktiv, gilt „kein Fehler“.
+   */
+  function tileLayersOnMap() {
+    const out = [];
+    map.eachLayer((l) => { if (l && typeof l.on === "function" && typeof l.getTileUrl === "function") out.push(l); });
+    return out;
   }
+  function recountTiles() {
+    const act = tileLayersOnMap();
+    // Keine Kachelebene sichtbar (z. B. „Ohne Hintergrund“): es gibt nichts, was nicht laden könnte.
+    if (!act.length) { if (S.tileErrors) { S.tileErrors = 0; updateHeader(); } return; }
+    const fehler = act.reduce((n, l) => n + (l._wbTileErrors || 0), 0);
+    if (fehler !== S.tileErrors) { S.tileErrors = fehler; updateHeader(); }
+  }
+  function watchTiles(layer) {
+    if (!layer || typeof layer.on !== "function" || typeof layer.getTileUrl !== "function" || layer._wbTileWatched) return;
+    layer._wbTileWatched = true;
+    layer._wbTileErrors = 0;
+    layer.on("tileerror", () => { layer._wbTileErrors = (layer._wbTileErrors || 0) + 1; recountTiles(); });
+    layer.on("tileload", () => { layer._wbTileErrors = 0; recountTiles(); });
+  }
+  for (const layer of Object.values(baseLayers)) watchTiles(layer);
+  // Auch Overlays, die später hinzukommen (Schummerung, Rettungspunkte, Kachel-Overlays der Module)
+  map.on("layeradd", (e) => { watchTiles(e.layer); recountTiles(); });
+  map.on("layerremove", () => recountTiles());
+  // Beim Wechsel des Hintergrunds beginnt die Bewertung von vorn
+  // (0.9.1: dabei auch die Ortsnamen-Ebene neu bewerten – auf der topografischen Karte tritt sie
+  // zurück, weil die Karte eigene Beschriftung mitbringt.)
+  let basisName = "Luftbild NRW (DOP)";
+  map.on("baselayerchange", (e) => {
+    basisName = e.name || basisName;
+    watchTiles(e.layer); if (e.layer) e.layer._wbTileErrors = 0; S.tileErrors = 0; recountTiles(); updateHeader();
+    if (ortLayer && ortLayer.refresh) ortLayer.refresh();
+  });
+  /**
+   * Hintergründe, die eigene Ortsbeschriftung mitbringen. Auf ihnen bleibt die eigene
+   * Ortsnamen-Ebene stumm; zwei Namensebenen übereinander sind unlesbar (Vorgabe 0.9.1).
+   */
+  const BASIS_MIT_NAMEN = /Topografie|OpenStreetMap|Google/i;
+  let ortLayer = null;
   baseLayers["Luftbild NRW (DOP)"].addTo(map);
   const layerCtl = L.control.layers(baseLayers, {}, { collapsed: true, position: "topright" }).addTo(map);
   L.control.zoom({ position: "bottomleft" }).addTo(map);
@@ -13099,7 +13954,6 @@ out center;`;
   const sugLayer = L.layerGroup().addTo(map);
   const waterLayer = L.layerGroup().addTo(map);
   const stationLayer = L.layerGroup().addTo(map);
-  const gpsLayer = L.layerGroup().addTo(map);
   layerCtl.addOverlay(overlayLayer, "Prognose");
   layerCtl.addOverlay(sugLayer, "Vorschläge");
   layerCtl.addOverlay(waterLayer, "Wasserentnahmestellen");
@@ -13135,6 +13989,16 @@ out center;`;
     S.mode = m;
     // „Becken hinzufügen“ (Wassermodul) und die Kartenmodi hier schließen sich gegenseitig aus
     if (m && waterUI && waterUI.addMode) waterUI.setAddMode(false);
+    // 0.9.1: Beim Zeichnen muss die Werkzeugleiste offen BLEIBEN – „Letzten Punkt entfernen“ und
+    // „Fläche fertig“ liegen im klappbaren Block. Sie wird deshalb aufgeklappt und das Einklappen
+    // so lange gesperrt; sonst verschwände „Fläche fertig“ mitten im Zeichnen und man käme aus dem
+    // Modus nicht mehr heraus. Der GESPEICHERTE Zustand bleibt unberührt und gilt wieder, sobald
+    // der Zeichenmodus endet.
+    if (m === "poly") { setToolsOpen(true, false); toolsToggle.disabled = true; toolsToggle.title = "Während des Zeichnens bleibt die Werkzeugleiste offen („Fläche fertig“)"; }
+    else {
+      toolsToggle.disabled = false;
+      if (!m) setToolsOpen(store.get("wb_tools_open", true) !== false, false);
+    }
     $("btn-draw").classList.toggle("active", m === "poly");
     $("btn-point").classList.toggle("active", m === "point");
     $("btn-addwater").classList.toggle("active", m === "water");
@@ -13187,6 +14051,7 @@ out center;`;
   function savePoly(logText) {
     store.set("wb_poly", S.poly);
     drawPoly();
+    updateOffView();
     Protocol.add("brandflaeche", { text: logText, polygon: S.poly });
     refreshProtocol();
   }
@@ -13210,9 +14075,40 @@ out center;`;
     }
   });
 
+  /*
+   * WERKZEUGLEISTE EIN-/AUSKLAPPBAR (0.9.1, Festlegung Auftraggeber 29.11.2026).
+   * Die Leiste `.maptools` verdeckte dauerhaft den oberen Rand der Karte. Eingeklappt bleibt das
+   * SUCHFELD sichtbar und bedienbar – im Einsatz wird am häufigsten gesucht (Begründung der
+   * Entscheidung steht in index.html). Der Zustand bleibt auf dem Gerät (localStorage, wie die
+   * übrigen Einstellungen); Voreinstellung: ausgeklappt.
+   * Klappt sich beim Zeichnen von selbst auf: „Letzten Punkt entfernen“ und „Fläche fertig“ liegen
+   * im eingeklappten Block, sonst käme man aus dem Zeichenmodus nicht mehr heraus.
+   */
+  const toolsBtns = $("maptools-btns");
+  const toolsToggle = $("btn-tools-toggle");
+  let toolsOpen = store.get("wb_tools_open", true) !== false;
+  function applyToolsOpen() {
+    toolsBtns.hidden = !toolsOpen;
+    toolsToggle.setAttribute("aria-expanded", toolsOpen ? "true" : "false");
+    toolsToggle.title = toolsOpen ? "Werkzeuge einklappen (Karte freigeben; Suchfeld bleibt bedienbar)" : "Werkzeuge ausklappen (Brandfläche, Zündpunkt, Entnahmestelle, Auf Lage zoomen)";
+  }
+  function setToolsOpen(open, persist = true) {
+    toolsOpen = !!open;
+    applyToolsOpen();
+    if (persist) store.set("wb_tools_open", toolsOpen);
+  }
+  toolsToggle.onclick = () => setToolsOpen(!toolsOpen);
+  applyToolsOpen();
+
   $("btn-draw").onclick = () => { if (S.mode === "poly") { setMode(null); S.tmpPts = []; drawTmp(); return; } S.tmpPts = []; drawTmp(); setMode("poly"); };
   $("btn-point").onclick = () => setMode(S.mode === "point" ? null : "point");
   $("btn-addwater").onclick = () => setMode(S.mode === "water" ? null : "water");
+  // „Auf Lage zoomen“ (0.9.1): bewusster Ersatz für das automatische Einpassen nach jeder
+  // Neuberechnung. Nur hier und im Hinweis am Kartenrand setzt die App den Ausschnitt selbst.
+  $("btn-fit").onclick = () => { if (zoomToLage()) Protocol.add("kartenansicht", { text: "Ansicht auf die Lage gesetzt (Knopf)" }), refreshProtocol(); };
+  $("btn-offview-fit").onclick = () => { if (zoomToLage()) Protocol.add("kartenansicht", { text: "Ansicht auf die Lage gesetzt (Hinweis am Kartenrand)" }), refreshProtocol(); };
+  // Der Hinweis „Lage setzt sich außerhalb fort“ folgt jedem Verschieben und Zoomen des Anwenders.
+  map.on("moveend zoomend", () => updateOffView());
   $("btn-undo").onclick = () => { S.tmpPts.pop(); drawTmp(); };
   $("btn-finish").onclick = () => {
     if (S.tmpPts.length < 3) { $("map-hint").textContent = "Mindestens 3 Punkte setzen."; return; }
@@ -13222,20 +14118,17 @@ out center;`;
   $("btn-clear").onclick = () => {
     S.poly = null; S.tmpPts = []; drawTmp(); store.del("wb_poly"); drawPoly();
     overlayLayer.clearLayers(); sugLayer.clearLayers();
-    Protocol.add("brandflaeche", { text: "Brandfläche gelöscht" }); refreshProtocol();
+    // Lage zurücksetzen (0.9.1): Mit der Brandfläche verfallen Prognose UND Vorschläge. Sonst blieben
+    // Fahrzeugvorschläge und der Grundschutz an den Gerätehäusern stehen, obwohl es keine Lage mehr
+    // gibt (Festlegung 29.11.2026: kein Grundschutz ohne gerechnete Prognose).
+    S.run = null; S.runB = null; S.sug = null; S.rollen = null; S.sa = null; S.lageBounds = null;
+    S.sugState = { locked: new Map(), excluded: new Set() };
+    $("results").innerHTML = ""; $("suggestions").innerHTML = "";
+    computeSafeAreas();
+    renderVehicleMarkers(); renderStations(); renderVehicles(); renderGsPanel();
+    renderWater(); updateOffView(); updateHeader();
+    Protocol.add("brandflaeche", { text: "Brandfläche gelöscht, Prognose und Vorschläge zurückgesetzt" }); refreshProtocol();
   };
-  $("btn-gps").onclick = () => {
-    if (!navigator.geolocation) { $("hdr-status").textContent = "Standortbestimmung wird von diesem Gerät nicht unterstützt."; return; }
-    // Standort nur nach Einwilligung (Browser-Abfrage), nur lokal verwendet.
-    navigator.geolocation.getCurrentPosition((pos) => {
-      const ll = [pos.coords.latitude, pos.coords.longitude];
-      gpsLayer.clearLayers();
-      L.marker(ll, { icon: L.divIcon({ className: "", html: '<div class="gps-marker"></div>', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(gpsLayer)
-        .bindTooltip(`Mein Standort (±${Math.round(pos.coords.accuracy)} m)`, { permanent: false });
-      map.setView(ll, 16);
-    }, (err) => { $("hdr-status").textContent = `Standort nicht verfügbar: ${err.message}`; }, { enableHighAccuracy: true, timeout: 15000 });
-  };
-
   // ---------------------------------------------------------------- Wetter
   function wxLocation() {
     if (S.poly) return centroid(S.poly);
@@ -13547,8 +14440,12 @@ out center;`;
   function setOsm(json, bounds, source) {
     S.osm = { json, bounds, source, loadedAt: Date.now(), timestamp: json.osm3s?.timestamp_osm_base || null };
     const n = (json.elements || []).length;
-    $("osm-status").innerHTML = msg("ok", `<b class="tag">aktiv</b>OSM-Daten: ${n} Elemente (${esc(source)}), Datenstand ${esc(S.osm.timestamp || "unbekannt")}. Nicht verifiziert.`);
-    Protocol.add("osm", { quelle: source, elemente: n, datenstand: S.osm.timestamp });
+    const wp = Osm.waterPointsOf(json).waterPoints.length;
+    $("osm-status").innerHTML = msg("ok", `<b class="tag">aktiv</b>OSM-Daten: ${n} Elemente (${esc(source)}), davon ${wp} mögliche Wasserentnahmestellen, Datenstand ${esc(S.osm.timestamp || "unbekannt")}. Nicht verifiziert.`);
+    Protocol.add("osm", { quelle: source, elemente: n, entnahmestellen: wp, datenstand: S.osm.timestamp });
+    // Fehlerbehebung 0.9.1 (B): Entnahmestellen erscheinen sofort nach „OSM laden“, nicht erst
+    // nach der ersten Prognoseberechnung.
+    renderWater();
     refreshProtocol();
   }
 
@@ -13889,15 +14786,15 @@ out center;`;
     if (rerender) {
       const run = S.mapShows === "B" && S.runB ? S.runB : S.run;
       if (run) {
-        if (S.mapShows === "AB" && S.runB) { renderOverlay(S.run, true); drawScenarioEdge(S.runB, "B"); drawScenarioEdge(S.run, "A"); }
-        else renderOverlay(run, true);
+        if (S.mapShows === "AB" && S.runB) { renderOverlay(S.run); drawScenarioEdge(S.runB, "B"); drawScenarioEdge(S.run, "A"); }
+        else renderOverlay(run);
         Protocol.add("anzeige", { darstellung: S.display }); refreshProtocol();
       }
     }
   }
   document.querySelectorAll(".lg-btn").forEach((b) => b.addEventListener("click", () => setDisplay(b.dataset.mode)));
 
-  function renderOverlay(run, keepView) {
+  function renderOverlay(run) {
     overlayLayer.clearLayers();
     const { grid: g, result } = run;
     const H = result.horizons;
@@ -13963,7 +14860,12 @@ out center;`;
       }
     });
     if (!map.hasLayer(overlayLayer)) overlayLayer.addTo(map);
-    // Karte auf den "möglich"-Bereich des letzten Horizonts einpassen
+    // ANSICHT BLEIBT STEHEN (Fehlerbehebung 0.9.1, gemeldet vom Auftraggeber): Bis 0.9.0 hat diese
+    // Funktion die Karte nach JEDER Neuberechnung mit fitBounds neu eingepasst. Wer hineingezoomt
+    // hatte und dann den Windpfeil drehte, verlor die eingestellte Ansicht. Ab 0.9.1 wird hier nur
+    // noch die Ausdehnung der Lage gemerkt (für den Knopf „Auf Lage zoomen“ und den Hinweis, wenn die
+    // Lage über den Ausschnitt hinausreicht). Automatisch zoomt die Karte nur beim ersten Aufbau,
+    // beim Suchtreffer und beim Anklicken eines Listeneintrags.
     const last = result.counts[H.length - 1];
     let minI = Infinity, maxI = -1, minJ = Infinity, maxJ = -1;
     for (let k = 0; k < last.length; k++) {
@@ -13971,11 +14873,46 @@ out center;`;
       const i = k % g.nx, j = (k - i) / g.nx;
       if (i < minI) minI = i; if (i > maxI) maxI = i; if (j < minJ) minJ = j; if (j > maxJ) maxJ = j;
     }
-    if (maxI >= 0 && !keepView) {
+    if (maxI >= 0) {
       const sw = g.proj.toLatLng(g.x0 + minI * g.cell, g.y0 + minJ * g.cell);
       const ne = g.proj.toLatLng(g.x0 + (maxI + 1) * g.cell, g.y0 + (maxJ + 1) * g.cell);
-      map.fitBounds(L.latLngBounds([sw, ne]).pad(0.8), { maxZoom: 17 });
+      S.lageBounds = L.latLngBounds([sw, ne]);
+    } else S.lageBounds = null;
+    updateOffView();
+  }
+
+  /**
+   * Ausdehnung der Lage: „möglich“-Bereich des letzten Horizonts, zusammen mit der gezeichneten
+   * Brandfläche (ohne Prognose zählt nur die Brandfläche).
+   */
+  function lageBounds() {
+    let b = S.lageBounds ? L.latLngBounds(S.lageBounds.getSouthWest(), S.lageBounds.getNorthEast()) : null;
+    if (S.poly && S.poly.length) {
+      const pb = L.latLngBounds(S.poly);
+      b = b ? b.extend(pb) : pb;
     }
+    return b && b.isValid() ? b : null;
+  }
+
+  /** Knopf „Auf Lage zoomen“: der einzige Weg, auf dem die App den Ausschnitt selbst setzt. */
+  function zoomToLage() {
+    const b = lageBounds();
+    if (!b) { $("map-hint").hidden = false; $("map-hint").textContent = "Noch keine Lage: Brandfläche zeichnen und Prognose berechnen."; setTimeout(() => { $("map-hint").hidden = true; }, 5000); return false; }
+    map.fitBounds(b.pad(0.25), { maxZoom: 17 });
+    return true;
+  }
+
+  /**
+   * Dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht. KEIN Zwangszoom –
+   * die App darf den Ausschnitt nicht von sich aus ändern (Vorgabe 0.9.1).
+   */
+  function updateOffView() {
+    const host = $("map-offview");
+    if (!host) return;
+    const b = lageBounds();
+    if (!b || map.getBounds().contains(b)) { host.hidden = true; return; }
+    host.hidden = false;
+    $("map-offview-text").textContent = "Die Lage setzt sich außerhalb des Kartenausschnitts fort.";
   }
 
   function renderFuel() {
@@ -14104,8 +15041,26 @@ out center;`;
   }
 
   // ---------------------------------------------------------------- Vorschläge
+  /*
+   * FEHLERBEHEBUNG 0.9.1 (B): „Wasserentnahmestellen trotz Häkchen unsichtbar“.
+   * URSACHE 1 (hier, bis 0.9.0 js/app.js:1379): Die Liste wurde ausschließlich aus
+   * S.run.osmApplied.waterPoints gebildet. S.run entsteht erst mit „Prognose berechnen“; nach
+   * „OSM laden“ lagen die Punkte in S.osm.json, die Kartenebene blieb aber leer. Das Häkchen im
+   * Ebenenschalter versprach Daten, die die Ebene nie bekam.
+   * Jetzt werden die Punkte direkt aus den geladenen OSM-Rohdaten abgeleitet (Osm.waterPointsOf,
+   * rasterunabhängig) und einmal je OSM-Datensatz zwischengespeichert. Das Ergebnis eines Laufs
+   * dient nur noch als Rückfall.
+   */
+  let waterPointCache = { json: null, pts: [] };
+  function osmWaterPoints() {
+    if (S.osm && S.osm.json) {
+      if (waterPointCache.json !== S.osm.json) waterPointCache = { json: S.osm.json, pts: Osm.waterPointsOf(S.osm.json).waterPoints };
+      return waterPointCache.pts;
+    }
+    return S.run?.osmApplied?.waterPoints || [];
+  }
   function allWaterPoints() {
-    const base = [...(S.run?.osmApplied?.waterPoints || []), ...S.manualWater];
+    const base = [...osmWaterPoints(), ...S.manualWater];
     return base.map((w) => ({ ...w, ...(S.waterEdits[w.id] || {}) })).filter((w) => !w.deleted);
   }
 
@@ -14186,15 +15141,46 @@ out center;`;
     return (list || []).map((a) => ({ geraetehaus: a.wache ? a.wache.name : a.wacheId, fahrzeug: a.vehicle ? a.vehicle.id : null, bezeichnung: a.vehicle ? a.vehicle.bezeichnung || a.vehicle.typ : null, kommune: a.kommune || null, anfahrt_min_geschaetzt: a.anfahrt && a.anfahrt.ok ? Math.round(a.anfahrt.min) : null, anfahrt: a.anfahrt ? (a.anfahrt.ok ? a.anfahrt.text : `unbekannt (${a.anfahrt.reason})`) : null, manuell: !!a.manual, status: a.vehicle ? "Grundschutz" : "nicht sichergestellt" }));
   }
   /** Grundschutz: aus der letzten Vorschlagsrechnung, sonst Vorschau ohne Einsatz. */
-  function currentGrundschutz() {
-    if (S.sug && S.sug.grundschutz) return { list: S.sug.grundschutz, preview: false };
-    const gs = Suggest.grundschutz(S.vehicles, S.stations, P, new Set(), S.gsOverride);
-    return { list: gs.assignments, preview: true, alerts: gs.alerts, notes: gs.notes };
+  /**
+   * Maßgebliche Rollenzuordnung Fahrzeug -> Rolle (js/rollen.js, Festlegung Auftraggeber 29.11.2026).
+   * Reiter „Lage“ und Reiter „Wasser“ lesen BEIDE nur diese eine Liste; sie wird je Vorschlagslauf
+   * einmal gebaut und zwischengespeichert, damit keine zweite Liste entstehen kann.
+   */
+  function currentRollen() {
+    if (!S.sug) return null;
+    if (!S.rollen || S.rollen.src !== S.sug) S.rollen = Object.assign(Rollen.assign(S.sug, P), { src: S.sug });
+    return S.rollen;
   }
 
+  /*
+   * Grundschutz an den Gerätehäusern NK und SE. FESTLEGUNG AUFTRAGGEBER 29.11.2026: Die Fahrzeuge
+   * werden ERST mit „Prognose berechnen“ gewählt – vorher erscheint nichts, auch keine Vorschau und
+   * keine ausgegraute Darstellung. Bis 0.9.0 rechnete currentGrundschutz() ohne Lage eine Vorschau
+   * („GS HLF 10 lo-breidt“ stand schon beim Öffnen der Seite am Gerätehaus SE auf der Karte).
+   *
+   * NEUWAHL BEI JEDER NEUBERECHNUNG (bewusst): Suggest.compute() ermittelt den Grundschutz in jedem
+   * Lauf neu, und zwar an derselben Stelle der Reihenfolge wie bisher (Einsatzaufgaben → GRUNDSCHUTZ
+   * → Verstärkung/Flanke → Bereitstellungsraum; der Fehler aus 0.4.2, dass die Reserve den
+   * Grundschutz verdrängt, bleibt behoben). Eine feste erste Wahl wäre falsch: ein Fahrzeug, das
+   * zwischenzeitlich in den Einsatz gezogen wurde (Brandfläche verschoben, Wind gedreht, Fahrzeug von
+   * Hand gesetzt), wäre sonst doppelt verplant – genau das, was die Rollentrennung ausschließt.
+   *
+   * Ohne Vorschlagslauf gibt die Funktion eine leere Liste zurück; alle Anzeigen (Karte, Fahrzeugliste,
+   * Vorschläge, Export) führen den Grundschutz dann gar nicht.
+   */
+  function currentGrundschutz() {
+    return { list: (S.sug && S.sug.grundschutz) || [] };
+  }
+
+  /**
+   * Kurzname für Kartenmarker und Vorschlagskarten: Fahrzeugtyp-Kürzel UNVERÄNDERT (LF 10, HLF 20,
+   * TLF 4000 …) plus Ortsangabe. Die Ortsangabe läuft seit 0.9.1 durch Dispatch.ortLabel()
+   * (Festlegung Auftraggeber 29.11.2026); bis 0.9.0 stand hier die technische Kennung in
+   * Kleinschreibung („LF 10 ru-winterscheid“).
+   */
   function vehShort(v) {
-    const w = v.wache === "lz-nk" ? "NK" : v.wache === "lz-se" ? "SE" : (v.kurz || v.wache || "");
-    return `${v.typ}${w ? " " + String(w).slice(0, 14) : ""}`;
+    const w = Dispatch.ortLabel(v.kurz || v.wache || "");
+    return `${v.typ}${w ? " " + String(w).slice(0, 16) : ""}`;
   }
   const anfLabel = (a) => (!a ? "–" : a.ok ? `${a.short}${a.fallback ? "" : " (geschätzt, kein Routing)"}` : `unbekannt (${a.reason})`);
 
@@ -14207,10 +15193,24 @@ out center;`;
     return `<p class="muted small"><b>Rückzug:</b> ${esc(w.text)}</p>`;
   }
 
+  /**
+   * Rollenzeile der Fahrzeugkarte (0.9.1): nennt die eine maßgebliche Rolle und den Bereich, in dem
+   * das Fahrzeug geführt wird. Dadurch ist im Reiter „Lage“ nachvollziehbar, warum ein Fahrzeug im
+   * Reiter „Wasser“ nicht auftaucht (Rollentrennung, Festlegung Auftraggeber 29.11.2026).
+   */
+  function rolleHtml(v) {
+    const z = currentRollen();
+    const e = z && z.byId.get(String(v.vehicleId));
+    if (!e) return "";
+    return `<p class="small rolle"><b>Rolle:</b> ${esc(e.rolle)} – Stufe ${e.stufe} (${esc(e.stufeLabel)}), geführt im ${esc(Rollen.BEREICH_LABEL[e.bereich])}. `
+      + `Rollentrennung: dieses Fahrzeug wird <b>nicht zusätzlich</b> in der Wasserversorgung verplant.</p>`;
+  }
+
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
     return `<div class="${sub ? "sug-sub" : "sug"}${v.locked ? " locked" : ""}${v.moved ? " moved" : ""}" data-id="${esc(v.id)}">
         <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
+        ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
         <p>${esc(sub ? v.reason.replace(S.sug.stageInfo?.reason || "\u0000", "").trim() : v.reason)}</p>
         ${v.check ? `<p class="${v.check.ok ? "" : "ov"}"><b>Prüfung nach Verschieben:</b> ${esc(v.check.text)}</p>` : ""}
@@ -14403,19 +15403,37 @@ out center;`;
    * (die Markerposition selbst bleibt unverändert). Reihenfolge: Fahrzeuge zuerst, damit sie ihren Platz
    * behalten und die übrigen Label ausweichen.
    */
-  const LABEL_SEL = ".veh-marker,.veh-group,.line-label,.ready-label,.hz-label,.sa-label,.sa-warnbadge";
-  // feste Marker, denen die Beschriftungen ausweichen (Wassermodul: Becken, Entnahmestellen, Abnehmer, Pumpen).
+  /*
+   * 0.9.1 (Festlegung Auftraggeber 29.11.2026, Punkt L): Die Rollen der Wassermarker stehen jetzt als
+   * KURZWORT auf dem Marker („Riegel“, „Objekt“, „Pumpe“, „Verstärker“) statt als Buchstabe.
+   * Damit sind .wcons und .wpump keine kleinen runden Symbole mehr, sondern 50–80 px breite
+   * Beschriftungsfelder. Als UNVERSCHIEBBARE Hindernisse (FIXED_SEL) hätten sie in dichter Lage
+   * reihum die Fahrzeug- und Linienbeschriftungen verdrängt: gemessen 4 Überdeckungen vor der
+   * Umstellung, 12 danach, solange sie in FIXED_SEL standen.
+   * Sie sind deshalb nach LABEL_SEL gewandert – sie weichen jetzt selbst aus, statt zu verdrängen,
+   * und zwar mit dem niedrigsten Vorrang (rank 3), damit Fahrzeuge, Linien, Prüfgrenzen und
+   * Rettungspunkte ihren Platz behalten. In FIXED_SEL bleiben nur die punktgenauen Marker, deren
+   * Position selbst die Information ist: Eckpunkte der Brandfläche, Entnahmestellen, Becken.
+   */
+  const LABEL_SEL = ".veh-marker,.veh-group,.line-label,.ready-label,.hz-label,.sa-label,.sa-warnbadge,.wcons,.wpump";
+  // feste Marker, denen die Beschriftungen ausweichen (Wassermodul: Becken, Entnahmestellen).
   // .wveh bleibt bewusst draußen: Wasserfahrzeuge bewegen sich im Zeitverlauf, eine Entzerrung je Frame wäre teuer.
-  const FIXED_SEL = ".vx-marker,.water-marker,.wbasin,.wsrc,.wcons,.wpump";
+  const FIXED_SEL = ".vx-marker,.water-marker,.wbasin,.wsrc";
   let declutterPending = false;
   function declutterLabels() {
     const els = [...document.querySelectorAll(`#map ${LABEL_SEL.split(",").join(",#map ")}`)];
     if (!els.length) return;
     for (const el of els) el.style.transform = "";
-    const rank = (el) => (el.classList.contains("veh-marker") || el.classList.contains("veh-group") ? 0 : el.classList.contains("line-label") ? 1 : 2);
+    // Vorrang beim Platzieren: Fahrzeuge zuerst (0), dann Linien (1), dann die übrigen
+    // Einsatzbeschriftungen (2), zuletzt die Wassermarker-Beschriftungen (3) – sie weichen allen aus.
+    const rank = (el) => (el.classList.contains("veh-marker") || el.classList.contains("veh-group") ? 0
+      : el.classList.contains("line-label") ? 1
+        : el.classList.contains("wcons") || el.classList.contains("wpump") ? 3 : 2);
+    for (const el of els) el.classList.remove("wb-label-off");
     const items = els.map((el) => ({ el, r: el.getBoundingClientRect(), rank: rank(el) }))
       .filter((it) => it.r.width > 0 && it.r.height > 0)
       .sort((a, b) => a.rank - b.rank || a.r.top - b.r.top);
+    let ausgeblendet = 0;
     // feste Hindernisse (nicht verschiebbar): Stützpunkte der Brandfläche, Entnahmestellen
     const placed = [...document.querySelectorAll(`#map ${FIXED_SEL.split(",").join(",#map ")}`)]
       .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0)
@@ -14424,22 +15442,45 @@ out center;`;
     for (const it of items) {
       const h = it.r.height + 4;
       // Kandidaten: erst senkrecht versetzen (abwechselnd nach oben/unten), dann zusätzlich waagerecht
+      // 0.9.1: Suchraum erweitert (vorher ±8 Zeilen senkrecht und ±0,6 Breiten waagerecht). Mit der
+      // Festlegung vom 29.11.2026 stehen deutlich mehr Fahrzeuge dicht an einer Linie, und die
+      // Wassermarker tragen jetzt Wörter statt Buchstaben: in dichter Lage blieben 3 Beschriftungen
+      // ohne freien Platz. Mit dem größeren Suchraum bleibt keine übrig.
       const cand = [[0, 0]];
-      for (let step = 1; step <= 8; step++) for (const sg of [-1, 1]) cand.push([0, sg * step * h]);
-      for (const dx of [-1, 1]) for (let step = 0; step <= 6; step++) for (const sg of [-1, 1]) cand.push([dx * (it.r.width * 0.6), sg * step * h]);
-      let best = [0, 0];
+      for (let step = 1; step <= 12; step++) for (const sg of [-1, 1]) cand.push([0, sg * step * h]);
+      for (const f of [0.6, 1.2]) for (const dx of [-1, 1]) for (let step = 0; step <= 10; step++) for (const sg of [-1, 1]) cand.push([dx * (it.r.width * f), sg * step * h]);
+      let best = null;
       for (const [dx, dy] of cand) {
         if (!hits({ left: it.r.left + dx, right: it.r.right + dx, top: it.r.top + dy, bottom: it.r.bottom + dy })) { best = [dx, dy]; break; }
       }
-      const [dx, dy] = best;
+      /*
+       * Kein freier Platz. Für Einsatzbeschriftungen (Rang 0–2) bleibt die Beschriftung stehen –
+       * eine überlagerte Fahrzeug- oder Linienangabe ist besser als gar keine.
+       * Für die Wassermarker-Beschriftungen (Rang 3, „Riegel“/„Objekt“/„Pumpe“/„Verstärker“) wird
+       * sie AUSGEBLENDET (0.9.1): Seit sie Kurzwörter statt Buchstaben tragen, sind sie 50–80 px
+       * breit; in dichter Lage blieben sonst Überlagerungen stehen, die die Lageinformation
+       * verdecken (gemessen 35 in der Testlage). Beim Hineinzoomen erscheinen sie wieder. Dieselbe
+       * Regel gilt für die Rettungspunkt-Nummern und die Ortsnamen.
+       */
+      if (!best && it.rank >= 3) { it.el.classList.add("wb-label-off"); ausgeblendet++; continue; }
+      const [dx, dy] = best || [0, 0];
       if (dx || dy) it.el.style.transform = `translate(${Math.round(dx)}px, ${dy}px)`;
       placed.push({ left: it.r.left + dx, right: it.r.right + dx, top: it.r.top + dy, bottom: it.r.bottom + dy });
     }
+    declutterStats = { label: items.length, ausgeblendet };
   }
+  /** Messwerte der letzten Entzerrung (für Test und Bericht). */
+  let declutterStats = { label: 0, ausgeblendet: 0 };
   function scheduleDeclutter() {
     if (declutterPending) return;
     declutterPending = true;
-    requestAnimationFrame(() => { declutterPending = false; try { declutterLabels(); } catch { /* nur Anzeige */ } });
+    requestAnimationFrame(() => {
+      declutterPending = false;
+      try { declutterLabels(); } catch { /* nur Anzeige */ }
+      // 0.9.1: Die Ortsnamen weichen ERST danach aus – sie haben den niedrigsten Vorrang und
+      // müssen die endgültigen Plätze der Einsatzbeschriftungen kennen.
+      if (ortLayer && ortLayer.refresh) { try { ortLayer.refresh(); } catch { /* nur Anzeige */ } }
+    });
   }
   map.on("zoomend moveend", scheduleDeclutter);
 
@@ -14525,10 +15566,10 @@ out center;`;
     renderManualList();
   }
 
-  function gsHtml(list, preview) {
+  function gsHtml(list) {
     if (!list || !list.length) return "";
     const rows = list.map((a) => {
-      const name = a.wache ? a.wache.name : a.wacheId;
+      const name = a.wache ? a.wache.name : Dispatch.ortLabel(a.wacheId);
       const v = a.vehicle;
       const opts = [`<option value="">automatisch</option>`, ...a.candidates.map((id) => { const c = S.vehicles.find((x) => x.id === id); return `<option value="${esc(id)}"${S.gsOverride[a.wacheId] === id ? " selected" : ""}>${esc(c ? `${c.bezeichnung || c.typ} (${c.kommune || "?"})` : id)}</option>`; })];
       return `<div class="sug-sub gs" data-gs="${esc(a.wacheId)}">
@@ -14538,7 +15579,7 @@ out center;`;
         ${a.candidates.length ? `<label class="small">Fahrzeug tauschen <select data-gs-sel="${esc(a.wacheId)}">${opts.join("")}</select></label>` : ""}
       </div>`;
     }).join("");
-    return `<div class="sug gsbox" id="gs-box"><h3><span class="badge gsb">GS</span> Grundschutz Gerätehäuser (Fahrzeuge aus Nachbarkommunen)${preview ? " – Vorschau ohne Einsatz" : ""}</h3>
+    return `<div class="sug gsbox" id="gs-box"><h3><span class="badge gsb">GS</span> Grundschutz Gerätehäuser (Fahrzeuge aus Nachbarkommunen)</h3>
       <p class="small muted">Annahme: je Gerätehaus ein wasserführendes Fahrzeug einer anderen Kommune, bevorzugt HLF/LF, dann TLF/MLF/TSF-W, kürzeste geschätzte Anfahrt; nicht im Einsatz eingeplant, nicht doppelt.</p>${rows}</div>`;
   }
   document.addEventListener("change", (e) => {
@@ -14579,14 +15620,47 @@ out center;`;
   });
 
   // ---------------------------------------------------------------- Wasser
+  /*
+   * FEHLERBEHEBUNG 0.9.1 (B), URSACHE 2: ZWEI Ebenen für dieselbe Sache.
+   * Bis 0.9.0 standen im Ebenenschalter „Wasserentnahmestellen“ (diese Ebene, mit Bearbeiten und
+   * Verifizieren) und „Wasser: Entnahmestellen + Abnehmer (Modul)“ (js/water-ui.js, layers.sources)
+   * mit denselben Punkten. onWaterTab() hat sie je nach geöffnetem Reiter gegeneinander
+   * aus- und eingeschaltet (js/app.js:2113-2117 alt) und damit das Häkchen des Anwenders
+   * überschrieben: beim Öffnen des Reiters „Wasser“ wurde „Wasserentnahmestellen“ von der Karte
+   * genommen, von Hand wieder gesetzte Häkchen hielten bis zum nächsten Reiterwechsel.
+   *
+   * ZUSAMMENGEFÜHRT auf DIESE Ebene. „Wasser: Entnahmestellen + Abnehmer (Modul)“ fällt als Eintrag
+   * für die Entnahmestellen weg und heißt nur noch „Wasser: Abnehmer (Modul)“; die Modul-Ebene
+   * zeichnet keine Entnahmestellen mehr (js/water-ui.js, drawStatic). Dafür übernimmt diese Ebene
+   * die Angaben des Wassermoduls (Typ, Ergiebigkeit, Vorrat, Ablehnungsgrund), sobald ein
+   * Versorgungsplan vorliegt. Das Umschalten nach Reiter ist entfallen.
+   */
+  /** Entnahmestellen des aktuellen Versorgungsplans nach Kennung (für die Zusatzangaben am Marker). */
+  function waterPlanById() {
+    const m = new Map();
+    const res = waterUI && waterUI.result;
+    if (!res) return m;
+    for (const s of res.plan.sources || []) m.set(String(s.id), { s, used: true });
+    for (const s of res.plan.sourcesRejected || []) m.set(String(s.id), { s, used: false });
+    return m;
+  }
   function renderWater() {
     waterLayer.clearLayers();
+    const plan = waterPlanById();
     for (const w of allWaterPoints()) {
-      const icon = L.divIcon({ className: "", html: `<div class="water-marker${w.verified ? " v" : ""}">W</div>`, iconSize: [30, 30], iconAnchor: [15, 15] });
+      const p = plan.get(String(w.id));
+      // Mit Versorgungsplan: Typsymbol und Zustand des Moduls (eine Stelle: WaterUI.sourceIconHtml),
+      // sonst das neutrale „W“ – die Punkte sind dann noch nicht bewertet.
+      const html = p
+        ? WaterUI.sourceIconHtml(p.s, { used: p.used, verified: !!w.verified })
+        : `<div class="water-marker${w.verified ? " v" : ""}">W</div>`;
+      const icon = L.divIcon({ className: "", html, iconSize: [30, 30], iconAnchor: [15, 15] });
       const m = L.marker([w.lat, w.lon], { icon, keyboard: false }).addTo(waterLayer);
-      m.bindPopup(`<b>${esc(w.kind)}</b><br>Quelle: ${esc(w.source)} – ${w.verified ? "verifiziert" : "nicht verifiziert"}<br>
+      m.bindPopup(`<div class="w-pop"><b>${esc(w.kind)}</b>
+        <div>Quelle: ${esc(w.source)} – ${w.verified ? "verifiziert" : "nicht verifiziert"}</div>
+        ${p ? WaterUI.sourceInfoHtml(p.s, p.used) : '<div class="w-small">Noch nicht vom Wassermodul bewertet (Prognose und Vorschläge berechnen).</div>'}
         <div class="btnrow" style="margin-top:6px"><button class="btn small" data-w="verify" data-id="${esc(w.id)}" type="button">${w.verified ? "Als unverifiziert markieren" : "Vor Ort verifiziert"}</button>
-        <button class="btn small danger" data-w="delete" data-id="${esc(w.id)}" type="button">Löschen</button></div>`);
+        <button class="btn small danger" data-w="delete" data-id="${esc(w.id)}" type="button">Löschen</button></div></div>`);
     }
   }
   map.on("popupopen", (e) => {
@@ -14610,7 +15684,6 @@ out center;`;
   let waterUI = null;        // erst nach der ersten Vorschlagsrechnung erzeugt (die Ebenen hängen sich an die Karte)
   let waterUnmet = null;     // Defizit der letzten Rechnung (für den Protokolleintrag wasser_becken)
   let waterNoteLogged = false;
-  let waterSourcesSwapped = false;
 
   // Abnehmer mit Löschwasserbedarf: Fahrzeugaufgaben aus suggest.js -> Bedarfsart des Wassermoduls.
   // Riegel umfasst die Auffanglinie der zweiten Bereitschaftsstufe und Verstärkungen (taskKind "Riegel").
@@ -14649,14 +15722,13 @@ out center;`;
         originLat: o.missing ? null : o.lat, originLon: o.missing ? null : o.lon,
       };
     });
-    // 4) Ausschlüsse (Vorgabe Auftraggeber). Fahrzeuge im Bereitstellungsraum und die Vorschläge
-    //    „Wasserversorgung“ bleiben verfügbar – sie sind Reserve bzw. für genau diese Aufgabe gedacht.
-    //    Fahrzeuge der Kommune Neunkirchen-Seelscheid schließt das Modul selbst aus (PARAMS.wasser).
-    const exclude = {
-      pflichtIds: sug.dispatch.pflicht || [],
-      grundschutzIds: currentGrundschutz().list.map((a) => a.vehicle && a.vehicle.id).filter(Boolean),
-      assignedIds: sug.vehicles.filter((v) => WATER_CONSUMER[v.taskKind]).map((v) => v.vehicleId).filter(Boolean),
-    };
+    // 4) Ausschlüsse: ROLLENTRENNUNG (Festlegung Auftraggeber 29.11.2026, seit 0.9.1). Maßgeblich ist
+    //    allein die Rollenliste aus js/rollen.js. Jedes Fahrzeug mit einer Rolle der Stufen 1–4
+    //    (Einsatzaufgabe, Grundschutz, Verstärkung/Flanke, Bereitstellungsraum) ist für die
+    //    Wasserversorgung gesperrt – ein Fahrzeug erscheint nur an einer Stelle. Bis 0.9.0 waren
+    //    Bereitstellungsraum und der Vorschlag „Wasserversorgung“ hier noch verfügbar (Doppelrolle).
+    //    Fahrzeuge der Kommune Neunkirchen-Seelscheid schließt das Modul zusätzlich selbst aus.
+    const exclude = Rollen.waterExclude(currentRollen());
     // 5) Befahrbare Wege aus dem OSM-Raster (1 = Straße, 2 = Wald-/Wirtschaftsweg). Ohne OSM: keine
     //    Befahrbarkeitsprüfung (Becken-Standorte und Zugänge sind dann ungeprüft).
     let roads = null, roadCells = 0;
@@ -14709,15 +15781,16 @@ out center;`;
   /** WaterUI einmalig erzeugen, Ebenen in den Ebenenschalter hängen, Protokoll anbinden. */
   function ensureWaterUI() {
     if (waterUI) return waterUI;
-    waterUI = WaterUI.create({ map, L, W: P.wasser, panel: $("wasser-panel") });
+    waterUI = WaterUI.create({ map, L, W: P.wasser, panel: $("wasser-panel"), legendEl: $("w-legend") });
     layerCtl.addOverlay(waterUI.layers.basins, "Pufferbecken (Wasser)");
     layerCtl.addOverlay(waterUI.layers.hoses, "Schlauchleitungen (Wasser)");
     layerCtl.addOverlay(waterUI.layers.routes, "Pendelrouten (Luftlinie)");
     layerCtl.addOverlay(waterUI.layers.vehicles, "Wasserfahrzeuge (Zeitverlauf)");
-    layerCtl.addOverlay(waterUI.layers.sources, "Wasser: Entnahmestellen + Abnehmer (Modul)");
-    // Doppelte Darstellung vermeiden: die Modul-Ebene zeigt dieselben Punkte wie „Wasserentnahmestellen“
-    // (dort liegt das Bearbeiten/Verifizieren). Sie wird erst beim Öffnen des Reiters eingeschaltet.
-    map.removeLayer(waterUI.layers.sources);
+    // 0.9.1 (B): Die Modul-Ebene zeichnet KEINE Entnahmestellen mehr – die stehen alle in der einen
+    // Ebene „Wasserentnahmestellen“. Hier bleiben nur die Abnehmer (Riegel-/Objektschutzstellen mit
+    // Bedarf), die es in der anderen Ebene nicht gibt. Damit gibt es keine zwei Häkchen mehr für
+    // dieselbe Sache und kein Umschalten nach Reiter.
+    layerCtl.addOverlay(waterUI.layers.sources, "Wasser: Abnehmer (Modul)");
     // Kartenmodus entflechten: „Becken hinzufügen“ beendet „Entnahmestelle setzen“ (und umgekehrt, siehe setMode)
     const addBtn = $("wasser-panel").querySelector("#w-add");
     if (addBtn) addBtn.addEventListener("click", () => { if (S.mode) setMode(null); });
@@ -14736,27 +15809,54 @@ out center;`;
       // Ausschluss- und Reserveliste nur gezählt ins Protokoll (bei >100 Fahrzeugen sonst mehrere kB je Eintrag,
       // und jede Beckenänderung schreibt einen Eintrag). Die vollständigen Listen stehen im Reiter und im Export.
       const ex = sum.ausgeschlossen || [];
+      // Nach reasonKind gruppieren, nicht nach dem Grundtext: der trägt seit der Rollentrennung
+      // (0.9.1) den Rollennamen des einzelnen Fahrzeugs und wäre je Fahrzeug verschieden – der
+      // Protokolleintrag wuchs dadurch von unter 12 kB auf über 25 kB je Beckenänderung.
       const byReason = {};
-      for (const e of ex) byReason[e.reason] = (byReason[e.reason] || 0) + 1;
+      for (const e of ex) { const k = e.reasonKind || e.reason; byReason[k] = (byReason[k] || 0) + 1; }
       sum.ausgeschlossen = { anzahl: ex.length, nach_grund: byReason };
-      const reserve = sum.fahrzeuge.filter((v) => v.rolle === "reserve");
-      sum.fahrzeuge = sum.fahrzeuge.filter((v) => v.rolle !== "reserve");
-      sum.fahrzeuge_reserve = { anzahl: reserve.length, hinweis: "geeignet, aber nicht benötigt (Liste im Reiter „Wasser“)" };
+      // Fahrzeug- und Beckentabelle ebenfalls nur gezählt (0.9.1). Grund wie oben: Der Eintrag wird
+      // bei JEDER Beckenänderung geschrieben, und mit 150 Fahrzeugen wuchs allein die Fahrzeugliste
+      // auf 9,4 kB, der ganze Eintrag auf 22 kB. Was im Protokoll bleiben MUSS, sind die
+      // entscheidungsrelevanten Sätze: Engpassdiagnose, Warnungen, Hinweise und die Kennzahlen –
+      // die stehen unverändert und vollständig darin. Die Tabellen stehen im Reiter „Wasser“ und
+      // vollständig im GeoJSON-Export.
+      const jeRolle = {};
+      for (const v of sum.fahrzeuge) jeRolle[v.rolle] = (jeRolle[v.rolle] || 0) + 1;
+      sum.fahrzeuge = {
+        anzahl: sum.fahrzeuge.length, anzahl_je_rolle: jeRolle,
+        geliefert_l_gesamt: Math.round(sum.fahrzeuge.reduce((a, v) => a + (v.geliefert_l || 0), 0)),
+        hinweis: "Kennungen, Umlaufzeiten und Liefermengen je Fahrzeug: Reiter „Wasser“ und GeoJSON-Export",
+      };
+      sum.becken = {
+        anzahl: sum.becken.length, ids: sum.becken.map((b) => b.id),
+        // Nur Becken mit einem Befund einzeln nennen: läuft leer oder Reservestandort.
+        mit_befund: sum.becken.filter((b) => b.erstes_leerlaufen_min !== null || b.reservestandort)
+          .map((b) => ({ id: b.id, reservestandort: b.reservestandort, erstes_leerlaufen_min: b.erstes_leerlaufen_min, versorgung: b.versorgung })),
+        hinweis: "Standorte, Förderströme und Sicherheitsbewertung je Becken: Reiter „Wasser“ und GeoJSON-Export",
+      };
+      // kennzahlen sind oben schon einzeln aufgeführt (bedarf_lpm … deckung_pct) – nicht doppelt.
+      const kpi = sum.kennzahlen;
+      delete sum.kennzahlen;
       Protocol.add("wasser_plan", {
-        grund: res.why, becken: res.plan.basins.length,
+        // „becken“ steht in sum.becken.anzahl (der Spread unten überschreibt diesen Schlüssel sonst).
+        grund: res.why,
         reservestandorte: res.plan.basins.filter((b) => b.reserve).map((b) => b.id),
         entnahmestellen: res.plan.sources.length,
         pendelfahrzeuge: res.plan.vehicles.filter((v) => v.role === "pendel").length,
         pumpenfahrzeuge: res.plan.vehicles.filter((v) => v.role === "pumpe" || v.role === "verstaerker").length,
         abnehmer: res.plan.consumers.length,
-        bedarf_lpm: sum.kennzahlen.bedarf_lpm, lieferung_lpm: sum.kennzahlen.lieferung_lpm,
-        defizit_lpm: sum.kennzahlen.defizit_lpm, deckung_pct: sum.kennzahlen.deckung_pct,
+        fenster_min: kpi.fenster_min, bedarf_lpm: kpi.bedarf_lpm, lieferung_lpm: kpi.lieferung_lpm,
+        defizit_lpm: kpi.defizit_lpm, defizit_l: kpi.defizit_l, deckung_pct: kpi.deckung_pct,
         erstes_leerlaufen_min: (res.sim.basins.filter((b) => b.firstEmptyMin !== null).sort((a, b) => a.firstEmptyMin - b.firstEmptyMin)[0] || {}).firstEmptyMin ?? null,
         osm: !!(S.run && S.run.osmApplied), gelaendemodell: !!S.dem,
         nachplanungen: res.iterations, rechenzeit_ms: Math.round(res.ms),
         ...sum,
       });
       waterUnmet = unmet;
+      // 0.9.1 (B): Die eine Entnahmestellen-Ebene übernimmt die Angaben des neuen Plans
+      // (Typ, Ergiebigkeit, Vorrat bzw. Ablehnungsgrund).
+      renderWater();
       refreshProtocol();
     });
     return waterUI;
@@ -14775,16 +15875,21 @@ out center;`;
     }
   }
 
-  /** Reiter „Wasser“ geöffnet: Annahmen protokollieren, Diagramme/Karte neu zeichnen, Ebenen umschalten. */
+  /**
+   * Reiter „Wasser“ geöffnet: Annahmen protokollieren, Diagramme/Karte neu zeichnen.
+   *
+   * 0.9.1 (Fehlerbehebung B): Hier wurden bis 0.9.0 zwei Ebenen gegeneinander umgeschaltet
+   * („Wasserentnahmestellen“ aus, Modul-Ebene ein und umgekehrt). Das hat die Häkchen des Anwenders
+   * im Ebenenschalter überschrieben – gesetzte Häkchen zeigten keine Marker. Es gibt jetzt nur noch
+   * EINE Ebene für die Entnahmestellen; umgeschaltet wird nichts mehr.
+   */
   function onWaterTab(active) {
-    if (!active) {
-      if (waterUI && waterSourcesSwapped) {
-        map.removeLayer(waterUI.layers.sources);
-        if (!map.hasLayer(waterLayer)) map.addLayer(waterLayer);
-        waterSourcesSwapped = false;
-      }
-      return;
-    }
+    // Kartenlegende des Wassermoduls nur solange dieser Reiter offen ist (0.9.1): dauerhaft
+    // eingehängt wächst der Legendenkasten auf 837 px und verdeckt fast die ganze rechte
+    // Kartenseite. Die vier Rollen stehen als Wort auf den Markern, im Tooltip und dauerhaft im
+    // Reiter „Wasser“.
+    if (waterUI && waterUI.setLegend) waterUI.setLegend(!!active);
+    if (!active) return;
     if (!waterNoteLogged) {
       waterNoteLogged = true;
       Protocol.add("wasser_annahmen", {
@@ -14794,14 +15899,7 @@ out center;`;
       });
       refreshProtocol();
     }
-    if (waterUI) {
-      if (!waterSourcesSwapped) {
-        map.addLayer(waterUI.layers.sources);
-        if (map.hasLayer(waterLayer)) map.removeLayer(waterLayer);
-        waterSourcesSwapped = true;
-      }
-      waterUI.redraw();
-    }
+    if (waterUI) waterUI.redraw();
     scheduleDeclutter();
   }
 
@@ -14927,7 +16025,11 @@ out center;`;
     const el = $("gs-panel");
     if (!el) return;
     const g = currentGrundschutz();
-    el.innerHTML = gsHtml(g.list, g.preview) + (g.preview && g.alerts ? g.alerts.map((a) => msg("err", esc(a))).join("") : "") + (g.preview && g.notes ? g.notes.map((a) => msg("warn", esc(a))).join("") : "");
+    // Vor der ersten Prognoseberechnung bleibt der Abschnitt leer (Festlegung 29.11.2026) und sagt,
+    // woran es liegt – statt eine Vorauswahl zu zeigen, die mit der Lage nichts zu tun hat.
+    el.innerHTML = g.list.length
+      ? gsHtml(g.list, false)
+      : msg("", "Grundschutz wird mit <b>Prognose berechnen</b> (Schritt 4) zusammen mit den übrigen Vorschlägen ermittelt: je ein wasserführendes Fahrzeug aus einer Nachbarkommune an den Gerätehäusern Neunkirchen und Seelscheid (Vorgabe Auftraggeber).");
   }
 
   // Wachen-Marker: bildschirmbezogen gruppiert (ohne Zusatzbibliothek), neu bei Zoom/Verschieben
@@ -14940,7 +16042,7 @@ out center;`;
       let icon, tip;
       if (gr.items.length === 1) {
         const s = gr.items[0];
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker st-marker" style="background:#7a0a0a">${esc((s.kurz || s.id).toUpperCase().slice(0, 10))}</span>${gsHere.length ? `<span class="gs-marker">GS ${esc(vehShort(gsHere[0].vehicle))}</span>` : ""}`, iconSize: null });
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker st-marker" style="background:#7a0a0a">${esc(Dispatch.ortLabel(s.kurz || s.id).slice(0, 14))}</span>${gsHere.length ? `<span class="gs-marker">GS ${esc(vehShort(gsHere[0].vehicle))}</span>` : ""}`, iconSize: null });
         tip = `${esc(s.name)}${s.kommune ? ` (${esc(s.kommune)})` : ""}${gsHere.length ? `<br>Grundschutz: ${esc(gsHere[0].vehicle.bezeichnung || gsHere[0].vehicle.typ)}, Anfahrt ${esc(anfLabel(gsHere[0].anfahrt))}` : ""}`;
       } else {
         icon = L.divIcon({ className: "", html: `<span class="st-group">${gr.items.length} Wachen${gsHere.length ? " · GS" : ""}</span>`, iconSize: null });
@@ -15362,10 +16464,29 @@ out center;`;
   // Kartenebene Rettungspunkte (lädt die Daten erst beim Einschalten; Nummern weichen vorhandenen Label aus)
   const rpLayer = SearchUI.rettungspunkteLayer(map, {
     // Nummern weichen allen vorhandenen Kartenbeschriftungen und festen Markern aus (sonst verdecken sie Lageinformation)
-    minZoom: 13, labelZoom: 14, obstacleSelector: `${LABEL_SEL},${FIXED_SEL},.st-group,.gs-marker,.gps-marker,.wveh`,
+    minZoom: 13, labelZoom: 14, obstacleSelector: `${LABEL_SEL},${FIXED_SEL},.st-group,.gs-marker,.wveh`,
     onWarn: (t) => { renderSearchSources(); $("hdr-status").textContent = t; },
   });
   if (searchUsable) layerCtl.addOverlay(rpLayer, "Rettungspunkte (KWF, ab Zoom 13)");
+
+  /*
+   * ORTSNAMEN (neu in 0.9.1, Festlegung Auftraggeber 29.11.2026): Das Luftbild (DOP NRW) bringt
+   * keine Beschriftung mit – man sieht Ortslagen, weiß aber nicht, welcher Ort es ist.
+   * Die Namen kommen aus den EIGENEN Daten (data/suche-index.json, 306 Ortslagen); Begründung der
+   * Wahl gegen eine Beschriftungsebene von Geobasis NRW steht in js/search-ui.js.
+   * Voreinstellung: EINGESCHALTET, über den Ebenenschalter abschaltbar.
+   * Die Namen weichen allen Einsatzbeschriftungen aus (obstacleSelector) und entfallen, wenn es
+   * eng wird – nie umgekehrt. Auf der topografischen Karte und auf OSM treten sie zurück.
+   */
+  ortLayer = SearchUI.ortsnamenLayer(map, {
+    minZoom: 12,
+    obstacleSelector: `${LABEL_SEL},${FIXED_SEL},.st-group,.gs-marker,.wveh,.sx-rp-marker,.leaflet-tooltip.sx-rp-label`,
+    hatEigeneBeschriftung: () => BASIS_MIT_NAMEN.test(basisName),
+  });
+  if (searchUsable) {
+    layerCtl.addOverlay(ortLayer, "Ortsnamen (eigene Daten, ab Zoom 12)");
+    ortLayer.addTo(map);
+  }
 
   const searchUI = SearchUI.init({
     map,
@@ -15512,6 +16633,29 @@ out center;`;
     droughtInput(hours) { return droughtForHours(hours || (S.run ? S.run.hours : []), []); },
     rpLayer,
     setRpLayer(on) { if (on) map.addLayer(rpLayer); else map.removeLayer(rpLayer); },
+    /** Ortsnamen-Ebene (0.9.1): Ein-/Ausschalten und Messwerte (sichtbar/entfallen je Zoomstufe). */
+    ortLayer: () => ortLayer,
+    setOrtLayer(on) { if (!ortLayer) return; if (on) map.addLayer(ortLayer); else map.removeLayer(ortLayer); },
+    setBase(name) { const l = baseLayers[name]; if (!l) return false; for (const [n, x] of Object.entries(baseLayers)) if (n !== name && map.hasLayer(x)) map.removeLayer(x); if (!map.hasLayer(l)) map.addLayer(l); map.fire("baselayerchange", { name, layer: l }); return true; },
+    /** Klappzustand der Werkzeugleiste (0.9.1, Punkt P). */
+    tools: { isOpen: () => toolsOpen, setOpen: setToolsOpen },
+    /** Messwerte der Beschriftungsentzerrung (0.9.1, Punkt L): wie viele Label, wie viele entfallen. */
+    declutter: () => ({ ...declutterStats }),
+    /** Fahrzeugmarker verschieben (wie Drag & Drop auf der Karte) – für die Prüfung „Ansicht bleibt stehen“. */
+    moveVehicle(v, lat, lon) { return moveVehicle(v, lat, lon); },
+    /**
+     * Kachelfehler-Zähler prüfen und echte Kachel-Ereignisse auf den sichtbaren Kachelebenen
+     * auslösen (Fehlerbehebung C in 0.9.1). Es werden dieselben Leaflet-Ereignisse gefeuert, die
+     * ein fehlgeschlagener bzw. erfolgreicher Kachelabruf feuert – kein eigener Testpfad im Code.
+     */
+    tiles: {
+      count: () => S.tileErrors,
+      layers: () => tileLayersOnMap().length,
+      recount: () => recountTiles(),
+      fireError(n) { const ls = tileLayersOnMap(); for (let q = 0; q < (n || 1); q++) for (const l of ls) l.fire("tileerror", {}); return ls.length; },
+      fireLoad() { const ls = tileLayersOnMap(); for (const l of ls) l.fire("tileload", {}); return ls.length; },
+    },
+    renderWater,
     map,
     state: S,
   };
