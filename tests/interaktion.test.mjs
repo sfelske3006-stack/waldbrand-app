@@ -344,10 +344,23 @@ test("Linie verschiebt sich quer zum Fahrzeug hin, wenn das sicher bleibt", asyn
 
 test("Verletzt die Anpassung die Prüfung, bleibt die Linie unverändert", async () => {
   const F = await fixture();
-  const line = F.lineAt(170, 300);                       // Linie knapp außerhalb der „möglich“-Zone
+  // Gesucht wird eine Linie, die die Prüfung erfüllt, bei der aber JEDE zulässige Verschiebung
+  // Richtung Feuer (Schrittweite 10 m bis maxShiftM = 60 m) die Prüfung verletzt. Der passende
+  // Abstand zum Brand hängt vom Prüfzeitpunkt (Bereitschaft + Mindest-Wirkzeit) ab und damit von
+  // PARAMS.suggestions.setupMin: seit der Festlegung vom 29.11.2026 (20 statt 45 min Aufbau) liegt
+  // der Prüfzeitpunkt 25 min früher und dieser Abstand näher am Brand (hier ca. 150 statt 170 m).
+  // Der Abstand wird deshalb gesucht und nicht fest eingetragen – geprüft wird das Verhalten von
+  // adjustLine, nicht die Geometrie des Fixtures.
+  let line = null, r = null;
+  for (let d = 400; d >= 60 && !line; d -= 5) {
+    const l = F.lineAt(d, 300);
+    if (!VD.lineSafe(F.g, F.ctx, P, VD.lineCells(F.g, l.xy)).ok) continue;
+    const m = [(l.xy[0][0] + l.xy[1][0]) / 2, (l.xy[0][1] + l.xy[1][1]) / 2];
+    const q = VD.adjustLine(F.g, F.ctx, P, l, m[0] - F.ux * 80, m[1] - F.uy * 80); // Fahrzeug Richtung Feuer
+    if (!q.changed) { line = l; r = q; }
+  }
+  assert.ok(line, "keine Linie gefunden, bei der jede Verschiebung Richtung Feuer die Prüfung verletzt");
   assert.equal(VD.lineSafe(F.g, F.ctx, P, VD.lineCells(F.g, line.xy)).ok, true);
-  const mid = [(line.xy[0][0] + line.xy[1][0]) / 2, (line.xy[0][1] + line.xy[1][1]) / 2];
-  const r = VD.adjustLine(F.g, F.ctx, P, line, mid[0] - F.ux * 80, mid[1] - F.uy * 80); // Fahrzeug Richtung Feuer
   assert.equal(r.ok, false);
   assert.equal(r.changed, false);
   assert.equal(r.mode, "unveraendert");

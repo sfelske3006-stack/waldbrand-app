@@ -60,6 +60,52 @@
 
   const fmt = (v, d = 1) => Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
 
+  // ------------------------------------------------------------------ Schreibweise der Ortsangaben
+  /*
+   * FESTLEGUNG AUFTRAGGEBER 29.11.2026: Ortskürzel und Ortsteilnamen werden mit großem
+   * Anfangsbuchstaben geschrieben („LF 10 Ru-Winterscheid“ statt „LF 10 ru-winterscheid“).
+   *
+   * BEFUND dazu: In data/fahrzeuge.json sind ALLE Anzeigefelder (bezeichnung, name, einheit,
+   * wache_name, kommune, adresse) bereits korrekt geschrieben. Kleingeschrieben sind dort nur die
+   * technischen KENNUNGEN (`id`, `wache`) sowie URLs und Domainnamen. Die Kleinschreibung, die der
+   * Auftraggeber auf dem Bildschirm sieht, entsteht also NICHT in den Daten, sondern in der
+   * Anzeige: dort wurde die Kennung als Ortsname ausgegeben.
+   *
+   * Die Kennungen dürfen NICHT umbenannt werden – sie sind an verbindliche Vorgaben gebunden:
+   * PARAMS.pflichtFahrzeuge ("se-hlf20", "se-lfkats", "se-lf20"), PARAMS.grundschutz.wachen und
+   * PARAMS.bereitschaftEigeneWehr.wachenTeil ("lz-nk"/"lz-se"), die Quellen-URLs der Fahrzeuge und
+   * die lokal gespeicherten Nutzereinstellungen (von Hand gesetzte Fahrzeuge, Grundschutz-Auswahl,
+   * verworfene Rückzugsflächen) verwenden sie als Schlüssel.
+   *
+   * Deshalb genau EINE Stelle für die Anzeige: diese Funktion.
+   */
+  // Wörter, die klein bleiben (Ortsnamen wie „Rösrath an der Sülz“, „Haus am Berg“)
+  const KLEIN = new Set(["von", "vom", "am", "an", "der", "die", "das", "den", "dem", "auf", "im", "in", "zu", "zur", "zum", "bei", "beim", "und", "ob", "unter", "ueber", "über", "vor", "hinter", "auf-dem", "a", "d"]);
+  // Eigene Gemeindeteile: eingeführte Großkürzel, auch in den Vorgaben des Auftraggebers so benutzt
+  // („HLF 20 SE“, „Grundschutz NK“). Bleiben zweistellig groß.
+  const EIGEN = { "lz-nk": "NK", "lz-se": "SE", nk: "NK", se: "SE" };
+
+  /**
+   * Ortsangabe lesbar schreiben. Nimmt eine technische Kennung („ru-winterscheid“) oder einen
+   * bereits geschriebenen Namen und gibt die Anzeigeform zurück („Ru-Winterscheid“).
+   * Fahrzeugtyp-Kürzel laufen NIE durch diese Funktion (sie bleiben unverändert kurz und groß).
+   * Bereits korrekt geschriebene Namen bleiben unangetastet.
+   */
+  function ortLabel(value) {
+    const s = String(value === null || value === undefined ? "" : value).trim();
+    if (!s) return "";
+    const key = s.toLowerCase();
+    if (EIGEN[key]) return EIGEN[key];
+    // Kennungen bestehen aus Kleinbuchstaben, Ziffern, Binde- und Unterstrichen. Alles andere
+    // (Leerzeichen, Großbuchstaben, Klammern) ist ein gepflegter Name und bleibt unverändert.
+    if (!/^[a-z0-9äöüß][a-z0-9äöüß_-]*$/.test(s)) return s;
+    return s.split("-").map((teil, i) => {
+      if (!teil) return teil;
+      if (i > 0 && KLEIN.has(teil)) return teil;
+      return teil.charAt(0).toLocaleUpperCase("de-DE") + teil.slice(1);
+    }).join("-");
+  }
+
   /**
    * Geschätzte Anfahrt eines Fahrzeugs zur Einsatzstelle (lat, lon).
    * @returns {ok:false, reason} | {ok:true, min, luftlinieKm, wegKm, kmh, ausrueckMin, text, short}
@@ -265,7 +311,7 @@
     return { ok: true, ready: e.min + setupMin, kind: "geschaetzt", e, short: `${Math.round(e.min + setupMin)} min löschbereit`, text: `löschbereit ca. ${Math.round(e.min + setupMin)} min = Anfahrt ${e.text} + ${setupMin} min Aufbau (Annahme)` };
   }
 
-  const Dispatch = { gemeindeteil, eigenerTeil, readiness, haversineM, stationMap, origin, speedFor, ausrueckFor, estimate, normalize, filterSort, groupByScreen, hasCoord };
+  const Dispatch = { gemeindeteil, eigenerTeil, readiness, haversineM, stationMap, origin, speedFor, ausrueckFor, estimate, normalize, filterSort, groupByScreen, hasCoord, ortLabel };
   root.Dispatch = Dispatch;
   if (typeof module !== "undefined" && module.exports) module.exports = Dispatch;
 })(typeof globalThis !== "undefined" ? globalThis : this);

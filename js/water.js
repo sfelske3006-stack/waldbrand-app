@@ -266,29 +266,44 @@
    * Prüft, welche Fahrzeuge für die Wasserversorgung eingeplant werden dürfen (Vorgabe Auftraggeber):
    * nicht Grundschutz, nicht Pflichtfahrzeuge, nicht Fahrzeuge der eigenen Kommune, nicht bereits an Riegel/Objektschutz,
    * nur wasserführend mit bekanntem Tank und bekannter Anfahrt bis pendel.maxAnfahrtMin.
-   * @returns {eligible: [], excluded: [{id, label, reason}]}
+   *
+   * ROLLENTRENNUNG (Festlegung Auftraggeber 29.11.2026, seit 0.9.1): exclude.rollen ist die
+   * maßgebliche Rollenliste aus js/rollen.js ({vehicleId: Rollentext}). Jedes Fahrzeug, das dort
+   * eine Rolle trägt – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke ODER Bereitstellungsraum –,
+   * ist für die Wasserversorgung gesperrt und wird mit genau dieser Rolle als Grund gemeldet.
+   * Bis 0.9.0 waren Fahrzeuge des Bereitstellungsraums hier noch verfügbar (Doppelrolle).
+   * @returns {eligible: [], excluded: [{id, label, reason, rolle?}]}
    */
   function eligibleSupplyVehicles(vehicles, exclude, W) {
     const ex = exclude || {};
     const set = (a) => new Set((a || []).map(String));
     const gs = set(ex.grundschutzIds), pf = set(ex.pflichtIds), as = set(ex.assignedIds), ids = set(ex.ids);
+    const rollen = ex.rollen || {};
     const own = up(W.fahrzeuge.ausschlussKommune);
     const eligible = [], excluded = [];
     for (const v of vehicles || []) {
       const id = String(v.id);
       const label = v.bezeichnung || v.typ || id;
-      let reason = null;
-      if (v.verfuegbar === false) reason = "nicht verfügbar";
-      else if (gs.has(id)) reason = "Grundschutz an einem Gerätehaus";
-      else if (pf.has(id) || v.pflicht === true) reason = "Pflichtfahrzeug (Riegel/Objektschutz)";
-      else if (own && up(v.kommune) === own) reason = `Fahrzeug der eigenen Kommune (${W.fahrzeuge.ausschlussKommune})`;
-      else if (as.has(id)) reason = "bereits Riegel/Objektschutz zugeordnet";
-      else if (ids.has(id)) reason = "manuell ausgeschlossen";
-      else if (W.fahrzeuge.keinWasserTypen.some((t) => up(v.typ) === up(t) || up(v.typ).startsWith(up(t) + " ") || up(v.typ).startsWith(up(t) + "-"))) reason = "kein Löschwasser (Fahrzeugtyp)";
-      else if (!(num(v.tank_l) > 0)) reason = "Tankvolumen unbekannt oder 0";
-      else if (num(v.anfahrtMin) === null) reason = "Anfahrt nicht schätzbar";
-      else if (num(v.anfahrtMin) > W.pendel.maxAnfahrtMin) reason = `Anfahrt über ${W.pendel.maxAnfahrtMin} min`;
-      if (reason) excluded.push({ id, label, reason });
+      let reason = null, rolle = rollen[id] || null, kind = null;
+      // reasonKind ist die GRUPPIERBARE Kurzform des Grundes: ohne Fahrzeug- und Rollentext, damit
+      // Protokoll und Export die Ausschlüsse zählen können (Protokolleintrag „wasser_plan“ nennt nur
+      // Zahlen je Grund). Bis zur Rollentrennung war dafür der Grundtext selbst brauchbar; seit
+      // 0.9.1 trägt er den Rollennamen des einzelnen Fahrzeugs und wäre je Fahrzeug verschieden.
+      if (v.verfuegbar === false) { kind = "nicht verfügbar"; reason = kind; }
+      else if (gs.has(id)) { kind = "Grundschutz an einem Gerätehaus"; reason = `${kind}${rolle ? ` (Rolle: ${rolle})` : ""}`; }
+      else if (pf.has(id) || v.pflicht === true) { kind = "Pflichtfahrzeug"; reason = `${kind}${rolle ? ` (Rolle: ${rolle})` : " (Riegel/Objektschutz)"}`; }
+      else if (own && up(v.kommune) === own) { kind = `Fahrzeug der eigenen Kommune (${W.fahrzeuge.ausschlussKommune})`; reason = kind; }
+      else if (rolle) { kind = "schon in anderer Rolle eingeplant (Rollentrennung, Festlegung vom 29.11.2026)"; reason = `schon in anderer Rolle eingeplant (Rolle: ${rolle}) – Rollentrennung, Festlegung vom 29.11.2026`; }
+      else if (as.has(id)) { kind = "bereits Riegel/Objektschutz zugeordnet"; reason = kind; }
+      else if (ids.has(id)) { kind = "manuell ausgeschlossen"; reason = kind; }
+      else if (W.fahrzeuge.keinWasserTypen.some((t) => up(v.typ) === up(t) || up(v.typ).startsWith(up(t) + " ") || up(v.typ).startsWith(up(t) + "-"))) { kind = "kein Löschwasser (Fahrzeugtyp)"; reason = kind; }
+      else if (!(num(v.tank_l) > 0)) { kind = "Tankvolumen unbekannt oder 0"; reason = kind; }
+      else if (num(v.anfahrtMin) === null) { kind = "Anfahrt nicht schätzbar"; reason = kind; }
+      else if (num(v.anfahrtMin) > W.pendel.maxAnfahrtMin) { kind = `Anfahrt über ${W.pendel.maxAnfahrtMin} min`; reason = kind; }
+      // Rolle immer sichtbar machen (Nachvollziehbarkeit: warum fehlt das Fahrzeug hier?), auch wenn
+      // der Ausschluss aus einem anderen Grund greift (z. B. eigene Kommune).
+      if (reason && rolle && !/Rolle:/.test(reason)) reason += ` (Rolle: ${rolle})`;
+      if (reason) excluded.push({ id, label, reason, reasonKind: kind, rolle });
       else eligible.push(v);
     }
     return { eligible, excluded };
@@ -564,8 +579,33 @@
       used.add(x.id); sum += x.est.lpm; nSh++;
       roles.set(x.id, { role: "pendel", est: x.est });
     }
+    // Unterbesetzung ausdrücklich benennen (Festlegung Auftraggeber 29.11.2026): Reicht die Zahl der
+    // nach der Rollentrennung übrigen Fahrzeuge nicht, um die Front zu versorgen, wird NICHT
+    // stillschweigend eine schwächere Kette gerechnet, sondern die Lücke mit Fahrzeugzahl gemeldet.
+    let unterbesetzt = null;
     if (targets.length && !sources.length) warnings.push("Keine Entnahmestelle in den Daten: Pendelverkehr nicht möglich.");
-    else if (targets.length && sum < need / W.pendel.reserveFaktor) warnings.push(`Pendelverkehr: geschätzte Lieferung ${Math.round(sum)} l/min < Bedarf ${Math.round(need / W.pendel.reserveFaktor)} l/min (zu wenige geeignete Fahrzeuge).`);
+    else if (targets.length && sum < need / W.pendel.reserveFaktor) {
+      const soll = need / W.pendel.reserveFaktor;
+      const fehlendLpm = soll - sum;
+      // Lieferrate je Fahrzeug: Mittel der eingeplanten Pendelfahrzeuge, sonst Referenzfahrzeug
+      // (4.000 l Tank, 2.000 l/min Pumpe) auf dem günstigsten Weg zum Hauptbecken.
+      let perVeh = nSh > 0 ? sum / nSh : 0;
+      if (!(perVeh > 0) && main) {
+        for (const s of sources) {
+          const c = cycle({ tank_l: 4000, pumpe_lpm: 2000 }, s, main, W);
+          if (c.ok && c.lpm > perVeh) perVeh = c.lpm;
+        }
+      }
+      const fehlt = perVeh > 0 ? Math.ceil(fehlendLpm / perVeh) : null;
+      const rollenGesperrt = el.excluded.filter((e) => e.rolle).length;
+      unterbesetzt = { sollLpm: soll, istLpm: sum, fehlendLpm, fehlt, perVeh };
+      warnings.push(`Wasserversorgung unterbesetzt – ${fehlt === null ? "unbekannt viele" : fehlt} Fahrzeuge fehlen: `
+        + `geschätzte Lieferung ${Math.round(sum)} l/min deckt den Bedarf von ${Math.round(soll)} l/min nicht `
+        + `(${Math.round(fehlendLpm)} l/min offen, je Pendelfahrzeug ca. ${Math.round(perVeh)} l/min). `
+        + `${nSh} Pendelfahrzeug(e) eingeplant, ${veh.filter((x) => !used.has(x.id)).length} geeignete Fahrzeuge ohne nutzbaren Pendelweg übrig`
+        + `${rollenGesperrt ? `, ${rollenGesperrt} weitere sind in anderer Rolle gebunden (Rollentrennung, Festlegung vom 29.11.2026 – Lage und Wasser teilen sich keine Fahrzeuge)` : ""}. `
+        + "Nachalarmierung/Überlandhilfe prüfen.");
+    }
 
     const vehicles = veh.map((x) => {
       const r = roles.get(x.id) || { role: "reserve" };
@@ -582,6 +622,7 @@
     return {
       version: W.version, W, consumers, basins, sources, sourcesRejected: allSources.filter((s) => !s.usable), vehicles, excluded: el.excluded,
       notes, warnings, manualBasins: manual, shuttleNeedLpm: need / W.pendel.reserveFaktor, shuttleEstLpm: sum, extraShuttle: extra,
+      unterbesetzt,
       reserveCount: vehicles.filter((v) => v.role === "reserve").length,
     };
   }
@@ -969,7 +1010,7 @@
       const worst = sources.filter((s) => s.waitMin > 0).sort((a, b) => b.waitMin - a.waitMin)[0];
       D.push({ level: "warnung", code: "quelle_engpass", sourceId: worst ? worst.id : null, text: `Engpass Entnahmestelle: Pendelfahrzeuge warten ${pct(shuttleStats.waitSrcShare)} ihrer Einsatzzeit an der Entnahmestelle${worst ? ` (v. a. ${worst.label} ${worst.id}: mittlere Wartezeit ${r1(worst.meanWaitMin)} min je Füllung, max. ${worst.maxQueue} wartend)` : ""}. Zweite Entnahmestelle bzw. zweiten Füllplatz einplanen.` });
     }
-    if (basinBottleneck) D.push({ level: "warnung", code: "becken_engpass", text: `Engpass Becken: Pendelfahrzeuge warten ${pct(shuttleStats.waitBasinShare)} ihrer Einsatzzeit am vollen bzw. belegten Becken (Tankerinhalt größer als Beckenplatz, nur ${W.becken.maxEntleerer} Einspeisestelle je Becken). Weiteres Becken koppeln oder zweite Einspeisestelle.` });
+    if (basinBottleneck) D.push({ level: "warnung", code: "becken_engpass", text: `Engpass Becken: Pendelfahrzeuge warten ${pct(shuttleStats.waitBasinShare)} ihrer Einsatzzeit am vollen bzw. belegten Becken (Tankerinhalt größer als Beckenplatz, ${W.becken.maxEntleerer} gleichzeitige Einspeisestelle${W.becken.maxEntleerer === 1 ? "" : "n"} je Becken). Weiteres Becken koppeln oder weitere Einspeisestelle.` });
     for (const s of sources) if (s.depletedAt !== null) D.push({ level: "warnung", code: "quelle_leer", sourceId: s.id, text: `${s.label} ${s.id} nach ca. ${fmtT(s.depletedAt)} erschöpft (Volumen Annahme/OSM).` });
     const deficit = kpi.unmetLpm;
     const hasDeficit = deficit > Math.max(1, W.pendel.defizitSchwelle * kpi.demandLpm);

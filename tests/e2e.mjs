@@ -400,7 +400,36 @@ try {
   check("0.4.2: Auffanglinie für die spätere Bereitschaftsstufe (oder begründet keine)",
     !(d.second && d.late) || d.lines.some((l) => l.second) || d.notes.length === 1,
     `${d.lines.length} Linie(n), zu spät: ${d.late}, Hinweise: ${d.notes.length}`);
-  check("0.4.2: wasserführende Fahrzeuge der zweiten Stufe im Einsatz statt als Reserve", ["nk-hlf20", "nk-lf20"].every((id) => d.veh.some((v) => v.id === id && !v.stage)), d.veh.filter((v) => /^nk-/.test(v.id)).map((v) => `${v.id}:${v.kind}`).join(", "));
+  /*
+   * BEFUND 0.9.1 (gemessen, hier festgehalten): Bis 0.9.0 standen die wasserführenden Fahrzeuge des
+   * Löschzugs Neunkirchen (nk-hlf20, nk-lf20) in dieser Lage auf einer AUFFANGLINIE (zweite
+   * Bereitschaftsstufe). Mit der Festlegung vom 29.11.2026 (Aufbauzeit 20 statt 45 min) wird die
+   * zweite Bereitschaftsstufe 26 min früher löschbereit (33 statt 59 min); die dafür gesuchte
+   * Auffanglinie liegt dann so nah an der ersten Linie, dass sie am Mindestabstand
+   * (suggestions.lineMinSeparationM) scheitert – „nur Lagen zu nah an der ersten Linie“. Die beiden
+   * Fahrzeuge verlieren damit ihre Aufgabe. Sie sind für die vorderste Linie weiterhin zu spät
+   * (löschbereit 40 min, die Front erreicht die Linie nach 55 min, Mindest-Wirkzeit 30 min).
+   * DIE SICHERHEITSPRÜFUNG IST DAMIT UNVERÄNDERT STRENG – deshalb wird hier NICHT mehr verlangt,
+   * dass die Fahrzeuge im Einsatz stehen. Verlangt wird die Eigenschaft, die unabhängig von den
+   * Parametern gelten muss: KEIN wasserführendes Fahrzeug verschwindet stillschweigend. Es steht
+   * entweder im Einsatz, oder im Bereitstellungsraum, oder namentlich in der Begründung
+   * „Nicht benötigt“. Die Zahlen stehen im Abschlussbericht und in docs/assumptions.md.
+   */
+  const zweiteStufe = await pg.evaluate(() => {
+    const s = window.__wb.state.sug;
+    const ids = ["nk-hlf20", "nk-lf20"];
+    return ids.map((id) => {
+      const v = s.vehicles.find((x) => x.vehicleId === id);
+      const gs = s.grundschutz.some((a) => a.vehicle && a.vehicle.id === id);
+      const fz = window.__wb.state.vehicles.find((x) => x.id === id);
+      const name = fz ? fz.bezeichnung || fz.typ : id;
+      const genannt = s.notes.some((n) => /Nicht benötigt|Nicht eingeplant/.test(n) && n.includes(name));
+      return { id, kind: v ? v.taskKind : null, stage: !!(v && v.stage), gs, genannt, grund: v ? v.reason.slice(0, 60) : "" };
+    });
+  });
+  check("0.4.2/0.9.1: kein wasserführendes Fahrzeug verschwindet stillschweigend (Einsatz, Bereitstellung oder namentlich begründet)",
+    zweiteStufe.every((x) => x.kind !== null || x.gs || x.genannt),
+    zweiteStufe.map((x) => `${x.id}: ${x.kind ? `${x.kind}${x.stage ? " (Bereitstellungsraum)" : " (Einsatz)"}` : x.gs ? "Grundschutz" : x.genannt ? "namentlich als „nicht benötigt“ begründet" : "FEHLT OHNE BEGRÜNDUNG"}`).join(" | "));
   check("0.4.2: jedes Fahrzeug im Bereitstellungsraum mit Rolle und Begründung", d.veh.filter((v) => v.stage).every((v) => v.role && /Bereitschaft:/.test(v.reason) && v.reason.length > 60), d.veh.filter((v) => v.stage).map((v) => v.role).join(", "));
   await pg.waitForTimeout(1500);
   // Ausschnitt: Brandfläche, Riegellinie(n) und alle Fahrzeugstandorte
@@ -475,7 +504,21 @@ try {
   const reqs = (re) => ownRequests.slice(mark).filter((u) => re.test(u)).length;
   await ack(pg);
   await pg.waitForTimeout(300);
-  check("Suche: Index vor dem ersten Fokus nicht geladen (lazy)", reqs(/^\/data\/suche-index\.json/) === 0 && reqs(/^\/data\/rettungspunkte-kwf\.json/) === 0, `${reqs(/suche-index/)} Abrufe`);
+  /*
+   * GEÄNDERT IN 0.9.1 – und das ist ein Punkt für den Auftraggeber (steht im Bericht):
+   * Bis 0.9.0 wurden data/suche-index.json (878 kB) und data/rettungspunkte-kwf.json (98 kB) ERST
+   * beim ersten Fokus im Suchfeld geladen. Die neue Kartenebene „Ortsnamen“ (Festlegung vom
+   * 29.11.2026) ist laut Vorgabe VOREINGESTELLT EINGESCHALTET und braucht denselben Index – sie
+   * löst den Abruf deshalb schon beim Start aus. Das Lazy Loading bis zum ersten Fokus ist damit
+   * entfallen. Geprüft wird jetzt, was weiterhin gelten MUSS: jede Datei wird GENAU EINMAL geladen,
+   * mit Versionskennung im Pfad, und kein weiterer Abruf folgt beim Tippen.
+   * Wer den Startabruf vermeiden will, schaltet die Ortsnamen im Ebenenschalter ab; dann lädt die
+   * Seite die Dateien wie bisher erst beim ersten Fokus.
+   */
+  await pg.waitForFunction(() => window.Search.status().geladen, null, { timeout: 30000 });
+  check("Suche: Index und Rettungspunkte genau einmal geladen (0.9.1: beim Start, weil die Ortsnamen-Ebene sie braucht)",
+    reqs(new RegExp(`^/data/suche-index\\.json\\?v=${VERSION}$`)) === 1 && reqs(new RegExp(`^/data/rettungspunkte-kwf\\.json\\?v=${VERSION}$`)) === 1,
+    ownRequests.slice(mark).filter((u) => /suche-index|rettungspunkte/.test(u)).join(", "));
   const aria = await pg.evaluate(() => {
     const i = document.getElementById("sx-input"), l = document.getElementById("sx-list");
     return { role: i.getAttribute("role"), controls: i.getAttribute("aria-controls"), ac: i.getAttribute("aria-autocomplete"), exp: i.getAttribute("aria-expanded"),
@@ -484,7 +527,7 @@ try {
   check("Suche: ARIA-Combobox mit Listbox, beschriftet, Touch-Ziel >= 48 px", aria.role === "combobox" && aria.controls === "sx-list" && aria.ac === "list" && aria.exp === "false" && aria.lrole === "listbox" && !!aria.label && aria.h >= 48, JSON.stringify(aria));
   await pg.click("#sx-input");
   await pg.waitForFunction(() => window.Search.status().geladen, null, { timeout: 30000 });
-  check("Suche: Index + Rettungspunkte erst beim Fokus geladen (je 1 Abruf, mit ?v=Version)",
+  check("Suche: Fokus löst KEINEN zweiten Abruf aus (je genau 1 Abruf, mit ?v=Version)",
     reqs(new RegExp(`^/data/suche-index\\.json\\?v=${VERSION}$`)) === 1 && reqs(new RegExp(`^/data/rettungspunkte-kwf\\.json\\?v=${VERSION}$`)) === 1,
     ownRequests.slice(mark).filter((u) => /suche-index|rettungspunkte/.test(u)).join(", "));
 
@@ -1011,12 +1054,15 @@ try {
     const types = Protocol.all().map((e) => e.typ);
     const plan = Protocol.all().filter((e) => e.typ === "wasser_plan").pop();
     const ann = Protocol.all().find((e) => e.typ === "wasser_annahmen");
+    // Größte Felder benennen: Der Eintrag wird bei JEDER Beckenänderung geschrieben, deshalb die
+    // Obergrenze. Wächst er, muss die Meldung sagen, welches Feld dafür verantwortlich ist.
+    const gross = plan ? Object.entries(plan.daten).map(([k, v]) => [k, JSON.stringify(v).length]).sort((a, b) => b[1] - a[1]).slice(0, 5) : [];
     return { annahmen: !!ann, annText: ann ? JSON.stringify(ann.daten).slice(0, 120) : "", plan: plan ? plan.daten : null,
-      size: plan ? JSON.stringify(plan.daten).length : 0, verify: Protocol.verify(), types: [...new Set(types)].filter((t) => t.startsWith("wasser")) };
+      size: plan ? JSON.stringify(plan.daten).length : 0, gross, verify: Protocol.verify(), types: [...new Set(types)].filter((t) => t.startsWith("wasser")) };
   });
   check("Wasser: Protokoll mit wasser_annahmen und wasser_plan (Kennzahlen, Diagnose), Kette intakt",
     px.annahmen && px.plan && px.plan.bedarf_lpm > 0 && px.plan.diagnose.length >= 1 && typeof px.plan.deckung_pct === "number" && px.verify.ok && px.size < 12000,
-    `${px.types.join(", ")}; Eintrag ${px.size} Byte; ${px.verify.count} Einträge`);
+    `${px.types.join(", ")}; Eintrag ${px.size} Byte (größte Felder: ${px.gross.map(([k, n]) => `${k} ${n}`).join(", ")}); ${px.verify.count} Einträge`);
   await pg.click("#tab-protokoll");
   await pg.click("#btn-geojson");
   const gjw = JSON.parse(await pg.locator("#exp-text").inputValue());
@@ -1043,16 +1089,24 @@ try {
   await pg.waitForTimeout(1200);
   const ovW = await pg.evaluate(() => {
     const rect = (sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 2 && r.height > 2);
-    const labels = rect("#map .veh-marker,#map .veh-group,#map .line-label,#map .ready-label,#map .hz-label");
-    const fixed = rect("#map .wbasin,#map .wsrc,#map .wcons,#map .water-marker,#map .vx-marker");
+    // 0.9.1 (Punkt L): .wcons/.wpump tragen jetzt Kurzwörter („Riegel“, „Objekt“, „Pumpe“,
+    // „Verstärker“) statt Buchstaben und sind damit breite Beschriftungsfelder. Sie stehen deshalb
+    // nicht mehr unter den UNVERSCHIEBBAREN Markern (FIXED_SEL in js/app.js), sondern unter den
+    // entzerrten Beschriftungen – mit dem niedrigsten Vorrang, sie weichen allen anderen aus.
+    // Geprüft wird jetzt beides: Beschriftungen überdecken die festen Marker nicht UND sich nicht
+    // gegenseitig (die Wassermarker-Beschriftungen eingeschlossen).
+    const labels = rect("#map .veh-marker,#map .veh-group,#map .line-label,#map .ready-label,#map .hz-label,#map .wcons,#map .wpump");
+    const fixed = rect("#map .wbasin,#map .wsrc,#map .water-marker,#map .vx-marker");
     const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
     let n = 0;
     for (const a of labels) for (const b of fixed) if (hit(a, b)) n++;
     for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (hit(labels[i], labels[j])) n++;
-    return { labels: labels.length, fixed: fixed.length, overlaps: n };
+    return { labels: labels.length, fixed: fixed.length, overlaps: n, entzerrt: window.__wb.declutter() };
   });
   check("Wasser: Kartenbeschriftungen überdecken die Wassermarker (Becken, Entnahmestellen, Abnehmer) nicht",
-    ovW.overlaps === 0, `${ovW.labels} Label, ${ovW.fixed} Wasser-/Festmarker, ${ovW.overlaps} Überdeckungen`);
+    ovW.overlaps === 0,
+    `${ovW.labels} Label, ${ovW.fixed} Wasser-/Festmarker, ${ovW.overlaps} Überdeckungen; `
+    + `Entzerrung: ${ovW.entzerrt.label} Beschriftungen geprüft, ${ovW.entzerrt.ausgeblendet} Wassermarker-Beschriftungen mangels freiem Platz ausgeblendet`);
 
   // 8) Screenshot aus der echten App (nicht aus der Demo)
   await pg.evaluate(() => { window.__wb.water().setTime(150); });
@@ -1220,11 +1274,14 @@ try {
       const m = window.__wb.map;
       const p0 = m.latLngToContainerPoint(c);
       const mr = m.getContainer().getBoundingClientRect();
-      // Stationsmarker tragen dieselbe Klasse (.veh-marker.st-marker) und dürfen nicht gezogen werden
-      const marks = [...document.querySelectorAll("#map .veh-marker:not(.st-marker)")].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      // Stationsmarker tragen dieselbe Klasse (.veh-marker.st-marker) und dürfen nicht gezogen werden.
+      // Auch Gruppenmarker (.veh-marker.multi, „n Fz“, bildschirmbezogene Zusammenfassung mehrerer
+      // Fahrzeuge) sind nicht ziehbar – seit der Festlegung vom 29.11.2026 stehen mehr Fahrzeuge
+      // dicht an der Linie, und der erste Marker im Sichtbereich war ein solcher Gruppenmarker.
+      const marks = [...document.querySelectorAll("#map .veh-marker:not(.st-marker):not(.multi)")].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
       const fx = mr.left + p0.x, fy = mr.top + p0.y;
       const inView = marks.filter((q) => q.x > mr.left + 25 && q.x < mr.right - 25 && q.y > mr.top + 25 && q.y < mr.bottom - 25 && Math.hypot(q.x - fx, q.y - fy) > 60);
-      return { fx, fy, pick: inView[0] || null, n: marks.length };
+      return { fx, fy, pick: inView[0] || null, n: marks.length, imBild: inView.length };
     }, target);
     if (!geo.pick) throw new Error(`kein ziehbarer Fahrzeugmarker im Sichtbereich (${geo.n} Marker)`);
     await pg.mouse.move(geo.pick.x, geo.pick.y);
@@ -1246,12 +1303,18 @@ try {
         imProtokoll: !!last && last.daten.warnungen.some((x) => x.standort === (mv.length ? mv[0].id : null)),
         karte: /Rückzug:/.test(document.querySelector("#suggestions").innerText),
         kette: Protocol.verify().ok,
+        // Diagnose: wie viele Fahrzeuge hat der Lauf überhaupt, und wie viele Griffe sind ziehbar?
+        fahrzeuge: s0.sug.vehicles.length,
+        griffe: document.querySelectorAll("#map .wb-veh-handle").length,
+        marker: document.querySelectorAll("#map .veh-marker:not(.st-marker):not(.multi)").length,
+        gruppen: document.querySelectorAll("#map .veh-marker.multi").length,
       };
     }, nProtoBefore);
     check("Rückzugsflächen: Fahrzeug auf der Karte verschoben -> Rückzug neu geprüft, Begründung an der Fahrzeugkarte und im Protokoll",
       moved.moved >= 1 && ["ok", "knapp", "kritisch"].includes(moved.status) && moved.text.length > 20 &&
       moved.neuProtokolliert && moved.imProtokoll && moved.karte && moved.kette,
-      `${moved.moved} Fahrzeug(e) verschoben, Status ${moved.status}: ${moved.text.slice(0, 110)}`);
+      `${moved.moved} Fahrzeug(e) verschoben, Status ${moved.status}: ${moved.text.slice(0, 110)} `
+      + `[Lauf hat ${moved.fahrzeuge} Fahrzeuge, ${moved.marker} ziehbare Marker, ${moved.gruppen} Gruppenmarker; ${geo.imBild} von ${geo.n} im Sichtbereich]`);
   } catch (e) {
     check("Rückzugsflächen: Fahrzeug auf der Karte verschoben -> Rückzug neu geprüft", false, e.message);
   }
@@ -1891,6 +1954,626 @@ try {
   await c2.close();
 } catch (e) {
   check("Testablauf Trockenheit", false, e.message);
+}
+
+// ------------------------------------------------------------------ Version 0.9.1: Bedienung der Karte
+// Festlegungen des Auftraggebers vom 29.11.2026 und die gemeldete Fehlfunktion „Kartenausschnitt
+// springt zurück“. Eigener Lauf (deviceScaleFactor 2), damit die Höhenmessungen vergleichbar sind.
+try {
+  const c2 = await browser.newContext({ viewport: { width: 1400, height: 950 }, deviceScaleFactor: 2 });
+  const pg = await c2.newPage();
+  pg.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  pg.on("pageerror", (e) => consoleErrors.push("PAGEERROR " + e.message));
+  await pg.route("**/*", (route) => { const u = new URL(route.request().url()); if (u.hostname === "localhost") return route.continue(); blocked.add(u.hostname); return route.abort("blockedbyclient"); });
+  await ack(pg);
+  await pg.evaluate(() => window.__wb.demReady());
+
+  // 1) „Mein Standort“ ist ersatzlos entfernt, „Auf Lage zoomen“ ist an seiner Stelle
+  const tools = await pg.evaluate(() => ({
+    ids: [...document.querySelectorAll(".maptools button")].map((b) => b.id),
+    texte: [...document.querySelectorAll(".maptools button")].map((b) => b.textContent.trim()),
+    gps: !!document.getElementById("btn-gps"),
+    geo: /navigator\.geolocation/.test(document.documentElement.innerHTML),
+  }));
+  check("0.9.1: Knopf „Mein Standort“ entfernt, kein Geolocation-Aufruf mehr, „Auf Lage zoomen“ vorhanden",
+    !tools.gps && !tools.texte.some((t) => /Mein Standort/.test(t)) && tools.ids.includes("btn-fit"),
+    tools.texte.join(" | "));
+
+  // 2) Startradius 10 m wählbar, Hinweis auf die 25-m-Auflösung direkt an der Auswahl
+  const radius = await pg.evaluate(() => ({
+    werte: [...document.querySelectorAll("#sel-radius option")].map((o) => o.value),
+    hinweis: (document.getElementById("radius-hint") || {}).textContent || "",
+    beschrieben: document.getElementById("sel-radius").getAttribute("aria-describedby"),
+  }));
+  check("0.9.1: Startradius 10 m wählbar und als Rundung auf eine 25-m-Rasterzelle gekennzeichnet",
+    radius.werte.join(",") === "10,25,50,100,200" && /25 m/.test(radius.hinweis) && /Rasterzelle/.test(radius.hinweis) && radius.beschrieben === "radius-hint",
+    `${radius.werte.join("/")} m; Hinweis: ${radius.hinweis.replace(/\s+/g, " ").slice(0, 90)}`);
+
+  // Lage aufbauen (synthetische OSM-Daten, Beispielwetter)
+  const lat0 = 50.8045, lon0 = 7.3405, rr = 60;
+  const pts = Array.from({ length: 12 }, (_, k) => [lat0 + (rr / 111195) * Math.cos((k / 12) * 2 * Math.PI), lon0 + (rr / (111195 * Math.cos((lat0 * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  await pg.evaluate((p) => window.__wb.setPolygon(p), pts);
+  await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), synthOsm(lat0, lon0));
+  await pg.click("#btn-wx-sample");
+  await pg.click("#btn-run");
+  await pg.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+
+  // 3) Der Kartenausschnitt bleibt bei jeder Änderung stehen (gemeldete Fehlfunktion)
+  const view = () => pg.evaluate(() => { const m = window.__wb.map; const c = m.getCenter(); return { z: m.getZoom(), lat: +c.lat.toFixed(6), lon: +c.lng.toFixed(6) }; });
+  const same = (a, b) => a.z === b.z && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lon - b.lon) < 1e-5;
+  // Anwender zoomt bewusst hinein und verschiebt
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 17, { animate: false }));
+  await pg.waitForTimeout(300);
+  const v0 = await view();
+  const schritte = [];
+  const step = async (name, fn, waitMs = 900) => {
+    const before = await view();
+    await fn();
+    await pg.waitForTimeout(waitMs);
+    const after = await view();
+    schritte.push({ name, ok: same(before, after), before, after });
+  };
+  // Windpfeil drehen (Tastatur, damit es deterministisch ist) -> entprellte Neuberechnung
+  await step("Windpfeil drehen + Neuberechnung", async () => {
+    await pg.focus("#wb-wind-svg");
+    await pg.keyboard.press("ArrowRight");
+    await pg.waitForFunction(() => !document.getElementById("wb-wind-progress") || document.getElementById("wb-wind-progress").hidden, null, { timeout: 60000 });
+  }, 1500);
+  await step("Darstellung umschalten (Raster/Kontur)", async () => { await pg.evaluate(() => window.__wb.setDisplay("raster")); });
+  await step("Darstellung zurückschalten", async () => { await pg.evaluate(() => window.__wb.setDisplay("kontur")); });
+  await step("Prognose neu berechnen (Knopf)", async () => {
+    await pg.click("#btn-run");
+    await pg.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  }, 1200);
+  await step("Fahrzeug auf der Karte verschieben", async () => {
+    await pg.evaluate(() => {
+      const s = window.__wb.state, v = s.sug.vehicles.find((x) => !x.stage);
+      if (v) window.__wb.moveVehicle(v, v.lat + 0.0012, v.lon + 0.0012);
+    });
+  });
+  await step("Zeithorizont wechseln", async () => {
+    await pg.evaluate(() => { const b = document.querySelector("[data-h]"); if (b) b.click(); });
+  });
+  await step("OSM-Daten erneut einspielen", async () => {
+    await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), synthOsm(lat0, lon0));
+  });
+  await step("Reiter wechseln (Wasser) und zurück", async () => {
+    await pg.click("#tab-wasser"); await pg.waitForTimeout(600); await pg.click("#tab-lage");
+  });
+  const schlecht = schritte.filter((s) => !s.ok);
+  check("0.9.1: Kartenausschnitt bleibt bei jeder Änderung stehen (Zoom und Mittelpunkt unverändert)",
+    schlecht.length === 0,
+    schlecht.length ? schlecht.map((s) => `${s.name}: z ${s.before.z}->${s.after.z}, ${s.before.lat}/${s.before.lon} -> ${s.after.lat}/${s.after.lon}`).join(" ; ")
+      : `${schritte.length} Aktionen geprüft, Ansicht blieb bei Zoom ${v0.z} / ${v0.lat}, ${v0.lon}`);
+
+  // 4) Erlaubte Fälle zoomen weiterhin: Knopf „Auf Lage zoomen“ und Klick auf einen Listeneintrag
+  const vorFit = await view();
+  await pg.click("#btn-fit");
+  await pg.waitForTimeout(600);
+  const nachFit = await view();
+  check("0.9.1: Knopf „Auf Lage zoomen“ setzt die Ansicht bewusst auf Brandfläche und Prognose",
+    !same(vorFit, nachFit) && (await pg.evaluate(() => window.__wb.map.getBounds().contains(window.__wb.state.lageBounds))),
+    `Zoom ${vorFit.z} -> ${nachFit.z}`);
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 17, { animate: false }));
+  await pg.waitForTimeout(300);
+  const vorListe = await view();
+  await pg.evaluate(() => { const b = document.querySelector('#suggestions .sug [data-act="zoom"]'); if (b) b.click(); });
+  await pg.waitForTimeout(600);
+  const nachListe = await view();
+  check("0.9.1: Klick auf einen Listeneintrag („Zeigen“) zoomt weiterhin",
+    !same(vorListe, nachListe), `Zoom ${vorListe.z} -> ${nachListe.z}, Mitte ${nachListe.lat}/${nachListe.lon}`);
+
+  // 5) Hinweis, wenn die Lage über den Ausschnitt hinausreicht – ohne Zwangszoom
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 18, { animate: false }));
+  await pg.waitForTimeout(500);
+  const off = await pg.evaluate(() => {
+    const h = document.getElementById("map-offview");
+    const m = window.__wb.map, c = m.getCenter();
+    return { sichtbar: !h.hidden, text: document.getElementById("map-offview-text").textContent, knopf: !!document.getElementById("btn-offview-fit"), z: m.getZoom(), lat: +c.lat.toFixed(6), lon: +c.lng.toFixed(6) };
+  });
+  check("0.9.1: Hinweis „Lage setzt sich außerhalb fort“ mit Knopf, ohne die Ansicht zu verändern",
+    off.sichtbar && /außerhalb/.test(off.text) && off.knopf && off.z === 18,
+    `${off.text} (Zoom ${off.z})`);
+
+  // 6) Windfeld ein- und ausklappbar; Höhen messen (Festlegung 29.11.2026)
+  const windGeo = async () => pg.evaluate(() => {
+    const box = document.querySelector(".wb-wind");
+    const r = box.getBoundingClientRect();
+    const body = document.getElementById("wb-wind-body");
+    const tgl = document.getElementById("wb-wind-toggle");
+    const svg = document.getElementById("wb-wind-svg").getBoundingClientRect();
+    const mapR = document.getElementById("map").getBoundingClientRect();
+    const scale = document.querySelector(".leaflet-control-scale"), zoom = document.querySelector(".leaflet-control-zoom");
+    const sr = scale && scale.getBoundingClientRect(), zr = zoom && zoom.getBoundingClientRect();
+    const sichtbarUndFrei = (el) => {
+      if (!el) return false;
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) return false;
+      const top = document.elementFromPoint(Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2));
+      return !!top && (el === top || el.contains(top) || top.contains(el));
+    };
+    return {
+      hoehe: Math.round(r.height), breite: Math.round(r.width), mapHoehe: Math.round(mapR.height),
+      offen: tgl.getAttribute("aria-expanded") === "true", bodyHidden: body.hidden,
+      pfeilSichtbar: svg.width > 40 && svg.height > 40,
+      kurztext: document.getElementById("wb-wind-label").textContent.trim(),
+      flagOn: document.getElementById("wb-wind-flag").getAttribute("data-on"),
+      toggleHoehe: Math.round(tgl.getBoundingClientRect().height),
+      skalaFrei: sichtbarUndFrei(scale), zoomFrei: sichtbarUndFrei(zoom),
+      skalaTop: sr ? Math.round(sr.top) : null, zoomTop: zr ? Math.round(zr.top) : null,
+      windTop: Math.round(r.top), windBottom: Math.round(r.bottom),
+    };
+  });
+  const offenGeo = await windGeo();
+  await pg.click("#wb-wind-toggle");
+  await pg.waitForTimeout(300);
+  const zuGeo = await windGeo();
+  check("0.9.1: Windfeld lässt sich einklappen; Pfeil, Kurztext und Kennzeichnung bleiben sichtbar",
+    !zuGeo.offen && zuGeo.bodyHidden && zuGeo.pfeilSichtbar && zuGeo.kurztext.length > 3 && zuGeo.hoehe < offenGeo.hoehe * 0.7,
+    `Karte ${offenGeo.mapHoehe} px hoch: ausgeklappt ${offenGeo.hoehe} px, eingeklappt ${zuGeo.hoehe} px (Breite ${zuGeo.breite} px), Kurztext „${zuGeo.kurztext}“`);
+  check("0.9.1: Maßstab und Zoomknöpfe bleiben in beiden Zuständen erreichbar und unverdeckt",
+    offenGeo.skalaFrei && offenGeo.zoomFrei && zuGeo.skalaFrei && zuGeo.zoomFrei,
+    `ausgeklappt Maßstab ${offenGeo.skalaFrei ? "frei" : "verdeckt"} / Zoom ${offenGeo.zoomFrei ? "frei" : "verdeckt"}, eingeklappt Maßstab ${zuGeo.skalaFrei ? "frei" : "verdeckt"} / Zoom ${zuGeo.zoomFrei ? "frei" : "verdeckt"}`);
+  check("0.9.1: Klappschaltfläche so groß wie die übrigen Bedienflächen (--tap)",
+    zuGeo.toggleHoehe >= 44, `${zuGeo.toggleHoehe} px`);
+
+  // Drehen im EINGEKLAPPTEN Zustand: Tastatur und Zeigergerät
+  const dirOf = () => pg.evaluate(() => Number(document.getElementById("wb-wind-svg").getAttribute("aria-valuenow")));
+  const d0 = await dirOf();
+  await pg.focus("#wb-wind-svg");
+  await pg.keyboard.press("ArrowRight");
+  await pg.waitForTimeout(200);
+  const d1 = await dirOf();
+  const box = await pg.locator(".wb-wind-svg").boundingBox();
+  // Der Mittelpunkt ist ABSICHTLICH eine toter Bereich (js/interaktion-ui.js, onDown:
+  // `if (!a || a.radiusPx < 6) return`), damit ein Tippen in die Mitte den Pfeil nicht
+  // springen lässt. Das Ziehen beginnt deshalb außerhalb der Mitte.
+  await pg.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2);
+  await pg.mouse.down();
+  await pg.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2, { steps: 6 });
+  await pg.mouse.up();
+  await pg.waitForTimeout(300);
+  const d2 = await dirOf();
+  check("0.9.1: Drehen des Windpfeils funktioniert eingeklappt (Pfeiltaste und Ziehen)",
+    d1 !== d0 && d2 !== d1 && (await pg.evaluate(() => document.getElementById("wb-wind-body").hidden)),
+    `Richtung ${d0}° -> Taste ${d1}° -> Ziehen ${d2}°`);
+  const flagZu = await pg.evaluate(() => {
+    const f = document.getElementById("wb-wind-flag");
+    const r = f.getBoundingClientRect();
+    return { on: f.getAttribute("data-on"), sichtbar: getComputedStyle(f).visibility === "visible" && r.height > 0, rahmen: document.querySelector(".wb-wind").classList.contains("manual") };
+  });
+  check("0.9.1: Kennzeichnung „manuell überschrieben“ bleibt eingeklappt sichtbar (sicherheitsrelevant)",
+    flagZu.on === "1" && flagZu.sichtbar && flagZu.rahmen, JSON.stringify(flagZu));
+
+  // Zustand überlebt den Seitenneuaufbau
+  await pg.reload({ waitUntil: "load" });
+  await pg.evaluate(() => { try { sessionStorage.setItem("wb_ack", "1"); } catch { /* */ } });
+  await pg.reload({ waitUntil: "load" });
+  await pg.waitForSelector("#wb-wind-toggle", { timeout: 15000 });
+  const nachReload = await pg.evaluate(() => ({
+    offen: document.getElementById("wb-wind-toggle").getAttribute("aria-expanded") === "true",
+    bodyHidden: document.getElementById("wb-wind-body").hidden,
+    gespeichert: localStorage.getItem("wb_wind_open"),
+  }));
+  check("0.9.1: Klappzustand des Windfelds überlebt den Seitenneuaufbau (auf dem Gerät gespeichert)",
+    !nachReload.offen && nachReload.bodyHidden && nachReload.gespeichert === "0", JSON.stringify(nachReload));
+  await pg.click("#wb-wind-toggle");
+  await pg.waitForTimeout(200);
+  const wieder = await pg.evaluate(() => ({ offen: document.getElementById("wb-wind-toggle").getAttribute("aria-expanded") === "true", gespeichert: localStorage.getItem("wb_wind_open") }));
+  check("0.9.1: Windfeld lässt sich wieder ausklappen", wieder.offen && wieder.gespeichert === "1", JSON.stringify(wieder));
+
+  // 7) Höhen im Tablet-Hochformat (820 x 1180) und Breite, ab der die Reiterleiste umbricht
+  await pg.setViewportSize({ width: 820, height: 1180 });
+  await pg.waitForTimeout(400);
+  const tabletOffen = await windGeo();
+  await pg.click("#wb-wind-toggle");
+  await pg.waitForTimeout(300);
+  const tabletZu = await windGeo();
+  check("0.9.1: Windfeld auch im Tablet-Hochformat (820 × 1180) klappbar, Maßstab und Zoom frei",
+    tabletZu.hoehe < tabletOffen.hoehe && tabletOffen.skalaFrei && tabletOffen.zoomFrei && tabletZu.skalaFrei && tabletZu.zoomFrei,
+    `Karte ${tabletOffen.mapHoehe} px hoch: ausgeklappt ${tabletOffen.hoehe} px, eingeklappt ${tabletZu.hoehe} px`);
+
+  // BEFUND (nicht geändert in 0.9.1): ab welcher Fensterbreite bricht die Reiterleiste um?
+  const umbruch = await pg.evaluate(async () => {
+    const nav = document.querySelector(".tabs") || document.querySelector("nav");
+    const zeilen = () => new Set([...nav.querySelectorAll("button, a")].filter((b) => b.offsetParent).map((b) => Math.round(b.getBoundingClientRect().top))).size;
+    return { zeilen: zeilen(), klasse: nav.className };
+  });
+  // Von oben nach unten suchen: die Reiterleiste steht in der Seitenleiste, deren Breite nicht
+  // zwangsläufig mit dem Fenster wächst. Deshalb auch die Breite der Leiste und die Summe der
+  // Reiterbreiten messen – nur damit ist die Zahl im Bericht aussagekräftig.
+  const navGeo = async () => pg.evaluate(() => {
+    const nav = document.querySelector(".tabs") || document.querySelector("nav");
+    const btns = [...nav.querySelectorAll("button, a")].filter((b) => b.offsetParent);
+    const cs = getComputedStyle(nav);
+    const summe = btns.reduce((a, b) => a + b.getBoundingClientRect().width, 0)
+      + (btns.length - 1) * (parseFloat(cs.columnGap || cs.gap || "0") || 0);
+    return {
+      zeilen: new Set(btns.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+      navBreite: Math.round(nav.getBoundingClientRect().width),
+      summeBreite: Math.round(summe), reiter: btns.length,
+      inZeile2: btns.filter((b) => Math.round(b.getBoundingClientRect().top) > Math.round(Math.min(...btns.map((x) => x.getBoundingClientRect().top)))).map((b) => b.textContent.trim()),
+    };
+  });
+  let umbruchBreite = null, einzeilig = null, umbruchGeo = null;
+  for (let w = 2200; w >= 600; w -= 20) {
+    await pg.setViewportSize({ width: w, height: 1000 });
+    await pg.waitForTimeout(40);
+    const g = await navGeo();
+    if (g.zeilen === 1) einzeilig = { w, ...g };
+    else if (einzeilig || w === 2200) { umbruchBreite = w; umbruchGeo = g; break; }
+  }
+  check("0.9.1 BEFUND (nicht geändert): Breite, ab der die Reiterleiste umbricht, ist gemessen",
+    umbruchBreite !== null || (einzeilig && einzeilig.zeilen === 1),
+    umbruchBreite !== null
+      ? `Umbruch ab Fensterbreite ${umbruchBreite} px und darunter: Reiterleiste dann ${umbruchGeo.navBreite} px breit, ${umbruchGeo.reiter} Reiter brauchen ${umbruchGeo.summeBreite} px; zweite Zeile: ${umbruchGeo.inZeile2.join(", ") || "–"}. Einzeilig ab ${einzeilig ? `${einzeilig.w} px (Leiste ${einzeilig.navBreite} px, Reiter ${einzeilig.summeBreite} px)` : "nicht erreicht"}. Reiterleiste in dieser Version unverändert.`
+      : `kein Umbruch von 2200 bis 600 px Fensterbreite (Leiste ${einzeilig ? einzeilig.navBreite : "?"} px)`);
+
+  // 8) Ortsangaben in den Fahrzeugnamen: erster Buchstabe groß, Typkürzel unverändert
+  await pg.setViewportSize({ width: 1400, height: 950 });
+  await pg.waitForTimeout(300);
+  const namen = await pg.evaluate(() => {
+    const marker = [...document.querySelectorAll("#map .veh-marker")].map((e) => e.textContent.trim());
+    const badges = [...document.querySelectorAll("#suggestions .badge.v")].map((e) => e.textContent.trim());
+    const alle = [...new Set([...marker, ...badges])];
+    const ort = alle.map((t) => t.split(" ").pop());
+    return { alle, klein: alle.filter((t) => /\s[a-zäöü][a-z0-9äöü]*-/.test(t)), ort };
+  });
+  check("0.9.1: Ortsangaben in den Fahrzeugnamen groß geschrieben, Fahrzeugtyp-Kürzel unverändert",
+    namen.alle.length >= 1 && namen.klein.length === 0 && namen.alle.every((t) => /^[A-Z]/.test(t)),
+    namen.alle.slice(0, 6).join(" | "));
+
+  // 9) Suche unabhängig von Groß-/Kleinschreibung (drei Schreibweisen)
+  const sucheTreffer = async (q) => {
+    await pg.fill("#sx-input", "");
+    await pg.click("#sx-input");
+    await pg.fill("#sx-input", q);
+    await pg.waitForTimeout(700);
+    return pg.evaluate(() => ({ n: document.querySelectorAll("#sx-list [role=\"option\"]").length, erster: (document.querySelector("#sx-list [role=\"option\"]") || {}).textContent || "" }));
+  };
+  const s1 = await sucheTreffer("winterscheid");
+  const s2 = await sucheTreffer("WINTERSCHEID");
+  const s3 = await sucheTreffer("WinterScheid");
+  check("0.9.1: Ortssuche findet unabhängig von Groß-/Kleinschreibung (drei Schreibweisen)",
+    s1.n >= 1 && s2.n >= 1 && s3.n >= 1 && s1.erster === s2.erster && s2.erster === s3.erster,
+    `klein ${s1.n} Treffer, groß ${s2.n}, gemischt ${s3.n}; erster Treffer je „${s1.erster.replace(/\s+/g, " ").slice(0, 50)}“`);
+
+  // 10) FEHLERBEHEBUNG B: Wasserentnahmestellen folgen dem Häkchen – eine Ebene, keine zwei
+  // Der Klapptest oben hat die Seite neu aufgebaut; OSM-Daten werden nicht gespeichert und müssen
+  // deshalb erneut eingespielt werden. Eine Prognose wird hier ABSICHTLICH NICHT gerechnet: Genau
+  // das war der gemeldete Fehler – die Entnahmestellen müssen schon nach „OSM laden“ erscheinen.
+  await pg.evaluate(() => window.__wb.demReady());
+  await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), synthOsm(lat0, lon0));
+  await pg.waitForTimeout(400);
+  const wasser = await pg.evaluate(() => {
+    const names = [...document.querySelectorAll(".leaflet-control-layers-overlays label")].map((l) => l.textContent.trim());
+    return {
+      ebenen: names, marker: document.querySelectorAll("#map .water-marker, #map .wsrc").length,
+      // Diagnose, falls keine Marker: liegen Daten vor, ist die Ebene auf der Karte?
+      osm: !!window.__wb.state.osm, punkte: window.__wb.state.osm ? Osm.waterPointsOf(window.__wb.state.osm.json).waterPoints.length : 0,
+      manuell: window.__wb.state.manualWater.length,
+    };
+  });
+  check("0.9.1 (B): nur EINE Ebene für die Wasserentnahmestellen im Ebenenschalter",
+    wasser.ebenen.filter((n) => /Entnahmestelle/i.test(n)).length === 1
+    && !wasser.ebenen.some((n) => /Wasser: Entnahmestellen \+ Abnehmer/.test(n)),
+    wasser.ebenen.filter((n) => /Wasser|Entnahme/i.test(n)).join(" | "));
+  check("0.9.1 (B): Entnahmestellen sind nach „OSM laden“ sichtbar, ohne dass eine Prognose nötig wäre",
+    wasser.marker >= 1, `${wasser.marker} Marker auf der Karte; OSM geladen ${wasser.osm}, ${wasser.punkte} Punkte in den OSM-Daten, ${wasser.manuell} von Hand gesetzt`);
+  // Häkchen entfernen -> Marker weg; Häkchen setzen -> Marker wieder da. Auch im Reiter „Wasser“,
+  // denn dort hat der Reiterwechsel die Ebene bis 0.9.0 gegen die Modul-Ebene getauscht.
+  const haken = async (an) => pg.evaluate((wanted) => {
+    const lbl = [...document.querySelectorAll(".leaflet-control-layers-overlays label")]
+      .find((l) => /Wasserentnahmestellen/.test(l.textContent));
+    const box = lbl && lbl.querySelector("input[type=checkbox]");
+    if (!box) return { fehler: "Häkchen nicht gefunden" };
+    if (box.checked !== wanted) box.click();
+    return { checked: box.checked, marker: document.querySelectorAll("#map .water-marker, #map .wsrc").length };
+  }, an);
+  const aus = await haken(false);
+  const ein = await haken(true);
+  await pg.click("#tab-wasser"); await pg.waitForTimeout(800);
+  const imReiter = await pg.evaluate(() => {
+    const lbl = [...document.querySelectorAll(".leaflet-control-layers-overlays label")].find((l) => /Wasserentnahmestellen/.test(l.textContent));
+    const box = lbl && lbl.querySelector("input[type=checkbox]");
+    return { checked: !!(box && box.checked), marker: document.querySelectorAll("#map .water-marker, #map .wsrc").length };
+  });
+  await pg.click("#tab-lage"); await pg.waitForTimeout(400);
+  check("0.9.1 (B): Häkchen entfernen -> Marker weg, Häkchen setzen -> Marker wieder da, Reiterwechsel ändert das Häkchen nicht",
+    aus.marker === 0 && ein.marker >= 1 && imReiter.checked && imReiter.marker >= 1,
+    `ohne Häkchen ${aus.marker} Marker, mit Häkchen ${ein.marker}; im Reiter „Wasser“ Häkchen ${imReiter.checked ? "gesetzt" : "WEG"} mit ${imReiter.marker} Markern`);
+
+  // 11) FEHLERBEHEBUNG C: Kachelwarnung erscheint bei echtem Kachelfehler und verschwindet wieder
+  const kachel = await pg.evaluate(async () => {
+    const warnt = () => /Kartenhintergrund lädt nicht/.test(document.getElementById("hdr-status").textContent);
+    const T = window.__wb.tiles;
+    // Im Test sind die Kacheldienste gesperrt, es liegen also schon echte Kachelfehler vor.
+    // Erst eine geladene Kachel setzt den Zustand zurück – das ist der erste Prüfschritt.
+    T.fireLoad();
+    await new Promise((r) => setTimeout(r, 60));
+    const vorher = { warnt: warnt(), zaehler: T.count(), ebenen: T.layers() };
+    T.fireError(3); // echte „tileerror“-Ereignisse auf den sichtbaren Kachelebenen
+    await new Promise((r) => setTimeout(r, 50));
+    const mitFehler = { warnt: warnt(), zaehler: T.count() };
+    // Hintergrund auf „Ohne Hintergrund“ umschalten: der Zustand muss den sichtbaren Ebenen folgen
+    const labels = [...document.querySelectorAll(".leaflet-control-layers-base label")];
+    const ohne = labels.find((l) => /Ohne Hintergrund/.test(l.textContent));
+    ohne.querySelector("input").click();
+    await new Promise((r) => setTimeout(r, 150));
+    const ohneHintergrund = { warnt: warnt(), zaehler: T.count(), ebenen: T.layers() };
+    // zurück auf das Luftbild; eine geladene Kachel setzt den Zustand zurück
+    const dop = labels.find((l) => /Luftbild/.test(l.textContent));
+    dop.querySelector("input").click();
+    await new Promise((r) => setTimeout(r, 150));
+    T.fireLoad();
+    await new Promise((r) => setTimeout(r, 50));
+    return { vorher, mitFehler, ohneHintergrund, danach: { warnt: warnt(), zaehler: T.count() } };
+  });
+  check("0.9.1 (C): Kachelwarnung erscheint bei echtem Kachelfehler und verschwindet wieder",
+    !kachel.vorher.warnt && kachel.mitFehler.warnt && kachel.mitFehler.zaehler >= 3
+    && !kachel.ohneHintergrund.warnt && kachel.ohneHintergrund.zaehler === 0
+    && !kachel.danach.warnt && kachel.danach.zaehler === 0,
+    `vorher ${kachel.vorher.zaehler} Fehler/${kachel.vorher.ebenen} Kachelebenen, nach 3 Fehlern ${kachel.mitFehler.zaehler} (Warnung ${kachel.mitFehler.warnt ? "da" : "FEHLT"}), `
+    + `„Ohne Hintergrund“ ${kachel.ohneHintergrund.zaehler} Fehler/${kachel.ohneHintergrund.ebenen} Kachelebenen (Warnung ${kachel.ohneHintergrund.warnt ? "BLEIBT STEHEN" : "weg"}), nach geladener Kachel ${kachel.danach.zaehler}`);
+
+  // 12) PUNKT P: Werkzeugleiste ein- und ausklappbar, Suchfeld bleibt bedienbar
+  await pg.setViewportSize({ width: 1400, height: 950 });
+  await pg.waitForTimeout(300);
+  const toolGeo = async () => pg.evaluate(() => {
+    const bar = document.querySelector(".maptools"), btns = document.getElementById("maptools-btns");
+    const tgl = document.getElementById("btn-tools-toggle"), such = document.getElementById("sx-input");
+    const r = bar.getBoundingClientRect(), s = such.getBoundingClientRect();
+    const mapR = document.getElementById("map").getBoundingClientRect();
+    const frei = (el) => {
+      const b = el.getBoundingClientRect();
+      if (b.width < 2 || b.height < 2) return false;
+      const top = document.elementFromPoint(Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2));
+      return !!top && (el === top || el.contains(top) || top.contains(el));
+    };
+    return {
+      hoehe: Math.round(r.height), breite: Math.round(r.width),
+      mapBreite: Math.round(mapR.width), mapHoehe: Math.round(mapR.height),
+      offen: tgl.getAttribute("aria-expanded") === "true", btnsHidden: btns.hidden,
+      suchFrei: frei(such), suchBreite: Math.round(s.width), suchHoehe: Math.round(s.height),
+      toggleHoehe: Math.round(tgl.getBoundingClientRect().height),
+    };
+  });
+  const tOffen = await toolGeo();
+  await pg.click("#btn-tools-toggle");
+  await pg.waitForTimeout(250);
+  const tZu = await toolGeo();
+  check("0.9.1 (P): Werkzeugleiste klappt ein; das Suchfeld bleibt sichtbar und frei bedienbar",
+    !tZu.offen && tZu.btnsHidden && tZu.suchFrei && tZu.hoehe < tOffen.hoehe && tZu.suchBreite > 100,
+    `Karte ${tOffen.mapBreite} × ${tOffen.mapHoehe} px: ausgeklappt ${tOffen.breite} × ${tOffen.hoehe} px, eingeklappt ${tZu.breite} × ${tZu.hoehe} px; Suchfeld ${tZu.suchBreite} × ${tZu.suchHoehe} px`);
+  check("0.9.1 (P): Klappschaltfläche mindestens so groß wie die übrigen Bedienflächen (--tap)",
+    tZu.toggleHoehe >= 44, `${tZu.toggleHoehe} px`);
+  // Suche eingeklappt bedienbar
+  await pg.fill("#sx-input", "");
+  await pg.click("#sx-input");
+  await pg.fill("#sx-input", "Winterscheid");
+  await pg.waitForTimeout(700);
+  const sucheZu = await pg.evaluate(() => ({
+    treffer: document.querySelectorAll("#sx-list [role=\"option\"]").length,
+    btnsHidden: document.getElementById("maptools-btns").hidden,
+  }));
+  check("0.9.1 (P): Suche ist auch bei eingeklappter Werkzeugleiste bedienbar",
+    sucheZu.treffer >= 1 && sucheZu.btnsHidden, `${sucheZu.treffer} Treffer, Knöpfe ${sucheZu.btnsHidden ? "eingeklappt" : "OFFEN"}`);
+  await pg.fill("#sx-input", "");
+  // Zustand überlebt den Seitenneuaufbau
+  await pg.reload({ waitUntil: "load" });
+  await pg.waitForSelector("#btn-tools-toggle", { timeout: 15000 });
+  const tNachReload = await pg.evaluate(() => ({
+    offen: document.getElementById("btn-tools-toggle").getAttribute("aria-expanded") === "true",
+    btnsHidden: document.getElementById("maptools-btns").hidden,
+    gespeichert: localStorage.getItem("wb_tools_open"),
+    suchSichtbar: !!document.getElementById("sx-input").offsetParent,
+  }));
+  check("0.9.1 (P): Klappzustand der Werkzeugleiste überlebt den Seitenneuaufbau; Suchfeld bleibt sichtbar",
+    !tNachReload.offen && tNachReload.btnsHidden && tNachReload.suchSichtbar && /false/.test(String(tNachReload.gespeichert)),
+    JSON.stringify(tNachReload));
+  // Tablet-Hochformat
+  await pg.setViewportSize({ width: 820, height: 1180 });
+  await pg.waitForTimeout(400);
+  const tTabletZu = await toolGeo();
+  await pg.click("#btn-tools-toggle");
+  await pg.waitForTimeout(250);
+  const tTabletOffen = await toolGeo();
+  check("0.9.1 (P): Werkzeugleiste im Tablet-Hochformat (820 × 1180) klappbar, Suchfeld bedienbar",
+    tTabletOffen.hoehe > tTabletZu.hoehe && tTabletZu.suchFrei && tTabletOffen.suchFrei,
+    `Karte ${tTabletZu.mapBreite} × ${tTabletZu.mapHoehe} px: eingeklappt ${tTabletZu.breite} × ${tTabletZu.hoehe} px, ausgeklappt ${tTabletOffen.breite} × ${tTabletOffen.hoehe} px; Suchfeld ${tTabletZu.suchBreite} px breit`);
+  await pg.setViewportSize({ width: 1400, height: 950 });
+  await pg.waitForTimeout(300);
+  /*
+   * Zeichenfalle ausgeschlossen: „Letzten Punkt entfernen“ und „Fläche fertig“ liegen im
+   * klappbaren Block. Eingeklappt ist auch „Brandfläche zeichnen“ weg – man kann gar nicht erst in
+   * den Modus geraten. Klappt man auf und beginnt zu zeichnen, bleibt die Leiste offen und das
+   * Einklappen ist gesperrt, bis der Modus endet; danach gilt wieder der gespeicherte Zustand
+   * (hier: eingeklappt, weil der Klapptest oben „false“ gespeichert hat).
+   */
+  // Definierter Ausgangszustand: eingeklappt (der Tablet-Test oben hat zuletzt aufgeklappt).
+  await pg.evaluate(() => window.__wb.tools.setOpen(false));
+  await pg.waitForTimeout(200);
+  const eingeklapptOhneZeichnen = await pg.evaluate(() => ({
+    btnsHidden: document.getElementById("maptools-btns").hidden,
+    drawSichtbar: !!document.getElementById("btn-draw").offsetParent,
+  }));
+  await pg.click("#btn-tools-toggle");   // aufklappen
+  await pg.waitForTimeout(200);
+  await pg.click("#btn-draw");           // Zeichenmodus beginnen
+  await pg.waitForTimeout(250);
+  const beimZeichnen = await pg.evaluate(() => ({
+    offen: !document.getElementById("maptools-btns").hidden,
+    fertigSichtbar: !!document.getElementById("btn-finish").offsetParent,
+    toggleGesperrt: document.getElementById("btn-tools-toggle").disabled,
+  }));
+  await pg.click("#btn-draw");           // Zeichenmodus beenden
+  await pg.waitForTimeout(250);
+  const nachZeichnen = await pg.evaluate(() => ({
+    offen: !document.getElementById("maptools-btns").hidden,
+    toggleGesperrt: document.getElementById("btn-tools-toggle").disabled,
+    gespeichert: localStorage.getItem("wb_tools_open"),
+  }));
+  check("0.9.1 (P): eingeklappt kein Zeichenmodus erreichbar; beim Zeichnen bleibt die Leiste offen und das Einklappen gesperrt",
+    eingeklapptOhneZeichnen.btnsHidden && !eingeklapptOhneZeichnen.drawSichtbar
+    && beimZeichnen.offen && beimZeichnen.fertigSichtbar && beimZeichnen.toggleGesperrt
+    && !nachZeichnen.toggleGesperrt && nachZeichnen.offen === true,
+    `eingeklappt „Brandfläche zeichnen“ sichtbar ${eingeklapptOhneZeichnen.drawSichtbar}; beim Zeichnen offen ${beimZeichnen.offen}, „Fläche fertig“ sichtbar ${beimZeichnen.fertigSichtbar}, Klappknopf gesperrt ${beimZeichnen.toggleGesperrt}; danach gesperrt ${nachZeichnen.toggleGesperrt}, gespeichert ${nachZeichnen.gespeichert}`);
+  await pg.evaluate(() => window.__wb.tools.setOpen(true));
+
+  // 13) PUNKT O: Ortsnamen im Luftbild – eigene Ebene, zoomabhängig, tritt hinter Einsatzbeschriftungen zurück
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 12, { animate: false }));
+  await pg.waitForTimeout(1200);
+  const ortEbene = await pg.evaluate(() => {
+    const names = [...document.querySelectorAll(".leaflet-control-layers-overlays label")].map((l) => l.textContent.trim());
+    const lbl = names.find((n) => /Ortsnamen/.test(n));
+    const box = [...document.querySelectorAll(".leaflet-control-layers-overlays label")].find((l) => /Ortsnamen/.test(l.textContent));
+    return { label: lbl || null, vorgabeEin: !!(box && box.querySelector("input").checked), stats: window.__wb.ortLayer().stats() };
+  });
+  check("0.9.1 (O): eigene Ebene „Ortsnamen“ im Ebenenschalter, Voreinstellung eingeschaltet",
+    !!ortEbene.label && ortEbene.vorgabeEin, `${ortEbene.label}; ${ortEbene.stats.geladen} Ortslagen geladen`);
+  // Zoomabhängigkeit messen: wie viele Namen erscheinen je Zoomstufe?
+  const jeZoom = [];
+  for (const z of [11, 12, 13, 14, 15, 16]) {
+    await pg.evaluate((zz) => window.__wb.map.setView([50.8045, 7.3405], zz, { animate: false }), z);
+    await pg.waitForTimeout(700);
+    const s = await pg.evaluate(() => {
+      const st = window.__wb.ortLayer().stats();
+      const sicht = [...document.querySelectorAll("#map .sx-ortname")].filter((e) => !e.classList.contains("sx-ortname-off") && e.getBoundingClientRect().width > 2);
+      return { ...st, imDom: sicht.length, beispiel: sicht.slice(0, 3).map((e) => e.textContent) };
+    });
+    jeZoom.push({ z, ...s });
+  }
+  /*
+   * Geprüft wird: unterhalb der Mindest-Zoomstufe KEIN Name (die Übersicht bleibt frei), ab Zoom 12
+   * bis 16 immer mindestens einer, und die Schwelle für die Ortsausdehnung sinkt beim Hineinzoomen
+   * (damit kleinere Orte dazukommen). Die bloße ANZAHL steigt dabei NICHT durchgehend – beim
+   * Hineinzoomen liegen schlicht weniger Orte im Bild. Die gemessenen Zahlen stehen in der Meldung
+   * und im Bericht.
+   */
+  const schwellenFallend = jeZoom.slice(1).every((x, i) => x.schwelleM <= jeZoom[i].schwelleM);
+  check("0.9.1 (O): Ortsnamen erscheinen zoomabhängig (kleiner Maßstab nur große Orte, beim Hineinzoomen auch kleine)",
+    jeZoom[0].imDom === 0 && jeZoom.slice(1).every((x) => x.imDom >= 1) && schwellenFallend,
+    jeZoom.map((x) => `Zoom ${x.z}: ${x.imDom} Namen sichtbar (${x.entfallen} wegen Überdeckung entfallen, Schwelle ${x.schwelleM} m Ortsausdehnung)`).join("; "));
+  // Vorrang: Ortsnamen dürfen Einsatzbeschriftungen nicht überdecken
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 15, { animate: false }));
+  await pg.waitForTimeout(1200);
+  const vorrang = await pg.evaluate(() => {
+    const rect = (sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 2 && r.height > 2);
+    const orte = [...document.querySelectorAll("#map .sx-ortname")].filter((e) => !e.classList.contains("sx-ortname-off")).map((e) => e.getBoundingClientRect()).filter((r) => r.width > 2);
+    const einsatz = rect("#map .veh-marker,#map .veh-group,#map .line-label,#map .ready-label,#map .hz-label,#map .sa-label,#map .wcons,#map .wpump,#map .wsrc,#map .wbasin,#map .water-marker,#map .vx-marker,#map .sx-rp-marker");
+    const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+    let n = 0;
+    for (const a of orte) for (const b of einsatz) if (hit(a, b)) n++;
+    return { orte: orte.length, einsatz: einsatz.length, ueberdeckungen: n };
+  });
+  check("0.9.1 (O): Ortsnamen überdecken keine Einsatzbeschriftung (sie weichen aus oder entfallen)",
+    vorrang.ueberdeckungen === 0,
+    `${vorrang.orte} Ortsnamen gegen ${vorrang.einsatz} Einsatzbeschriftungen/feste Marker: ${vorrang.ueberdeckungen} Überdeckungen`);
+  // Auf der topografischen Karte (eigene Beschriftung) tritt die Ebene zurück
+  const topo = await pg.evaluate(async () => {
+    window.__wb.setBase("Topografie NRW (DTK)");
+    await new Promise((r) => setTimeout(r, 800));
+    const aus = document.querySelectorAll("#map .sx-ortname").length;
+    window.__wb.setBase("Luftbild NRW (DOP)");
+    await new Promise((r) => setTimeout(r, 800));
+    return { aufTopo: aus, aufLuftbild: document.querySelectorAll("#map .sx-ortname").length };
+  });
+  check("0.9.1 (O): auf der topografischen Karte tritt die Ortsnamen-Ebene automatisch zurück (eigene Beschriftung der Karte)",
+    topo.aufTopo === 0 && topo.aufLuftbild >= 1,
+    `Topografie: ${topo.aufTopo} eigene Namen, Luftbild: ${topo.aufLuftbild}`);
+  // Abschaltbar
+  const ortAus = await pg.evaluate(async () => {
+    window.__wb.setOrtLayer(false);
+    await new Promise((r) => setTimeout(r, 400));
+    const n = document.querySelectorAll("#map .sx-ortname").length;
+    window.__wb.setOrtLayer(true);
+    await new Promise((r) => setTimeout(r, 600));
+    return { aus: n, wieder: document.querySelectorAll("#map .sx-ortname").length };
+  });
+  check("0.9.1 (O): Ortsnamen-Ebene abschaltbar", ortAus.aus === 0 && ortAus.wieder >= 1, `aus ${ortAus.aus}, wieder ${ortAus.wieder}`);
+  // Screenshot im Luftbild zur Beurteilung der Lesbarkeit
+  await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 14, { animate: false }));
+  await pg.waitForTimeout(1500);
+  await pg.screenshot({ path: "docs/screenshot-ortsnamen.png" });
+  check("0.9.1 (O): Screenshot docs/screenshot-ortsnamen.png (deviceScaleFactor 2) erstellt", true, "");
+
+  await c2.close();
+
+  // 14) FEHLERBEHEBUNG D: Grundschutz erst mit „Prognose berechnen“ – eigener, frischer Aufbau
+  const c3 = await browser.newContext({ viewport: { width: 1400, height: 950 }, deviceScaleFactor: 2 });
+  const pg3 = await c3.newPage();
+  pg3.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  pg3.on("pageerror", (e) => consoleErrors.push("PAGEERROR " + e.message));
+  await pg3.route("**/*", (route) => { const u = new URL(route.request().url()); if (u.hostname === "localhost") return route.continue(); blocked.add(u.hostname); return route.abort("blockedbyclient"); });
+  await ack(pg3);
+  await pg3.evaluate(() => window.__wb.demReady());
+  await pg3.waitForFunction(() => window.__wb.state.vehicles.length > 0, null, { timeout: 30000 });
+  const gsVor = await pg3.evaluate(() => ({
+    karte: document.querySelectorAll("#map .gs-marker").length,
+    panel: (document.getElementById("gs-panel") || {}).innerText || "",
+    box: !!document.getElementById("gs-box"),
+    liste: (document.getElementById("veh-table") || {}).innerText || "",
+    vorschlaege: (document.getElementById("suggestions") || {}).innerText || "",
+    sug: window.__wb.state.sug,
+  }));
+  check("0.9.1 (D): vor der ersten Prognoseberechnung kein Grundschutzfahrzeug auf Karte, in Liste oder Vorschlägen",
+    gsVor.karte === 0 && !gsVor.box && gsVor.sug === null && !/Vorschau ohne Einsatz/.test(gsVor.panel)
+    && !/Grundschutz/.test(gsVor.liste) && !/Grundschutz Gerätehäuser/.test(gsVor.vorschlaege),
+    `${gsVor.karte} GS-Marker, Grundschutzkasten ${gsVor.box ? "DA" : "nicht da"}; Abschnitt sagt: „${gsVor.panel.replace(/\s+/g, " ").slice(0, 110)}“`);
+
+  const lat3 = 50.8045, lon3 = 7.3405, r3 = 60;
+  const pts3 = Array.from({ length: 12 }, (_, k) => [lat3 + (r3 / 111195) * Math.cos((k / 12) * 2 * Math.PI), lon3 + (r3 / (111195 * Math.cos((lat3 * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  await pg3.evaluate((p) => window.__wb.setPolygon(p), pts3);
+  await pg3.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), synthOsm(lat3, lon3));
+  await pg3.click("#btn-wx-sample");
+  await pg3.click("#btn-run");
+  await pg3.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  const gsNach = await pg3.evaluate(() => {
+    const s = window.__wb.state.sug;
+    const kinds = s.vehicles.map((v) => v.taskKind);
+    // Reihenfolge: Einsatzaufgaben -> Grundschutz -> Verstärkung/Flanke -> Bereitstellungsraum.
+    // Der Grundschutz darf NICHT ans Ende rutschen (Fehler aus 0.4.2): seine Fahrzeuge dürfen
+    // nicht in der Bereitstellung stehen, und Bereitstellung kommt in der Liste zuletzt.
+    const gsIds = s.grundschutz.filter((a) => a.vehicle).map((a) => a.vehicle.id);
+    const letzteNichtBereitstellung = kinds.map((k, i) => (k === "Bereitstellung" ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+    const ersteBereitstellung = kinds.indexOf("Bereitstellung");
+    return {
+      karte: document.querySelectorAll("#map .gs-marker").length,
+      box: !!document.getElementById("gs-box"),
+      gsIds, anzahl: gsIds.length,
+      imEinsatz: gsIds.filter((id) => s.vehicles.some((v) => v.vehicleId === id)),
+      reihenfolgeOk: ersteBereitstellung === -1 || ersteBereitstellung > letzteNichtBereitstellung,
+    };
+  });
+  check("0.9.1 (D): mit „Prognose berechnen“ erscheint der Grundschutz, in der Reihenfolge vor dem Bereitstellungsraum",
+    gsNach.anzahl === 2 && gsNach.box && gsNach.karte >= 1 && gsNach.imEinsatz.length === 0 && gsNach.reihenfolgeOk,
+    `${gsNach.anzahl} Grundschutzfahrzeuge (${gsNach.gsIds.join(", ")}), ${gsNach.karte} GS-Marker, Reihenfolge ${gsNach.reihenfolgeOk ? "eingehalten" : "VERLETZT"}`);
+
+  // Neuwahl bei jeder Neuberechnung (kein doppelt verplantes Fahrzeug) und Verschwinden nach „Fläche löschen“.
+  // Auf den ZEITSTEMPEL des neuen Laufs warten: „#suggestions ist nicht leer“ trifft schon vom ersten Lauf
+  // zu, der Knopf würde dann weiterrechnen, während der Test bereits „Fläche löschen“ drückt.
+  const lauf1 = await pg3.evaluate(() => window.__wb.state.run.finishedAt);
+  await pg3.click("#btn-run");
+  await pg3.waitForFunction((t) => window.__wb.state.run && window.__wb.state.run.finishedAt !== t, lauf1, { timeout: 60000 });
+  await pg3.waitForTimeout(600);
+  const gsNeu = await pg3.evaluate(() => {
+    const s = window.__wb.state.sug;
+    const gsIds = s.grundschutz.filter((a) => a.vehicle).map((a) => a.vehicle.id);
+    return { anzahl: gsIds.length, doppelt: gsIds.filter((id) => s.vehicles.some((v) => v.vehicleId === id)) };
+  });
+  await pg3.click("#btn-clear");
+  await pg3.waitForTimeout(600);
+  const gsWeg = await pg3.evaluate(() => ({
+    karte: document.querySelectorAll("#map .gs-marker").length,
+    box: !!document.getElementById("gs-box"),
+    sug: window.__wb.state.sug,
+  }));
+  check("0.9.1 (D): Grundschutz wird bei jeder Neuberechnung neu gewählt und verschwindet nach „Fläche löschen“",
+    gsNeu.anzahl === 2 && gsNeu.doppelt.length === 0 && gsWeg.karte === 0 && !gsWeg.box && gsWeg.sug === null,
+    `Neuberechnung: ${gsNeu.anzahl} Fahrzeuge, doppelt verplant ${gsNeu.doppelt.length}; nach Zurücksetzen ${gsWeg.karte} GS-Marker, Kasten ${gsWeg.box ? "DA" : "weg"}`);
+  await c3.close();
+} catch (e) {
+  check("Testablauf 0.9.1 Kartenbedienung", false, e.message);
 }
 
 const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR/.test(t));

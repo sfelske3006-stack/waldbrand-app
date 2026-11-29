@@ -70,13 +70,49 @@ button, select, input, textarea { font: inherit; color: inherit; }
 }
 .tool.active { background: var(--info); color: #fff; border-color: var(--info); }
 .tool.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* Ein-/Ausklappen der Werkzeugleiste (0.9.1). Das Suchfeld bleibt immer sichtbar, nur dieser
+   Block klappt weg; Begründung in index.html. Trefferfläche wie alle Knöpfe: --tap.
+   `display: contents` (ausgeklappt): Der Block erzeugt KEINEN eigenen Kasten, die Knöpfe laufen im
+   Umbruch von `.maptools` mit. Als eigener Flex-Kasten belegte er eine zusätzliche Zeile – die
+   Leiste wurde dadurch 172 statt 112 px hoch, „Auf Lage zoomen“ geriet unter das Windfeld und war
+   nicht mehr anklickbar (im E2E-Test aufgefallen). */
+.maptools-btns { display: contents; }
+.maptools-btns[hidden] { display: none; }
+.tool-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; }
+.tool-chev {
+  flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid currentColor; transition: transform .12s linear;
+}
+.tool-toggle[aria-expanded="false"] .tool-chev { transform: rotate(-90deg); }
+@media (max-width: 520px) { .tool-toggle-txt { display: none; } }
 .maphint {
   position: absolute; z-index: 800; left: 12px; bottom: 12px; max-width: min(520px, calc(100% - 24px));
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 14px; font-weight: 600;
 }
+/* Hinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ (0.9.1).
+   LAGE AUF DER KARTE: oben MITTE. Die vier Ecken sind alle belegt – oben links die Werkzeugleiste,
+   oben rechts der Ebenenschalter von Leaflet, unten links Windfeld, Maßstab und Zoom, unten rechts
+   die Legende. Oben rechts platziert (erster Entwurf) hat der Hinweis den Legendenkasten und die
+   Darstellungsknöpfe „Konturen/Raster 25 m“ überdeckt und unklickbar gemacht (im E2E-Test
+   aufgefallen). Die Mitte ist frei: die Werkzeugleiste hat dort keine Bedienelemente. */
+.mapoffview {
+  position: absolute; z-index: 800; left: 50%; transform: translateX(-50%); top: 12px;
+  max-width: min(420px, calc(100% - 40px));
+  background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px;
+  padding: 8px 10px; font-size: 13px; font-weight: 600;
+  display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+}
+.mapoffview .btn { min-height: var(--tap, 44px); white-space: nowrap; }
+@media (max-width: 760px) { .mapoffview { grid-template-columns: 1fr; justify-items: start; } }
+/* HÖHENSCHRANKE (0.9.1): Der Kasten nimmt die Legenden der Prognose, der Rückzugsflächen und – nur
+   bei offenem Reiter „Wasser“ – des Wassermoduls auf. Ohne Schranke wuchs er in einer vollen Lage
+   auf 837 px und verdeckte bei 854 px Kartenhöhe fast die ganze rechte Kartenseite. Jetzt höchstens
+   60 % der Kartenhöhe mit eigenem Rollbalken; die Darstellungsknöpfe „Konturen/Raster“ stehen oben
+   und bleiben damit immer erreichbar. */
 .legend {
   position: absolute; z-index: 700; right: 12px; bottom: 28px; background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 3px; max-width: 250px;
+  max-height: 60%; overflow-y: auto; overscroll-behavior: contain;
 }
 .lg-title { font-weight: 700; }
 .lg-row { display: flex; align-items: center; gap: 8px; }
@@ -195,7 +231,9 @@ td.num, th.num { text-align: right; }
 .ready-label { background: #fff; color: #6a1b9a; border: 2px dotted #6a1b9a; border-radius: 4px; padding: 0 5px; font-weight: 800; font-size: 12px; white-space: nowrap; }
 .sw-ready { background: transparent; border: 0; border-top: 3px dotted #6a1b9a; height: 0; }
 .line-label { background: #6a1b9a; color: #fff; border: 2px solid #fff; border-radius: 4px; padding: 1px 6px; font-weight: 800; white-space: nowrap; }
-.gps-marker { width: 22px; height: 22px; border-radius: 50%; background: #1e88e5; border: 4px solid #fff; box-shadow: 0 0 0 2px #000; }
+/* Beschriftung, für die die Entzerrung keinen freien Platz gefunden hat (0.9.1). Gilt nur für die
+   Wassermarker-Beschriftungen (Rang 3); Einsatzbeschriftungen bleiben immer stehen. */
+.wb-label-off { display: none !important; }
 
 /* Geländewind */
 .tw-box { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; display: grid; gap: 8px; margin: 0; min-width: 0; }

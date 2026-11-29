@@ -104,13 +104,22 @@
   position: absolute; right: -7px; top: -9px; background: var(--warn-bg); color: var(--warn-ink);
   border: 1px solid var(--warn-ink); border-radius: 50%; width: 15px; height: 15px; font-size: 11px; line-height: 13px; text-align: center;
 }
+/*
+ * Rollen als KURZWORT statt Buchstabe (0.9.1, Festlegung Auftraggeber 29.11.2026):
+ * Riegel, Objekt, Pumpe, Verstärker. Form und Maße wie die vorhandenen Fahrzeug- und
+ * Linienbeschriftungen (.veh-marker, .line-label in css/app.css): abgerundetes Feld, kein
+ * aufgeblasener Kreis. Farbgebung unverändert: --accent für Abnehmer, --w-hose für Pumpen.
+ */
+.wcons, .wpump {
+  display: inline-block; white-space: nowrap; font-weight: 800; border-radius: 4px;
+}
 .wcons {
-  width: 26px; height: 26px; display: grid; place-items: center; font-weight: 900; font-size: 13px;
-  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--ink); border-radius: 50%;
+  font-size: 12px; padding: 1px 6px;
+  background: var(--accent); color: var(--accent-ink); border: 2px solid var(--ink);
 }
 .wpump {
-  width: 22px; height: 22px; display: grid; place-items: center; font-weight: 900; font-size: 12px;
-  background: var(--surface); color: var(--w-hose); border: 2px solid var(--w-hose); border-radius: 50%;
+  font-size: 11px; padding: 1px 5px;
+  background: var(--surface); color: var(--w-hose); border: 2px solid var(--w-hose);
 }
 
 /* Becken mit Füllstandsanzeige */
@@ -170,3 +179,15 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
   .w-chart { max-height: 120px; }
   .w-det[open] summary ~ * { display: block; }
 }
+
+/* ---------------------------------------------------------------- Kartenlegende (neu in 0.9.1)
+   Bis 0.9.0 gab es keine Legende für die Wassermarker; die Buchstaben „R“, „O“, „P“ und „V“ waren
+   nirgends nachschlagbar. Aufbau wie die Legende der Rückzugsflächen (css/safearea.css). */
+.w-lg { display: grid; gap: 3px; font-size: 12px; line-height: 1.35; margin-top: 6px; }
+.w-lg-title { font-weight: 700; }
+.w-lg-row { display: flex; gap: 6px; align-items: center; }
+.w-lg-row .wcons, .w-lg-row .wpump { flex: none; }
+.w-lg-sw { width: 20px; height: 0; flex: none; }
+.w-lg-hose { border-top: 5px solid var(--w-hose); }
+.w-lg-route { border-top: 3px dashed var(--w-route); }
+.w-lg-note { color: var(--muted); font-size: 11px; }

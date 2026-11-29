@@ -107,7 +107,10 @@
     becken: {
       volumenL: 5000, // [V] Faltbehälter 5.000 l
       aufbauMin: 5, // [A] Aufbau ab Eintreffen des ersten zugeordneten Versorgungsfahrzeugs
-      maxEntleerer: 1, // [A] ein Fahrzeug speist gleichzeitig ein
+      // [V] FESTLEGUNG AUFTRAGGEBER 29.11.2026: 3 Fahrzeuge dürfen gleichzeitig in ein Faltbecken
+      // einspeisen. Überholt: 1 (Annahme bis 0.9.0) – das war mit rund 14–23 % Wartezeitanteil der
+      // größte modellierte Engpass der Pendelkette.
+      maxEntleerer: 3,
       clusterM: 400, // [A] Abnehmer bis 400 m Abstand teilen sich eine Beckengruppe
       bedarfJeBeckenLpm: 600, // [A] Anzahl Becken je Gruppe = Bedarf / 600 l/min, aufgerundet
       maxJeGruppe: 4,

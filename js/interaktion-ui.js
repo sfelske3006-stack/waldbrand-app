@@ -38,9 +38,21 @@
 
     const box = doc.createElement("div");
     box.className = "wb-wind";
+    // EIN-/AUSKLAPPBAR (Festlegung Auftraggeber 29.11.2026): Das Feld verdeckte dauerhaft einen
+    // großen Teil der linken Kartenseite. Eingeklappt bleiben die Teile sichtbar, die im Einsatz
+    // auf einen Blick gebraucht werden und die Hauptfunktion tragen:
+    //   - der Windpfeil selbst (Drehen mit Maus, Finger und Pfeiltasten funktioniert eingeklappt),
+    //   - Richtung und Stärke als kurzer Text,
+    //   - die Kennzeichnung „manuell überschrieben“ (SICHERHEITSRELEVANT: sonst übersieht jemand,
+    //     dass die Prognose nicht mit echtem Wetter rechnet),
+    //   - die Fortschrittsanzeige mit „Abbrechen“ (eine laufende Rechnung muss abbrechbar bleiben).
+    // Nur die Einstellungen wandern in #wb-wind-body: Stärkeregler, die beiden Kästchen,
+    // „Zeitplan …“, „Zurück auf echtes Wetter“ und der Tastaturhinweis.
     box.innerHTML = `
       <div class="wb-wind-head">
-        <b>Wind (Bedienung)</b>
+        <button type="button" class="wb-wind-toggle" id="wb-wind-toggle" aria-expanded="true" aria-controls="wb-wind-body">
+          <span class="wb-wind-chev" aria-hidden="true"></span><b>Wind (Bedienung)</b>
+        </button>
         <span class="wb-wind-flag" id="wb-wind-flag" data-on="0">manuell überschrieben</span>
       </div>
       <div class="wb-wind-dial">
@@ -48,23 +60,25 @@
              role="slider" tabindex="0" aria-label="Windrichtung, Richtung aus der der Wind weht"
              aria-valuemin="0" aria-valuemax="359" aria-valuenow="0" aria-valuetext="–"></svg>
       </div>
-      <label class="wb-wind-speed">Windstärke
-        <input id="wb-wind-kmh" type="range" min="0" max="${p.maxKmh}" step="${p.snapKmh}" value="0"
-               aria-label="Windstärke in Kilometer pro Stunde">
-        <output id="wb-wind-kmh-out">–</output>
-      </label>
-      <label class="wb-wind-check"><input type="checkbox" id="wb-wind-radius"> Stärke beim Ziehen mitändern (Radius)</label>
-      <label class="wb-wind-check"><input type="checkbox" id="wb-wind-fine"> Feinmodus (1°, 0,5 km/h)</label>
       <p class="wb-wind-label" id="wb-wind-label">–</p>
-      <div class="wb-wind-btns">
-        <button type="button" class="btn small" id="wb-wind-schedule">Zeitplan …</button>
-        <button type="button" class="btn small danger" id="wb-wind-reset" disabled>Zurück auf echtes Wetter</button>
+      <div class="wb-wind-body" id="wb-wind-body">
+        <label class="wb-wind-speed">Windstärke
+          <input id="wb-wind-kmh" type="range" min="0" max="${p.maxKmh}" step="${p.snapKmh}" value="0"
+                 aria-label="Windstärke in Kilometer pro Stunde">
+          <output id="wb-wind-kmh-out">–</output>
+        </label>
+        <label class="wb-wind-check"><input type="checkbox" id="wb-wind-radius"> Stärke beim Ziehen mitändern (Radius)</label>
+        <label class="wb-wind-check"><input type="checkbox" id="wb-wind-fine"> Feinmodus (1°, 0,5 km/h)</label>
+        <div class="wb-wind-btns">
+          <button type="button" class="btn small" id="wb-wind-schedule">Zeitplan …</button>
+          <button type="button" class="btn small danger" id="wb-wind-reset" disabled>Zurück auf echtes Wetter</button>
+        </div>
+        <p class="wb-wind-note muted small" title="Tastatur: Pfeiltasten Richtung/Stärke, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende = 0/Maximum, 0 = echtes Wetter">Richtung = Richtung, AUS der der Wind weht; der Pfeil zeigt in Strömungsrichtung. Tastatur: Pfeiltasten, Umschalt = fein, 0 = echtes Wetter.</p>
       </div>
       <div class="wb-wind-progress" id="wb-wind-progress" hidden>
         <div class="bar"></div><span class="ptext"></span>
         <button type="button" class="btn small" id="wb-wind-abort">Abbrechen</button>
-      </div>
-      <p class="wb-wind-note muted small" title="Tastatur: Pfeiltasten Richtung/Stärke, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende = 0/Maximum, 0 = echtes Wetter">Richtung = Richtung, AUS der der Wind weht; der Pfeil zeigt in Strömungsrichtung. Tastatur: Pfeiltasten, Umschalt = fein, 0 = echtes Wetter.</p>`;
+      </div>`;
     parent.appendChild(box);
 
     const $ = (id) => box.querySelector(`#${id}`);
@@ -77,6 +91,33 @@
     const fineChk = $("wb-wind-fine");
     const radiusChk = $("wb-wind-radius");
     const prog = $("wb-wind-progress");
+    const body = $("wb-wind-body");
+    const toggle = $("wb-wind-toggle");
+
+    // ---- Ein-/Ausklappen; Zustand bleibt auf dem Gerät (localStorage wie die übrigen Einstellungen)
+    const STORE_KEY = opt.storeKey || "wb_wind_open";
+    const readOpen = () => {
+      if (typeof opt.getOpen === "function") return opt.getOpen() !== false;
+      try { const v = root.localStorage.getItem(STORE_KEY); return v === null ? true : v === "1"; } catch { return true; }
+    };
+    const writeOpen = (open) => {
+      if (typeof opt.setOpen === "function") { opt.setOpen(open); return; }
+      try { root.localStorage.setItem(STORE_KEY, open ? "1" : "0"); } catch { /* nicht verfügbar */ }
+    };
+    let open = readOpen();
+    function applyOpen() {
+      body.hidden = !open;
+      box.classList.toggle("collapsed", !open);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      toggle.title = open ? "Windfeld einklappen (Karte freigeben)" : "Windfeld ausklappen (Stärkeregler, Zeitplan, Optionen)";
+    }
+    function setOpen(next, persist = true) {
+      open = !!next;
+      applyOpen();
+      if (persist) writeOpen(open);
+    }
+    toggle.addEventListener("click", () => setOpen(!open));
+    applyOpen();
 
     let base = (opt.getBase && opt.getBase()) || { windDirDeg: 0, windKmh: 0, gustKmh: null };
     let ov = W().emptyOverride();
@@ -193,6 +234,9 @@
       value: () => ({ ...ov }),
       set(next) { ov = next ? { ...next } : W().emptyOverride(); draw(); },
       setBase(b) { base = b || base; draw(); },
+      /** Ein-/Ausklappen von außen (Zustand wird gespeichert). */
+      isOpen: () => open,
+      setOpen,
       /** Fortschrittsanzeige der Neuberechnung mit Abbruch. */
       progress: {
         show(done, total, text) {

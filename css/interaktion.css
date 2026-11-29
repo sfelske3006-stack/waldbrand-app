@@ -16,7 +16,24 @@
 .wb-wind.manual { border: 2px solid var(--accent, #b3261e); }
 /* Zwei feste Zeilen: die Kennzeichnung erscheint/verschwindet, ohne das Element zu verschieben
    (sonst wandert der Drehpunkt des Pfeils mitten im Ziehen). */
-.wb-wind-head { display: grid; gap: 2px; justify-items: start; }
+.wb-wind-head { display: grid; gap: 2px; justify-items: stretch; }
+/* Ein-/Ausklappen (Festlegung Auftraggeber 29.11.2026). Die Schaltfläche ist so hoch wie die
+   übrigen Bedienflächen der App (--tap), damit sie mit Handschuhen zu treffen ist. */
+.wb-wind-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: var(--tap); padding: 0 6px; margin: 0;
+  background: transparent; color: inherit; border: 0; border-radius: 4px;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.wb-wind-toggle:hover { background: color-mix(in srgb, var(--ink, #111820) 8%, transparent); }
+.wb-wind-toggle:focus-visible { outline: 3px solid var(--focus, #0b4f8a); outline-offset: 2px; }
+.wb-wind-chev {
+  flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid currentColor; transition: transform .12s linear;
+}
+.wb-wind-toggle[aria-expanded="false"] .wb-wind-chev { transform: rotate(-90deg); }
+.wb-wind-body { display: grid; gap: 6px; }
+.wb-wind-body[hidden] { display: none; }
 .wb-wind-flag {
   background: var(--accent, #b3261e); color: var(--accent-ink, #fff);
   font-weight: 800; font-size: 11px; padding: 2px 6px; border-radius: 4px; letter-spacing: .02em;
@@ -63,6 +80,11 @@
 .leaflet-control .wb-wind .wb-wind-check { min-height: 26px; font-size: 12px; }
 .leaflet-control .wb-wind .wb-wind-label { min-height: 2.5em; }
 .leaflet-control .wb-wind .wb-wind-note { font-size: 10.5px; line-height: 1.3; }
+/* Eingeklappt: nur Kopfzeile mit Kennzeichnung, Pfeil und der Kurztext (Richtung/Stärke).
+   Der Pfeil bleibt in voller Trefferfläche bedienbar (Ziehen und Pfeiltasten). Die Höhenschranke
+   entfällt, weil nichts mehr überlaufen kann. */
+.leaflet-control .wb-wind.collapsed { max-height: none; overflow: visible; }
+.wb-wind.collapsed .wb-wind-label { min-height: 0; }
 
 /* ------------------------------------------------------------------ Ziehen von Fahrzeugen */
 .wb-veh-handle {

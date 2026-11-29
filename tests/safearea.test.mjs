@@ -96,12 +96,43 @@ test("sigma aus rothermel().B ist die exakte Umkehrung (kein zweiter Brennstoffc
 });
 
 // --------------------------------------------------------------------- Mindestgröße
-test("Mindestgröße: Soll-Radius wächst linear mit der Flammenlänge (Faktor 4, Butler & Cohen 1998)", () => {
+test("Mindestgröße: Soll-Radius wächst linear mit der Flammenlänge (Faktor 6, Festlegung Auftraggeber 29.11.2026)", () => {
   const a = SA.requiredRadius(4, 0, 0, { persons: 0, vehicles: 0 }, P);
   const b = SA.requiredRadius(8, 0, 0, { persons: 0, vehicles: 0 }, P);
-  assert.equal(a.ssdM, 16);
-  assert.equal(b.ssdM, 32);
+  assert.equal(a.ssdM, 24);
+  assert.equal(b.ssdM, 48);
   assert.equal(b.ssdM / a.ssdM, 2);
+});
+
+test("Sicherheitsabstand: Faktor 6 ist ein bewusst gesetzter Wert an genau EINER Stelle", () => {
+  // Festlegung des Auftraggebers (Feuerwehr Neunkirchen-Seelscheid) vom 29.11.2026, gestützt auf
+  // Page & Butler (2017); die frühere Vierfach-Regel (Butler & Cohen 1998) gilt dort als zu klein.
+  // Dieser Test bricht, wenn jemand den Faktor unbemerkt ändert ODER ihn an einer zweiten Stelle
+  // einführt (dann laufen js/params.js und js/safearea.js auseinander).
+  assert.equal(P.safearea.ssdFlameFactor, 6, "PARAMS.safearea.ssdFlameFactor muss 6 sein (Festlegung 29.11.2026)");
+  assert.equal(SA.DEFAULTS.ssdFlameFactor, 6, "SafeArea.DEFAULTS muss denselben Wert liefern");
+  assert.equal(SA.requiredRadius(3, 0, 0, { persons: 0, vehicles: 0 }, P).ssdM, 18, "3 m Flammenlänge -> 18 m Soll-Radius");
+
+  // Einzige maßgebliche Stelle: der Zahlenwert steht nur in js/params.js, nicht in js/safearea.js.
+  const pSrc = fs.readFileSync(path.join(here, "../js/params.js"), "utf8");
+  const saSrc = fs.readFileSync(path.join(here, "../js/safearea.js"), "utf8");
+  const zuweisungen = (t) => (t.match(/ssdFlameFactor\s*:\s*-?\d+(\.\d+)?/g) || []);
+  assert.deepEqual(zuweisungen(pSrc), ["ssdFlameFactor: 6"], "in js/params.js genau eine Zuweisung mit dem Wert 6");
+  assert.deepEqual(zuweisungen(saSrc), [], "js/safearea.js darf den Faktor nicht als Zahl enthalten");
+
+  // Wird der Faktor erhöht, muss der Soll-Radius mitwachsen (keine versteckte Deckelung).
+  const P6 = P, P8 = { ...P, safearea: { ...P.safearea, ssdFlameFactor: 8 } };
+  const r6 = SA.requiredRadius(3, 0.2, 20, { persons: 9, vehicles: 1 }, P6);
+  const r8 = SA.requiredRadius(3, 0.2, 20, { persons: 9, vehicles: 1 }, P8);
+  assert.ok(Math.abs(r8.ssdM / r6.ssdM - 8 / 6) < 1e-9, `${r8.ssdM} / ${r6.ssdM}`);
+
+  // Abgeleitete Größen, die NICHT mitwandern dürfen (eigene Quellen bzw. andere Bezugsgröße):
+  assert.equal(P.safearea.minSsdM, 10, "Mindestradius 10 m bleibt (Butler & Cohen 1998: > 20 m Breite)");
+  assert.equal(P.safearea.deltaMax, 10, "Δ-Obergrenze bleibt (NWCG 1–10)");
+  assert.equal(P.safearea.bufferMin, 15, "Sicherheitspuffer der Fluchtzeit bleibt");
+  assert.equal(P.safearea.warnReserveMin, 10, "Schwelle „knapp“ bleibt");
+  assert.equal(P.safearea.minAreaCells, 4, "Vorfilter der Kandidatensuche bleibt (sonst verschwinden Flächen)");
+  assert.equal(P.safearea.conditionalFactor, 0.7, "„bedingt“ ist relativ zum Soll-Radius und wandert dadurch mit");
 });
 
 test("Mindestgröße: nie unter dem Mindestabstand (Butler & Cohen 1998: > 20 m breit)", () => {

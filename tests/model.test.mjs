@@ -529,9 +529,17 @@ test("Fahrzeuge: Objektschutz für bedrohte Bebauung; Überschuss als begründet
   const os = s.vehicles.filter((v) => v.taskKind === "Objektschutz");
   assert.ok(os.length >= 1, "Objektschutz-Vorschlag");
   assert.match(os[0].reason, /Objektschutz: Bebauung/);
+  // Seit der Festlegung vom 29.11.2026 (100 m wirksamer Abschnitt je Fahrzeug statt 300 m, Deckel 12
+  // statt 4 je Linie) binden die Riegellinien deutlich mehr Fahrzeuge: In dieser Lage bleibt mit 44
+  // Fahrzeugen kein Überschuss für den Bereitstellungsraum übrig. Geprüft wird deshalb, dass jeder
+  // Überschuss – wenn es einen gibt – begründet im Bereitstellungsraum steht, und dass die Fahrzeuge
+  // vorrangig an die Front kommen (das war die Beschwerde des Auftraggebers).
   const reserve = s.vehicles.filter((v) => v.role === "Reserve");
-  assert.ok(reserve.length >= 1, "Überschuss bleibt Reserve");
   for (const v of reserve) assert.match(v.reason, /besetzt|Reserve/);
+  for (const v of s.vehicles) assert.ok(v.reason && v.reason.length > 20, `${v.vehicleId}: Begründung fehlt`);
+  const front = s.vehicles.filter((v) => ["Riegel", "Flanke", "Objektschutz"].includes(v.taskKind)).length;
+  assert.ok(front > s.vehicles.filter((v) => v.taskKind === "Bereitstellung").length,
+    `mehr Fahrzeuge an der Front als im Bereitstellungsraum: ${front} vs. ${s.vehicles.filter((v) => v.taskKind === "Bereitstellung").length}`);
   assert.equal(s.demand.unmet, 0);
 });
 
@@ -771,10 +779,15 @@ const HL = (id, wache, extra = {}) => ({ id, typ: "HLF 20", bezeichnung: `HLF ${
 
 test("Anfahrt: nächste Fahrzeuge zuerst, zu späte als „zu spät für Riegel“, ohne Koordinate und über Grenze nicht eingeplant", async () => {
   const vehicles = [HL("nah", "w-nah"), HL("mittel", "w-mittel"), HL("fern", "w-fern"), HL("ohne", "w-ohne"), HL("sehrfern", "w-sehrfern")];
-  const st = (g) => [...synthSt(g, [["w-nah", "Testkommune", -2000, 0], ["w-mittel", "Testkommune", -9000, 0], ["w-fern", "Testkommune", -20000, 0], ["w-sehrfern", "Testkommune", -45000, 0]]), { id: "w-ohne", name: "ohne Koordinate", lat: null, lon: null }];
-  const { s } = await dispatchScenario(vehicles, st, { maxAnfahrtMin: 60 }, 12);
+  // Entfernungen und Anfahrtsgrenze seit 0.9.1 angepasst, damit „zu spät für Riegel“ weiter geprüft
+  // wird: setupMin = 20 statt 45 (Festlegung 29.11.2026) macht jedes Fahrzeug 25 min früher
+  // löschbereit, und mit 100 m wirksamem Abschnitt je Fahrzeug nimmt die vorderste Linie bis zu 12
+  // Fahrzeuge auf. „w-fern“ (35 km, Anfahrt ca. 66 min, löschbereit ca. 86 min) ist damit auch für
+  // die vorderste Linie zu spät, „w-sehrfern“ (60 km) liegt über der Grenze von 90 min.
+  const st = (g) => [...synthSt(g, [["w-nah", "Testkommune", -2000, 0], ["w-mittel", "Testkommune", -9000, 0], ["w-fern", "Testkommune", -35000, 0], ["w-sehrfern", "Testkommune", -60000, 0]]), { id: "w-ohne", name: "ohne Koordinate", lat: null, lon: null }];
+  const { s } = await dispatchScenario(vehicles, st, { maxAnfahrtMin: 90 }, 12);
   assert.ok(s.notes.some((n) => /keine Wachenkoordinate/.test(n) && n.includes("HLF ohne")), "Hinweis ohne Koordinate");
-  assert.ok(s.notes.some((n) => /über 60 min/.test(n) && n.includes("HLF sehrfern")), "Hinweis Anfahrtsgrenze");
+  assert.ok(s.notes.some((n) => /über 90 min/.test(n) && n.includes("HLF sehrfern")), "Hinweis Anfahrtsgrenze");
   assert.ok(!s.vehicles.some((v) => v.vehicleId === "ohne" || v.vehicleId === "sehrfern"));
   assert.equal(s.lineInfo.anfahrtVehicle, "nah", "Prüfgrenze nach frühester Bereitschaft");
   const riegel = s.vehicles.filter((v) => v.taskKind === "Riegel");
@@ -948,7 +961,15 @@ test("0.4.2: Grundschutz nie im Bereitstellungsraum, wasserführende Fahrzeuge n
   const ign = Grid.polygonCells(g, poly);
   const res = await F.runEnsemble({ grid: g, classList: CL, ignition: ign, weatherHours: wx(7, { windKmh: 12, windDirDeg: 225, tempC: 27, rh: 30 }), P, runs: 12, fuelClass: "mischwald" });
   const m = F.metrics(res, g, ign, P);
-  const s = Suggest.compute(g, res, null, ign, nd.fahrzeuge, P, m.mainDirDeg, null, { stations: nd.wachen, teil: { teil: "Seelscheid", innerhalb: true, quelle: "Test" } });
+  // Fahrzeugliste auf die eigene Kommune und zwei Nachbarkommunen begrenzt. Grund (0.9.1): Mit der
+  // vollständigen Kreisliste (150 Fahrzeuge) füllen nach der Festlegung vom 29.11.2026 (100 m je
+  // Fahrzeug, Deckel 12) die früher einsatzbereiten Fahrzeuge der Nachbarkommunen die erste Linie
+  // vollständig, und der eigene Löschzug Neunkirchen (Bereitschaftsvorgabe 40 min, von setupMin
+  // unberührt) wird gar nicht mehr eingeplant. Das ist ein BEFUND, der in docs/assumptions.md
+  // festgehalten ist – hier soll der Mechanismus „zweite Bereitschaftsstufe bekommt eine eigene
+  // Auffanglinie“ geprüft werden, nicht die Rangfolge in der Kreisliste.
+  const vehTeil = nd.fahrzeuge.filter((v) => ["Neunkirchen-Seelscheid", "Much", "Ruppichteroth"].includes(v.kommune));
+  const s = Suggest.compute(g, res, null, ign, vehTeil, P, m.mainDirDeg, null, { stations: nd.wachen, teil: { teil: "Seelscheid", innerhalb: true, quelle: "Test" } });
 
   // 1. Grundschutz steht AM GERÄTEHAUS und nie im Bereitstellungsraum / als Pflichtfahrzeug
   const gsIds = new Set(s.grundschutz.filter((a) => a.vehicle).map((a) => a.vehicle.id));
@@ -1014,7 +1035,7 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const v = html.match(/window\.WB_VERSION = "([^"]+)"/)[1];
-  assert.equal(P.version, "0.9.0-prototyp");
+  assert.equal(P.version, "0.9.1-prototyp");
   assert.equal(v, P.version); assert.equal(pkg.version, P.version);
   assert.match(html, /TESTVERSION – nicht für den Einsatz/);
   const js = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]), css = JSON.parse(html.match(/window\.WB_CSS = (\[[^\]]+\])/)[1]);

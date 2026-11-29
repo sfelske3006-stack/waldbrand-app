@@ -8,10 +8,10 @@
 <script>
   // Zentrale Version und Dateiliste (Cache-Busting). Alle Pfade RELATIV (läuft auch unter einem Unterpfad,
   // z. B. GitHub Pages /waldbrand-app/). WB_VERSION muss PARAMS.version entsprechen (Test prüft das).
-  window.WB_VERSION = "0.9.0-prototyp";
+  window.WB_VERSION = "0.9.1-prototyp";
   window.WB_ASSET = function (p) { return p + (p.indexOf("?") < 0 ? "?" : "&") + "v=" + encodeURIComponent(window.WB_VERSION); };
   window.WB_CSS = ["vendor/leaflet/leaflet.css", "css/app.css", "css/search.css", "css/water.css", "css/safearea.css", "css/interaktion.css", "css/fuelhistory.css"];
-  window.WB_JS = ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/app.js"];
+  window.WB_JS = ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/app.js"];
   for (var i = 0; i < window.WB_CSS.length; i++) document.write('<link rel="stylesheet" href="' + window.WB_ASSET(window.WB_CSS[i]) + '">');
 </script>
 <!--/WB-LOADER-->
@@ -46,15 +46,34 @@
           <div id="sx-status" class="sx-status" role="status" aria-live="polite" hidden></div>
           <div id="sx-card" class="sx-card" role="region" aria-label="Gewählter Suchtreffer" aria-live="polite" hidden></div>
         </div>
-        <button id="btn-draw" class="tool" type="button">Brandfläche zeichnen</button>
-        <button id="btn-point" class="tool" type="button">Zündpunkt + Radius</button>
-        <button id="btn-undo" class="tool" type="button" hidden>Letzten Punkt entfernen</button>
-        <button id="btn-finish" class="tool primary" type="button" hidden>Fläche fertig</button>
-        <button id="btn-clear" class="tool" type="button">Fläche löschen</button>
-        <button id="btn-gps" class="tool" type="button">Mein Standort</button>
-        <button id="btn-addwater" class="tool" type="button">Entnahmestelle setzen</button>
+        <!-- EIN-/AUSKLAPPEN (0.9.1, Festlegung Auftraggeber 29.11.2026).
+             ENTSCHEIDUNG: Das Suchfeld bleibt sichtbar, nur die Knöpfe klappen weg.
+             BEGRÜNDUNG: Im Einsatz wird am häufigsten gesucht. Eine Lupe, die das Feld erst
+             aufzieht, kostet einen zusätzlichen Griff und blendet genau die Eingabe aus, die
+             gebraucht wird; dazu wäre sie mit Handschuhen ein zweites Ziel. Das Suchfeld ist
+             zugleich das schmalste Element der Leiste – es sichtbar zu lassen kostet kaum
+             Kartenfläche, während die sechs Knöpfe über die ganze Breite laufen. -->
+        <button id="btn-tools-toggle" class="tool tool-toggle" type="button" aria-expanded="true" aria-controls="maptools-btns"
+          title="Werkzeuge ein- oder ausklappen (Suchfeld bleibt immer bedienbar)">
+          <span class="tool-chev" aria-hidden="true"></span><span class="tool-toggle-txt">Werkzeuge</span>
+        </button>
+        <div id="maptools-btns" class="maptools-btns">
+          <button id="btn-draw" class="tool" type="button">Brandfläche zeichnen</button>
+          <button id="btn-point" class="tool" type="button">Zündpunkt + Radius</button>
+          <button id="btn-undo" class="tool" type="button" hidden>Letzten Punkt entfernen</button>
+          <button id="btn-finish" class="tool primary" type="button" hidden>Fläche fertig</button>
+          <button id="btn-clear" class="tool" type="button">Fläche löschen</button>
+          <button id="btn-addwater" class="tool" type="button">Entnahmestelle setzen</button>
+          <button id="btn-fit" class="tool" type="button" title="Ansicht bewusst auf Brandfläche und Prognose setzen">Auf Lage zoomen</button>
+        </div>
       </div>
       <div id="map-hint" class="maphint" hidden></div>
+      <!-- Dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht (0.9.1).
+           Kein Zwangszoom: der Ausschnitt bleibt, wo der Anwender ihn hingestellt hat. -->
+      <div id="map-offview" class="mapoffview" hidden role="status">
+        <span id="map-offview-text"></span>
+        <button type="button" class="btn small" id="btn-offview-fit">Auf Lage zoomen</button>
+      </div>
       <div class="legend" id="legend" aria-label="Legende">
         <div class="lg-title">Legende Prognose</div>
         <div class="lg-mode" role="radiogroup" aria-label="Darstellung der Prognose">
@@ -74,6 +93,9 @@
           <div class="lg-note">Pfeil = lokale Windrichtung, Farbe = Faktor lokal/synoptisch (10 m), vereinfachte Geländekorrektur, kein Strömungsmodell.</div>
         </div>
         <div id="sa-legend"></div>
+        <!-- Legende des Wassermoduls (neu in 0.9.1): nennt die vier Rollen Riegel, Objekt, Pumpe
+             und Verstärker im Klartext. Wird von js/water-ui.js gefüllt, sobald das Modul läuft. -->
+        <div id="w-legend"></div>
       </div>
     </section>
 
@@ -92,8 +114,9 @@
           <p id="poly-status" class="muted">Noch keine Fläche. „Brandfläche zeichnen“ und Punkte auf der Karte antippen.</p>
           <div class="row">
             <label for="sel-radius">Startradius Zündpunkt</label>
-            <select id="sel-radius"><option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
+            <select id="sel-radius" aria-describedby="radius-hint"><option value="10">10 m</option><option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
           </div>
+          <p id="radius-hint" class="muted small">Die Rechenauflösung beträgt 25 m: ein Startradius unter 25 m wird auf <b>eine ganze Rasterzelle (25 × 25 m = 625 m²)</b> aufgerundet. 10 m liefert deshalb dasselbe Startfeld wie jeder Radius bis etwa 15 m.</p>
         </section>
 
         <section class="card" id="sec-wetter">

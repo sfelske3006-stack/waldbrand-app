@@ -84,6 +84,38 @@ out center;`;
   }
 
   /**
+   * Wasserentnahmestellen aus den OSM-Rohdaten. RASTERUNABHÄNGIG (nur el.lat/el.lon bzw. der
+   * Mittelpunkt einer Gewässerfläche) und daher schon verfügbar, sobald OSM geladen ist – also
+   * BEVOR eine Prognose gerechnet wurde.
+   *
+   * FEHLERBEHEBUNG 0.9.1 (B, gemeldet vom Auftraggeber: „Wasserentnahmestellen trotz Häkchen
+   * unsichtbar“): Bis 0.9.0 gab es die Punkte ausschließlich als Teil von applyOsm(), also nur im
+   * Ergebnis eines Prognoselaufs. Die Kartenebene las sie aus S.run.osmApplied.waterPoints und war
+   * deshalb nach „OSM laden“ leer, obwohl die Daten vorlagen und das Häkchen gesetzt war.
+   * applyOsm() ruft diese Funktion auf – es gibt nur EINE Ableitung der Punkte.
+   */
+  function waterPointsOf(json) {
+    const waterPoints = [];
+    let n = 0;
+    for (const el of (json && json.elements) || []) {
+      const t = el.tags || {};
+      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+      if (lat === undefined || lon === undefined) continue;
+      if (t.emergency) { waterPoints.push({ id: `${el.type}/${el.id}`, lat, lon, kind: t.emergency, tags: t, source: "OSM", verified: false }); n++; }
+    }
+    // Gewässerflächen als mögliche Entnahmestellen (Mittelpunkt grob)
+    for (const el of (json && json.elements) || []) {
+      const t = el.tags || {};
+      if (el.type === "way" && t.natural === "water" && el.geometry && el.geometry.length > 2) {
+        const lat = el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length;
+        const lon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
+        waterPoints.push({ id: `way/${el.id}`, lat, lon, kind: t.water ? `Gewässer (${t.water})` : "Gewässer", tags: t, source: "OSM", verified: false });
+      }
+    }
+    return { waterPoints, entnahmestellen: n };
+  }
+
+  /**
    * Überträgt OSM-Daten auf das Raster. Verändert grid.fuel.
    * @returns {objects, candidates, drivable, waterPoints, stats}
    */
@@ -166,24 +198,15 @@ out center;`;
         g.fuel[i] = siedlungIdx; // Annahme: Gebäudezelle nicht brennbar gerechnet
         stats.gebaeude++;
       }
-      if (t.emergency) {
-        waterPoints.push({ id: `${el.type}/${el.id}`, lat, lon, kind: t.emergency, tags: t, source: "OSM", verified: false });
-        stats.entnahmestellen++;
-      }
     }
-    // Gewässerflächen als mögliche Entnahmestellen (Mittelpunkt grob)
-    for (const el of els) {
-      const t = el.tags || {};
-      if (el.type === "way" && t.natural === "water" && el.geometry && el.geometry.length > 2) {
-        const lat = el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length;
-        const lon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
-        waterPoints.push({ id: `way/${el.id}`, lat, lon, kind: t.water ? `Gewässer (${t.water})` : "Gewässer", tags: t, source: "OSM", verified: false });
-      }
-    }
+    // Entnahmestellen: EINE Ableitung für Karte und Wassermodul (siehe waterPointsOf).
+    const wp = waterPointsOf(json);
+    waterPoints.push(...wp.waterPoints);
+    stats.entnahmestellen = wp.entnahmestellen;
     return { objects, candidates, drivable, waterPoints, stats };
   }
 
-  const Osm = { buildQuery, fetchOsm, applyOsm, areaClass };
+  const Osm = { buildQuery, fetchOsm, applyOsm, areaClass, waterPointsOf };
   root.Osm = Osm;
   if (typeof module !== "undefined" && module.exports) module.exports = Osm;
 })(typeof globalThis !== "undefined" ? globalThis : this);

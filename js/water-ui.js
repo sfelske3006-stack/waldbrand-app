@@ -36,6 +36,56 @@
 
   const SRC_SYMBOL = { hydrant: "H", offen: "≈", behaelter: "T", unbekannt: "?" };
   const SRC_TITLE = { hydrant: "Hydrant", offen: "offenes Gewässer / Saugstelle", behaelter: "Löschwasserbehälter/-teich", unbekannt: "Entnahmestelle, Typ offen" };
+  /*
+   * Darstellung einer Entnahmestelle (0.9.1, Fehlerbehebung B). Bis 0.9.0 baute dieses Modul die
+   * Marker selbst in eine eigene Kartenebene; dieselben Punkte lagen zugleich in der Ebene
+   * „Wasserentnahmestellen“ der App. Die Ebenen wurden gegeneinander umgeschaltet, gesetzte
+   * Häkchen zeigten nichts. Die Punkte stehen jetzt in genau EINER Ebene (js/app.js, renderWater);
+   * Symbol und Zahlen werden hier aufbereitet, damit es dafür weiterhin nur eine Stelle gibt.
+   */
+  /** Inneres HTML des Markersymbols. used=false: vom Modul nicht berücksichtigt. */
+  function sourceIconHtml(s, opt = {}) {
+    const used = opt.used !== false;
+    const unverified = opt.verified === false || (opt.verified === undefined && s && !s.verified);
+    const typ = used ? (s && s.typ) || "unbekannt" : "aus";
+    const titel = used ? SRC_TITLE[typ] || "Entnahmestelle" : "nicht berücksichtigt";
+    const sym = used ? SRC_SYMBOL[typ] || "?" : "×";
+    return `<div class="wsrc t-${esc(typ)}${unverified ? " unverified" : ""}" title="${esc(titel)}">`
+      + `<span class="sym">${esc(sym)}</span>${unverified ? '<span class="flag" aria-hidden="true">?</span>' : ""}</div>`;
+  }
+  /** Zahlen des Versorgungsplans zu einer Entnahmestelle als HTML-Abschnitt (ohne Umschlag). */
+  function sourceInfoHtml(s, used) {
+    if (!s) return "";
+    if (used === false) return `<div><b>Wassermodul:</b> nicht berücksichtigt – ${esc(s.why || "Grund nicht angegeben")}</div>`;
+    const cap = s.capLpm === null ? "durch Fahrzeugpumpe begrenzt (Saugbetrieb)" : nf(s.capLpm) + " l/min";
+    const vol = s.volumeL === Infinity ? "unbegrenzt (Annahme)" : nf(s.volumeL) + " l";
+    return `<div><b>Wassermodul:</b> ${esc(s.label)} <span class="w-id">${esc(s.id)}</span></div>
+      <div>Ergiebigkeit: ${esc(cap)}<br><span class="w-small">${esc(s.capWhy || s.statusWhy || "")}</span></div>
+      <div>Vorrat: ${esc(vol)}</div>
+      <div>Füllplätze gleichzeitig: ${s.maxConcurrent} · Rüstzeit ${s.ruestMin} min (Annahme)</div>
+      ${s.annahmen && s.annahmen.length ? `<div class="w-warn">Annahme ohne Beleg: ${esc(s.annahmen.join(", "))}</div>` : ""}`;
+  }
+
+  /*
+   * Kartenlegende des Wassermoduls (NEU in 0.9.1). Sie fehlte bis 0.9.0 vollständig – deshalb
+   * konnte der Auftraggeber die Buchstaben „R“, „O“, „P“ und „V“ auf der Karte nirgends
+   * nachschlagen. Die Rollen stehen jetzt als Kurzwort auf dem Marker UND hier im Klartext.
+   */
+  function legendHtml() {
+    const row = (cls, wort, text) => `<div class="w-lg-row"><span class="${cls}">${esc(wort)}</span><span>${text}</span></div>`;
+    return `<div class="w-lg">
+      <div class="w-lg-title">Legende Wasserversorgung</div>
+      ${row("wcons", "Riegel", "Riegelstellung mit Löschwasserbedarf (Abnehmer)")}
+      ${row("wcons", "Objekt", "Objektschutzstelle mit Löschwasserbedarf (Abnehmer)")}
+      ${row("wpump", "Pumpe", "Pumpe an der Entnahmestelle (Beginn der Förderstrecke)")}
+      ${row("wpump", "Verstärker", "Verstärkerpumpe in der Förderstrecke")}
+      <div class="w-lg-row"><span class="w-lg-sw w-lg-hose"></span><span>Förderstrecke (Schlauchleitung)</span></div>
+      <div class="w-lg-row"><span class="w-lg-sw w-lg-route"></span><span>Pendelroute (Luftlinie, kein Routing)</span></div>
+      <div class="w-lg-note">Zeigen Sie auf einen Marker: Rolle im Klartext, Bedarf bzw. Zulauf in l/min und Entfernung.
+        Entnahmestellen und Pufferbecken haben eigene Ebenen im Ebenenschalter. Simulation mit Annahmen, keine Einsatzplanung.</div>
+    </div>`;
+  }
+
   const STATE_CLASS = {
     anfahrt: "s-fahrt", rueckfahrt: "s-fahrt", fahrt_beladen: "s-voll", fuellen: "s-fuellen",
     entleeren: "s-entleeren", warten_quelle: "s-warten", warten_becken: "s-warten", pumpen: "s-pumpe", reserve: "s-reserve",
@@ -185,6 +235,18 @@
     const listeners = {};
     const emit = (ev, a) => { (listeners[ev] || []).forEach((f) => { try { f(a); } catch (e) { console.error(e); } }); };
 
+    /*
+     * Kartenlegende (0.9.1). Sie steht NUR auf der Karte, solange der Reiter „Wasser“ offen ist.
+     * GEMESSEN und deshalb so gelöst: dauerhaft eingehängt wuchs der Legendenkasten der App
+     * (Prognose + Rückzugsflächen + Wasser) von 235 px auf 837 px Höhe und verdeckte bei 854 px
+     * Kartenhöhe fast die ganze rechte Kartenseite – genau der Fehler, den der Auftraggeber an
+     * Windfeld und Werkzeugleiste beanstandet hat. Die vier Rollen sind trotzdem jederzeit
+     * nachschlagbar: sie stehen als Wort auf dem Marker, im Tooltip und dauerhaft im Reiter
+     * „Wasser“ (w-legend-panel).
+     */
+    const legendEl = opts.legendEl || null;
+    function setLegend(on) { if (legendEl) legendEl.innerHTML = on ? legendHtml() : ""; }
+
     const layers = {
       sources: L.layerGroup(), hoses: L.layerGroup(), routes: L.layerGroup(),
       basins: L.layerGroup(), vehicles: L.layerGroup(),
@@ -201,6 +263,11 @@
       <div class="w-ui">
         <p class="w-disclaimer" role="note"><strong>Simulation mit Annahmen, keine Einsatzplanung.</strong>
           Fahrwege sind Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten und Zeiten sind Annahmen (docs/assumptions.md).</p>
+
+        <!-- Legende der Kartenmarker, DAUERHAFT im Reiter (neu in 0.9.1). Auf der Karte erscheint sie
+             nur, solange dieser Reiter offen ist (sonst verdeckt der Legendenkasten die halbe Karte);
+             hier ist sie immer nachschlagbar. -->
+        <section class="w-card" id="w-legend-panel">${legendHtml()}</section>
 
         <section class="w-card" id="w-timecard">
           <h3>Zeitverlauf</h3>
@@ -324,25 +391,6 @@
     }
 
     // ---------------------------------------------------------------- Karte: statische Ebenen
-    function sourceMarker(s) {
-      const sym = SRC_SYMBOL[s.typ] || "?";
-      const unverified = !s.verified;
-      const html = `<div class="wsrc t-${esc(s.typ)}${unverified ? " unverified" : ""}" title="${esc(SRC_TITLE[s.typ] || "")}">
-          <span class="sym">${esc(sym)}</span>${unverified ? '<span class="flag" aria-hidden="true">?</span>' : ""}</div>`;
-      const icon = L.divIcon({ className: "", html, iconSize: [30, 30], iconAnchor: [15, 15] });
-      const m = L.marker([s.lat, s.lon], { icon, keyboard: false, zIndexOffset: 100 });
-      const cap = s.capLpm === null ? "durch Fahrzeugpumpe begrenzt (Saugbetrieb)" : nf(s.capLpm) + " l/min";
-      const vol = s.volumeL === Infinity ? "unbegrenzt (Annahme)" : nf(s.volumeL) + " l";
-      m.bindPopup(`<div class="w-pop"><b>${esc(s.label)} <span class="w-id">${esc(s.id)}</span></b>
-        <div>${s.verified ? "<b>geprüft</b>" : '<b class="w-warn">ungeprüft</b> (Quelle: ' + esc(s.source) + ")"}</div>
-        <div>Ergiebigkeit: ${esc(cap)}<br><span class="w-small">${esc(s.capWhy || s.statusWhy || "")}</span></div>
-        <div>Vorrat: ${esc(vol)}</div>
-        <div>Füllplätze gleichzeitig: ${s.maxConcurrent} · Rüstzeit ${s.ruestMin} min (Annahme)</div>
-        ${s.annahmen && s.annahmen.length ? `<div class="w-warn">Annahme ohne Beleg: ${esc(s.annahmen.join(", "))}</div>` : ""}
-      </div>`);
-      return m;
-    }
-
     function basinMarker(b, sim) {
       const r = sim.basins.find((x) => x.id === b.id) || null;
       const html = `<div class="wbasin${b.manual ? " manual" : ""}${b.reserve ? " reserve" : ""}" data-basin="${esc(b.id)}">
@@ -378,11 +426,17 @@
       if (!S.res) return;
       const { plan, sim } = S.res;
 
-      for (const s of plan.sources) sourceMarker(s).addTo(layers.sources);
-      for (const s of plan.sourcesRejected || []) {
-        const icon = L.divIcon({ className: "", html: `<div class="wsrc t-aus" title="nicht berücksichtigt">×</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
-        L.marker([s.lat, s.lon], { icon, keyboard: false }).bindPopup(`<div class="w-pop"><b>${esc(s.label)}</b><div>nicht berücksichtigt: ${esc(s.why || "")}</div></div>`).addTo(layers.sources);
-      }
+      /*
+       * FEHLERBEHEBUNG 0.9.1 (B): Hier wurden bis 0.9.0 plan.sources und plan.sourcesRejected
+       * gezeichnet – dieselben Punkte, die die App in der Ebene „Wasserentnahmestellen“ schon
+       * zeigt. Zwei Ebenen für dieselbe Sache, die gegeneinander umgeschaltet wurden; der
+       * Auftraggeber sah bei gesetzten Häkchen keine Marker. Die Entnahmestellen stehen jetzt
+       * ausschließlich in der einen Ebene „Wasserentnahmestellen“ (js/app.js, renderWater), die
+       * die Angaben dieses Plans übernimmt. layers.sources führt nur noch die ABNEHMER (siehe
+       * unten) – die gibt es in der anderen Ebene nicht.
+       * sourceMarker() bleibt als einzige Stelle, die die Zahlen einer Entnahmestelle aufbereitet,
+       * und wird über die Fahrzeug-/Beckenpopups weitergenutzt.
+       */
 
       // Schlauchleitungen: durchgezogen
       for (const b of plan.basins) {
@@ -397,9 +451,24 @@
             <div>höchster Punkt +${nf(h.dhMaxM)} m${h.terrainOk ? " (DGM)" : " (Höhe nicht vollständig geprüft)"}</div>
             <div class="w-small">Aufbau ca. ${nf(h.setupMin)} min (Annahme)</div></div>`)
           .addTo(layers.hoses);
+        /*
+         * BESCHRIFTUNG MIT KURZWÖRTERN (0.9.1, Festlegung Auftraggeber 29.11.2026).
+         * Bis 0.9.0 stand hier „P“ bzw. „V“ in einem Kreis. Der Auftraggeber konnte die Buchstaben
+         * nirgends nachschlagen – es gab auch keine Legende dafür. Jetzt stehen die Rollen als Wort
+         * in einem abgerundeten Beschriftungsfeld im Stil der Fahrzeug- und Linienbeschriftungen
+         * (.veh-marker/.line-label); die Farbgebung (--w-hose) bleibt.
+         */
         (h.pumpPos || []).forEach((p, i) => {
-          const icon = L.divIcon({ className: "", html: `<div class="wpump">${i === 0 ? "P" : "V"}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] });
-          L.marker([p.lat, p.lon], { icon, keyboard: false }).bindTooltip(i === 0 ? "Pumpe an der Entnahmestelle" : "Verstärkerpumpe").addTo(layers.hoses);
+          const rolle = i === 0 ? "Pumpe" : "Verstärker";
+          const icon = L.divIcon({ className: "", html: `<div class="wpump">${esc(rolle)}</div>`, iconSize: null, iconAnchor: [0, 10] });
+          const vorher = i === 0 ? s : h.pumpPos[i - 1];
+          const abstand = Water.distM({ lat: p.lat, lon: p.lon }, vorher) * W.schlauch.umwegFaktor;
+          L.marker([p.lat, p.lon], { icon, keyboard: false }).bindTooltip(
+            `<b>${esc(rolle)}</b> – ${i === 0 ? `Pumpe an der Entnahmestelle ${esc(s.label)}` : `Verstärkerpumpe ${i} von ${h.boosters} in der Förderstrecke`}<br>`
+            + `Zulauf: ${nf(h.flowLpm)} l/min (Förderstrom der Strecke)<br>`
+            + `Entfernung: ${nf(abstand)} m Schlauchweg ${i === 0 ? "bis zur ersten Verstärkerpumpe bzw. zum Becken" : "zur vorhergehenden Pumpe"}<br>`
+            + `<span class="w-small">Förderstrecke ${esc(s.id)} → ${esc(b.id)}: ${nf(h.lengthM)} m, ${h.pumps} Pumpe(n), höchster Punkt +${nf(h.dhMaxM)} m</span>`,
+          ).addTo(layers.hoses);
         });
       }
 
@@ -410,11 +479,20 @@
         }).bindTooltip(`Pendelroute ${r.source.id} → ${r.basin.id}: ${r.trips} Fahrten, ${r.vehicles.size} Fahrzeug(e) (Luftlinie, kein Routing)`).addTo(layers.routes);
       }
 
-      // Abnehmer
+      // Abnehmer – Kurzwort statt Buchstabe (0.9.1, Festlegung Auftraggeber 29.11.2026);
+      // Farbgebung (--accent) bleibt, siehe Begründung an den Pumpen oben.
       for (const c of plan.consumers) {
-        const icon = L.divIcon({ className: "", html: `<div class="wcons">${c.kind === "Objektschutz" ? "O" : "R"}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] });
+        const rolle = c.kind === "Objektschutz" ? "Objekt" : "Riegel";
+        const icon = L.divIcon({ className: "", html: `<div class="wcons">${esc(rolle)}</div>`, iconSize: null, iconAnchor: [0, 12] });
+        // Becken, aus dem dieser Abnehmer versorgt wird, mit Entfernung (Luftlinie × Umwegfaktor).
+        const b = plan.basins.find((x) => (x.consumerIds || []).includes(c.id));
+        const zulauf = b && b.supply && b.supply.hose ? `${nf(b.supply.hose.flowLpm)} l/min über die Förderstrecke` : b ? "nur Pendelverkehr" : "kein Becken zugeordnet";
         L.marker([c.lat, c.lon], { icon, keyboard: false })
-          .bindTooltip(`${c.label}: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}`).addTo(layers.sources);
+          .bindTooltip(`<b>${esc(rolle)}</b> – ${esc(c.kind === "Objektschutz" ? "Objektschutzstelle" : "Riegelstellung")}: ${esc(c.label)}<br>`
+            + `Bedarf: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}<br>`
+            + `Zulauf: ${esc(zulauf)}<br>`
+            + `Entfernung: ${b ? `${nf(Water.distM(c, b) * W.schlauch.umwegFaktor)} m zum Pufferbecken ${esc(b.id)}` : "–"}`)
+          .addTo(layers.sources);
       }
 
       // Becken
@@ -532,8 +610,12 @@
 
     function renderExcluded() {
       const ex = S.res.plan.excluded || [];
+      const mitRolle = ex.filter((e) => e.rolle).length;
       $("w-excluded").innerHTML = ex.length
-        ? `<details class="w-det"><summary>${ex.length} Fahrzeuge nicht für die Wasserversorgung (Grundschutz, Pflichtfahrzeuge, eigene Kommune)</summary>
+        ? `<details class="w-det"><summary>${ex.length} Fahrzeuge nicht für die Wasserversorgung${mitRolle ? ` – davon ${mitRolle} in anderer Rolle gebunden (Rollentrennung)` : ""}</summary>
+            <p class="w-small">Rollentrennung (Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug erscheint nur an einer Stelle.
+            Fahrzeuge mit einer Rolle im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder
+            Bereitstellungsraum – werden hier <b>nicht</b> noch einmal verplant. Die Rolle steht hinter jedem Eintrag.</p>
             <ul class="w-small">${ex.map((e) => `<li>${esc(e.label)} <span class="w-id">${esc(e.id)}</span>: ${esc(e.reason)}</li>`).join("")}</ul></details>`
         : "";
     }
@@ -603,6 +685,9 @@
       const res = plan.vehicles.filter((p) => p.role === "reserve").length;
       $("w-vehtable").innerHTML = `<table class="w-table"><thead><tr><th scope="col">Fahrzeug</th><th scope="col">Rolle</th><th scope="col">Zustand</th><th scope="col">Inhalt</th><th scope="col">geliefert gesamt</th></tr></thead>
         <tbody>${rows || '<tr><td colspan="5">keine Fahrzeuge eingeplant</td></tr>'}</tbody></table>
+        <p class="w-small">Jedes Fahrzeug hier trägt <b>nur</b> diese Rolle; Fahrzeuge mit einer Rolle im Reiter „Lage“
+        (Einsatzaufgabe, Grundschutz, Verstärkung/Flanke, Bereitstellungsraum) stehen nicht in dieser Tabelle
+        (Rollentrennung, Festlegung des Auftraggebers vom 29.11.2026 – siehe Liste darunter).</p>
         ${res ? `<p class="w-small">${res} geeignete Fahrzeuge nicht benötigt (Reserve).</p>` : ""}`;
     }
 
@@ -642,7 +727,7 @@
     function redraw() { if (S.res) { drawStatic(); paintTime(); } }
 
     const api = {
-      layers, setInput, recompute, setTime, play, pause, fitBounds, redraw,
+      layers, setInput, recompute, setTime, play, pause, fitBounds, redraw, setLegend, legendHtml,
       get result() { return S.res; },
       get time() { return S.t; },
       get playing() { return S.playing; },
@@ -657,6 +742,6 @@
     return api;
   }
 
-  root.WaterUI = { create, fmtTime, routesFromSim };
+  root.WaterUI = { create, fmtTime, routesFromSim, sourceIconHtml, sourceInfoHtml, legendHtml };
   if (typeof module !== "undefined" && module.exports) module.exports = root.WaterUI;
 })(typeof globalThis !== "undefined" ? globalThis : this);

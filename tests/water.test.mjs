@@ -367,7 +367,11 @@ test("Becken-Standort: außerhalb der 6-h-„möglich“-Zone mit Sicherheitsabs
 });
 
 test("Nachplanung: Becken-Engpass durch Großtanker -> zusätzliches Becken (nur automatische Becken)", () => {
-  const W = params();
+  // maxEntleerer hier ABSICHTLICH auf 1 festgenagelt (Stand bis 0.9.0): Dieser Test prüft die
+  // Nachplanung beim Becken-Engpass. Mit dem Produktionswert 3 (Festlegung Auftraggeber 29.11.2026)
+  // entsteht in dieser Lage gar kein Becken-Engpass mehr – dann wäre der Mechanismus nicht geprüft.
+  // Dass der Produktionswert 3 ist, prüft der Test „Faltbecken: drei Zuläufe …“ darunter.
+  const W = params({ becken: { maxEntleerer: 1 } });
   const inp = base(W, {
     consumers: [cons("A1", 0, 1000, 30), cons("A2", 200, 1000, 40)],
     vehicles: [veh("tlf", "TLF 4000", 4000, 2000, 20), veh("tw", "TW 17000 (Tankwagen)", 17000, null, 35), veh("lf", "LF 20", 2000, 2000, 15)],
@@ -380,6 +384,31 @@ test("Nachplanung: Becken-Engpass durch Großtanker -> zusätzliches Becken (nur
   assert.ok(r.sim.kpi.unmetLpm < single.kpi.unmetLpm);
   const manual = Water.run({ ...inp, basins: [{ id: "B1", ...at(100, 1100) }] });
   assert.equal(manual.plan.basins.length, 1, "vom Nutzer gesetzte Becken bleiben unverändert");
+});
+
+test("Faltbecken: drei Zuläufe gleichzeitig (Festlegung Auftraggeber 29.11.2026) wirken messbar", () => {
+  // Der Wert ist bewusst gesetzt; dieser Test bricht, wenn ihn jemand unbemerkt ändert.
+  assert.equal(WP.becken.maxEntleerer, 3, "wasser.becken.maxEntleerer muss 3 sein (Festlegung 29.11.2026, vorher 1)");
+  // Wirkung in einer Lage, in der das Becken (und nicht die Entnahmestelle) der Engpass ist:
+  // ein Abnehmer mit 1.200 l/min, drei Hydranten mit je 1.200 l/min, acht TLF 4000.
+  const mk = (n) => {
+    const W = params({ becken: { maxEntleerer: n } });
+    const inp = base(W, {
+      consumers: [cons("A1", 0, 2000, 20, "Riegel", { demandLpm: 1200 })],
+      vehicles: Array.from({ length: 8 }, (_, k) => veh("t" + k, "TLF 4000", 4000, 2000, 10 + k)),
+      sources: [hydrant("h1", -200, 0, { "fire_hydrant:diameter": "150" }), hydrant("h2", 200, 0, { "fire_hydrant:diameter": "150" }), hydrant("h3", 0, -200, { "fire_hydrant:diameter": "150" })],
+      basins: [{ id: "B1", ...at(0, 2000) }],
+    });
+    const plan = Water.planSupply({ ...inp, extraShuttle: 0 });
+    const sim = Water.simulate(plan);
+    return { plan, sim, lpm: sim.kpi.demandLpm - sim.kpi.unmetLpm, wait: sim.shuttleStats.waitBasinShare };
+  };
+  const a = mk(1), b = mk(3);
+  // gleiche Fahrzeuge, nur die Zahl der Einspeisestellen unterscheidet sich
+  assert.equal(a.plan.vehicles.filter((v) => v.role === "pendel").length, b.plan.vehicles.filter((v) => v.role === "pendel").length);
+  assert.ok(b.lpm > a.lpm * 1.2, `Lieferung ${Math.round(a.lpm)} -> ${Math.round(b.lpm)} l/min`);
+  assert.ok(b.wait < a.wait / 2, `Wartezeitanteil am Becken ${(100 * a.wait).toFixed(1)} % -> ${(100 * b.wait).toFixed(1)} %`);
+  console.log(`    Faltbecken 1 -> 3 Zuläufe: ${Math.round(a.lpm)} -> ${Math.round(b.lpm)} l/min, Warten am Becken ${(100 * a.wait).toFixed(1)} -> ${(100 * b.wait).toFixed(1)} %`);
 });
 
 // ------------------------------------------------------------------------------------------------ Determinismus, Performance

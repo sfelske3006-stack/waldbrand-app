@@ -625,7 +625,20 @@
       const nxt = rieg.slice(rank).find((x) => rdy.get(x.id).ready > r.ready + 5);
       if (nxt) ready2 = { min: Math.ceil(rdy.get(nxt.id).ready - 1e-9), vehicle: nxt.id, text: `${nxt.bezeichnung || nxt.typ} ${rdy.get(nxt.id).text}` };
     } else if (vehicles.length) notes.push(`Riegelbereitschaft mit pauschal ${S.anfahrtMin} min Anfahrt + ${S.setupMin} min Aufbau gerechnet (kein einplanbares Löschfahrzeug).`);
-    const anfahrtMin = readyMin - S.setupMin, anfahrtText = readyText;
+    // Ausgewiesene Anfahrtszeit zur Linie. KEIN Doppelansatz des Aufbaus (geprüft 29.11.2026):
+    // Dispatch.readiness() gibt für die Fahrzeuge der eigenen Wehr im Gemeindegebiet den
+    // Vorgabewert (25/40 min) unverändert zurück – der Aufbau ist darin ENTHALTEN und wird NICHT
+    // addiert. Eine Rückrechnung readyMin - setupMin ist deshalb nur dort richtig, wo die
+    // Bereitschaft aus Anfahrt + Aufbau geschätzt (oder pauschal angenommen) wird. Bei der Vorgabe
+    // ergab sie bis 0.9.0 mit setupMin = 45 min sogar negative Anfahrtszeiten (25 - 45 = -20).
+    // Dort wird stattdessen die geschätzte Anfahrt des maßgeblichen Fahrzeugs ausgewiesen.
+    let anfahrtMin;
+    if (anfahrtSource === "geschätzt" || anfahrtSource === "pauschal") anfahrtMin = readyMin - S.setupMin;
+    else {
+      const e = anfahrtVehicle ? (rdy.get(anfahrtVehicle) || {}).e : null;
+      anfahrtMin = e && e.ok ? Math.round(e.min) : null;
+    }
+    const anfahrtText = readyText;
     const ctx = context(g, result, ignition, P, { readyMin, readyText, anfahrtMin });
 
     const ls = lineSuggestions(g, result, osm, ignition, P, ctx, mainDir, excluded);
@@ -666,7 +679,7 @@
       : [];
     let ctx2 = null;
     if (ready2 && (S.secondStageLines || 0) > 0 && allLines.length && tooLateForFirst.length) {
-      ctx2 = context(g, result, ignition, P, { readyMin: ready2.min, readyText: ready2.text, anfahrtMin: ready2.min - S.setupMin });
+      ctx2 = context(g, result, ignition, P, { readyMin: ready2.min, readyText: ready2.text, anfahrtMin: Math.max(0, ready2.min - S.setupMin) });
       const ex2 = new Set([...excluded, ...allLines.map((l) => l.candId)]);
       const l2 = lineSuggestions(g, result, osm, ignition, P, ctx2, mainDir, ex2);
       const along = (l) => { const m = pointAt(lineXY(l), 0.5); return (m[0] - ctx.ignXY[0]) * dirU[0] + (m[1] - ctx.ignXY[1]) * dirU[1]; };
@@ -819,7 +832,16 @@
         const xy = lineXY(l);
         let n = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
         const base = Math.max(1, Math.min(S.maxVehiclesPerLine, Math.ceil(l.lengthM / S.sectionPerVehicleM)));
-        while (n > 0 && n < S.maxVehiclesPerLine && pool.some((v) => !supplyOnly(v))) {
+        // 0.9.1: Verstärkung nur bis zu der Fahrzeugzahl, die die Linienlänge beim wirksamen Abschnitt
+        // überhaupt aufnehmen kann (base), nicht bis maxVehiclesPerLine. Grund: Mit der Festlegung vom
+        // 29.11.2026 (100 m je Fahrzeug statt 300 m) ist die Grundbesetzung selbst schon dreimal so
+        // dicht; der auf 12 angehobene Deckel hätte sonst z. B. 12 Fahrzeuge auf eine 250 m lange
+        // Linie gestellt (= 1.200 m nominale Abdeckung auf 250 m Linie), während längere Linien
+        // unbesetzt bleiben. Verstärkung füllt damit nur noch Abschnitte auf, die bei der
+        // Grundbesetzung an der Verfügbarkeit gescheitert sind. Die Sicherheitsprüfung je Standort
+        // (sicherer, rechtzeitig erreichbarer Standort) ist unverändert.
+        const bis = base;
+        while (n > 0 && n < bis && pool.some((v) => !supplyOnly(v))) {
           const [x, y] = pointAt(xy, (n + 0.5) / (n + 1));
           if (!assignTask({ task: "Verstärkung", line: l, x, y, sections: base }, { optional: true })) break;
           n++;
@@ -839,6 +861,28 @@
       }
     }
     if (unmet) notes.push(`Bedarf übersteigt die verfügbaren Löschfahrzeuge: ${unmet} Aufgabe(n) ohne Fahrzeug (Nachalarmierung/Überlandhilfe prüfen).`);
+
+    // ---------------- Nicht geschlossene Riegellinie (neu in 0.9.1): Mit sectionPerVehicleM = 100 m
+    // (Festlegung Auftraggeber 29.11.2026) braucht eine lange Linie mehr Fahrzeuge, als
+    // maxVehiclesPerLine zulässt bzw. als verfügbar sind. Die App darf dann KEINE durchgehende
+    // Abdeckung behaupten: die Lücke wird je Linie mit Zahlen gemeldet (Deckel und Fahrzeugmangel
+    // getrennt), zusätzlich als Alarmzeile, wenn sie größer als ein Abschnitt ist.
+    for (const l of allLines) {
+      const besetzt = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
+      const gebraucht = Math.max(1, Math.ceil(l.lengthM / S.sectionPerVehicleM));
+      const abgedeckt = besetzt * S.sectionPerVehicleM;
+      if (abgedeckt + 1e-9 >= l.lengthM) continue;
+      const luecke = Math.round(l.lengthM - abgedeckt);
+      const gedeckelt = gebraucht > S.maxVehiclesPerLine;
+      const txt = `${lineName(allLines, l)}: Linie NICHT durchgehend besetzt. Länge ca. ${Math.round(l.lengthM)} m, `
+        + `${besetzt} Fahrzeug(e) × ${S.sectionPerVehicleM} m wirksamer Abschnitt = ca. ${abgedeckt} m abgedeckt, `
+        + `Lücke ca. ${luecke} m. Gebraucht würden ${gebraucht} Fahrzeuge`
+        + `${gedeckelt ? `, die Obergrenze liegt bei ${S.maxVehiclesPerLine} je Linie (= ${S.maxVehiclesPerLine * S.sectionPerVehicleM} m)` : ""}`
+        + `${besetzt < Math.min(gebraucht, S.maxVehiclesPerLine) ? `; zusätzlich fehlen rechtzeitig einsatzbereite Fahrzeuge (${besetzt} von ${Math.min(gebraucht, S.maxVehiclesPerLine)} Abschnitten besetzt)` : ""}. `
+        + "Die Lücke ist nicht abgedeckt: Lage vor Ort erkunden, Nachalarmierung/Überlandhilfe prüfen.";
+      notes.push(txt);
+      if (luecke >= S.sectionPerVehicleM) alerts.push(`ACHTUNG: ${txt}`);
+    }
     if (late.size) notes.push(`Zu spät für Riegel (Bereitschaft + ${S.lineMinLeadMin || 0} min Mindest-Wirkzeit nach Eintreffen der „möglich“-Front, Anfahrt geschätzt): ${[...late.entries()].map(([id, ls]) => `${(vehicles.find((v) => v.id === id) || {}).bezeichnung || id} (${ls.join(", ")})`).join("; ")}.`);
 
     // ---------------- Bereitstellungsraum: rückwärtig (Halbebene gegen die Hauptrichtung), sicher, befahrbar,

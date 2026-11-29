@@ -671,6 +671,13 @@
 
   const Search = {
     configure, load, loadData, ensureLoaded, query, parseCoordinate, online, rettungspunkte, rpInfo, status,
+    /**
+     * Ortslagen des Suchindex (neu zugänglich in 0.9.1 für die Kartenebene „Ortsnamen“).
+     * Jede Ortslage: {i, name, k (Index der Kommune), lat, lon, bbox:[minLat,minLon,maxLat,maxLon]}.
+     * Dieselben Daten, die die Suche verwendet – es gibt keine zweite Namensliste.
+     */
+    ortslagen: () => S.ortslagen.slice(),
+    kommunen: () => S.kommunen.slice(),
     utmToWgs84, wgs84ToUtm, ATTR, config: CFG,
     _internal: { fold, compact, osa, nameScore, prepName, parseQuery, _reset },
   };

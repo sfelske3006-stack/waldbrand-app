@@ -319,7 +319,151 @@
     return grp;
   }
 
-  const SearchUI = { init, rettungspunkteLayer, rpAttrHtml, OSM_ATTR_HTML };
+  /*
+   * ----------------------------------------------------------------- Ortsnamen (neu in 0.9.1)
+   * FESTLEGUNG DES AUFTRAGGEBERS VOM 29.11.2026: Im Luftbild muss man lesen können, welcher Ort zu
+   * sehen ist. Das Luftbild (DOP NRW) bringt keine Beschriftung mit.
+   *
+   * ENTSCHEIDUNG: AUS EIGENEN DATEN (`data/suche-index.json`, 306 Ortslagen mit Koordinaten und
+   * Ausdehnung) – nicht über einen Beschriftungsdienst.
+   * BEGRÜNDUNG: (1) Die Daten sind schon geladen und offline verfügbar; die App bleibt ohne Netz
+   * benutzbar, was für den Einsatz der ausschlaggebende Punkt ist. (2) Schrift, Kontur und
+   * Entzerrung sind vollständig steuerbar – nur so lassen sich die Namen den Einsatzbeschriftungen
+   * unterordnen (siehe unten). (3) Von Geobasis NRW liegt KEIN geprüfter WMS-Layer mit
+   * transparenten Beschriftungen vor; `nw_dtk_col` ist deckend und verdeckt das Luftbild
+   * vollständig, scheidet also aus. Ein Dienst wäre zudem eine weitere Abhängigkeit vom Netz.
+   * (4) Es entsteht keine zweite Namensliste: es sind dieselben Daten, die die Suche verwendet.
+   *
+   * GRENZE DER DATEN (im Bericht genannt): Der Suchindex führt keine Einwohnerzahl und keine
+   * amtliche Ortsklasse. Als Rangfolge dient deshalb die AUSDEHNUNG der Ortslage (Diagonale ihrer
+   * Hüllbox) – größere Ortslagen erscheinen früher. Das ist eine Annahme, keine amtliche
+   * Gewichtung; Gewerbegebiete können dadurch vor kleinen Dörfern erscheinen.
+   */
+  function ortsnamenLayer(map, opt) {
+    const L = root.L, Search = root.Search;
+    const o = opt || {};
+    const minZoom = o.minZoom || 12;       // darunter keine Namen (Übersicht bleibt frei)
+    const obstacleSel = o.obstacleSelector || null;
+    // Ab welcher Zoomstufe wie viele Namen: Schwelle für die Diagonale der Ortslage in Metern.
+    // Annahme, an der Lesbarkeit im Luftbild ausgerichtet (Messwerte im Bericht zu 0.9.1).
+    const STUFEN = o.stufen || [
+      { z: 12, minDiagM: 1600 }, { z: 13, minDiagM: 1100 }, { z: 14, minDiagM: 700 },
+      { z: 15, minDiagM: 400 }, { z: 16, minDiagM: 0 },
+    ];
+    const grp = L.layerGroup();
+    let markers = null;
+    const diagM = (b) => {
+      const [laMin, loMin, laMax, loMax] = b;
+      const dy = (laMax - laMin) * 111195;
+      const dx = (loMax - loMin) * 111195 * Math.cos(((laMax + laMin) / 2) * Math.PI / 180);
+      return Math.hypot(dx, dy);
+    };
+    function schwelle(z) {
+      let s = STUFEN[0].minDiagM;
+      for (const st of STUFEN) if (z >= st.z) s = st.minDiagM;
+      return s;
+    }
+    function build() {
+      if (markers) return;
+      markers = Search.ortslagen().map((ol) => {
+        const m = L.marker([ol.lat, ol.lon], {
+          interactive: false, keyboard: false,
+          icon: L.divIcon({ className: "", iconSize: null, iconAnchor: [0, 9], html: `<span class="sx-ortname">${esc(ol.name)}</span>` }),
+        });
+        m._wbDiag = diagM(ol.bbox);
+        m._wbName = ol.name;
+        m._wbHome = [ol.lat, ol.lon];                 // Mittelpunkt der Ortslage
+        m._wbBox = ol.bbox;                            // [minLat, minLon, maxLat, maxLon]
+        return m;
+      }).sort((a, b) => b._wbDiag - a._wbDiag);
+    }
+    function update() {
+      if (!markers || !map.hasLayer(grp)) return;
+      const z = map.getZoom();
+      const sicht = map.getBounds();
+      const b = sicht.pad(0.2);
+      // Auf der topografischen Karte tritt die Ebene automatisch zurück: die Karte bringt eigene
+      // Beschriftung mit, zwei Namensebenen übereinander sind unlesbar (Vorgabe 0.9.1).
+      const eigen = typeof o.hatEigeneBeschriftung === "function" && o.hatEigeneBeschriftung();
+      const grenze = schwelle(z);
+      /*
+       * GEMESSEN UND BEHOBEN (0.9.1): Zuerst wurde nur geprüft, ob der MITTELPUNKT der Ortslage im
+       * Ausschnitt liegt. Ab Zoom 16 (Ausschnitt rund 400 m breit) lag kein Mittelpunkt mehr im
+       * Bild – gerade beim Hineinzoomen auf die Einsatzstelle stand KEIN Name auf der Karte, obwohl
+       * man mitten in einer Ortslage war. Geprüft wird deshalb die Überschneidung mit der
+       * AUSDEHNUNG der Ortslage; liegt der Mittelpunkt außerhalb des Bildes, wird die Beschriftung
+       * an den Bildrand gezogen (auf den sichtbaren Bereich begrenzt), damit sie lesbar bleibt.
+       */
+      const ue = (box) => box[0] <= b.getNorth() && box[2] >= b.getSouth() && box[1] <= b.getEast() && box[3] >= b.getWest();
+      const klemm = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+      // Rand von etwa 40 px, damit die Beschriftung nicht halb aus dem Bild ragt
+      const nw = map.containerPointToLatLng([40, 40]), se = map.containerPointToLatLng([map.getSize().x - 120, map.getSize().y - 40]);
+      for (const m of markers) {
+        const show = !eigen && z >= minZoom && m._wbDiag >= grenze && ue(m._wbBox);
+        if (show) {
+          const [la, lo] = m._wbHome;
+          const ziel = sicht.contains([la, lo])
+            ? [la, lo]
+            : [klemm(la, Math.min(se.lat, nw.lat), Math.max(se.lat, nw.lat)), klemm(lo, Math.min(nw.lng, se.lng), Math.max(nw.lng, se.lng))];
+          const jetzt = m.getLatLng();
+          if (Math.abs(jetzt.lat - ziel[0]) > 1e-9 || Math.abs(jetzt.lng - ziel[1]) > 1e-9) m.setLatLng(ziel);
+          if (!grp.hasLayer(m)) grp.addLayer(m);
+        } else if (grp.hasLayer(m)) grp.removeLayer(m);
+      }
+      scheduleDeclutter();
+    }
+    /*
+     * Die Ortsnamen haben den NIEDRIGSTEN Vorrang: Fahrzeuge, Linien, Prüfgrenzen, Rettungspunkte
+     * und Wassermarker (obstacleSelector) behalten ihren Platz, die Ortsnamen weichen aus und
+     * ENTFALLEN, wenn kein freier Platz bleibt. Nie umgekehrt – ein verdeckter Fahrzeugstandort
+     * wäre im Einsatz ein Fehler, ein fehlender Ortsname nur unbequem.
+     */
+    let pending = false, letzteUeberdeckungen = 0, letzteSichtbar = 0;
+    function scheduleDeclutter() {
+      if (pending || !root.requestAnimationFrame) return;
+      pending = true;
+      root.requestAnimationFrame(() => { pending = false; try { declutter(); } catch { /* nur Anzeige */ } });
+    }
+    function declutter() {
+      const els = [];
+      grp.eachLayer((m) => {
+        const el = m.getElement && m.getElement();
+        const sp = el && el.querySelector(".sx-ortname");
+        if (sp) { sp.classList.remove("sx-ortname-off"); els.push({ sp, diag: m._wbDiag }); }
+      });
+      if (!els.length) { letzteUeberdeckungen = 0; letzteSichtbar = 0; return; }
+      const placed = (obstacleSel ? [...map.getContainer().querySelectorAll(obstacleSel)] : [])
+        .map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      const hits = (r) => placed.some((q) => r.left < q.right + 3 && r.right > q.left - 3 && r.top < q.bottom + 3 && r.bottom > q.top - 3);
+      let aus = 0;
+      // Größere Ortslagen zuerst platzieren (sie sind im Zweifel die wichtigere Angabe).
+      for (const it of els.sort((a, b) => b.diag - a.diag)) {
+        const r = it.sp.getBoundingClientRect();
+        if (r.width === 0) continue;
+        if (hits(r)) { it.sp.classList.add("sx-ortname-off"); aus++; } else placed.push(r);
+      }
+      letzteUeberdeckungen = aus;
+      letzteSichtbar = els.length - aus;
+    }
+    grp.on("add", () => {
+      Search.ensureLoaded().then(() => { build(); update(); }).catch(() => {});
+      map.on("moveend zoomend", update);
+    });
+    grp.on("remove", () => { map.off("moveend zoomend", update); });
+    grp.refresh = update;
+    /** Messwerte für Test und Bericht: sichtbare und wegen Überdeckung entfallene Namen. */
+    grp.stats = () => ({
+      geladen: markers ? markers.length : 0,
+      aufDerKarte: grp.getLayers().length,
+      sichtbar: letzteSichtbar,
+      entfallen: letzteUeberdeckungen,
+      schwelleM: schwelle(map.getZoom()),
+      zoom: map.getZoom(),
+    });
+    return grp;
+  }
+
+  const SearchUI = { init, rettungspunkteLayer, ortsnamenLayer, rpAttrHtml, OSM_ATTR_HTML };
   root.SearchUI = SearchUI;
   if (typeof module !== "undefined" && module.exports) module.exports = SearchUI;
 })(typeof globalThis !== "undefined" ? globalThis : this);

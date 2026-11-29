@@ -105,3 +105,20 @@
   .sx-opt { min-height: 52px; }
 }
 @media print { .sx-box { display: none !important; } }
+
+/* ---------------------------------------------------------- Ortsnamen im Luftbild (neu in 0.9.1)
+   Festlegung des Auftraggebers vom 29.11.2026: Im Luftbild muss lesbar sein, welcher Ort zu sehen
+   ist. LESBARKEIT AUF DEM LUFTBILD: heller Textkern mit dunkler Kontur – keine schwarze Schrift auf
+   dunklem Wald und kein deckender Kasten, der das Bild verdeckt. Die Kontur wird mit vier
+   text-shadow-Richtungen gezeichnet (paint-order/-webkit-text-stroke liegt bei HTML-Text je nach
+   Browser hinter dem Text und frisst dünne Buchstaben auf).
+   Die Namen sind nicht anklickbar: pointer-events bleiben aus, damit sie nichts auf der Karte
+   blockieren. Sie haben den niedrigsten Vorrang und entfallen bei Überdeckung (.sx-ortname-off). */
+.sx-ortname {
+  display: inline-block; white-space: nowrap; pointer-events: none;
+  color: #fff; font-weight: 800; font-size: 13px; letter-spacing: .02em;
+  text-shadow:
+    0 0 3px #000, 0 0 3px #000,
+    1.5px 0 1px #000, -1.5px 0 1px #000, 0 1.5px 1px #000, 0 -1.5px 1px #000;
+}
+.sx-ortname.sx-ortname-off { display: none; }

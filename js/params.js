@@ -3,12 +3,22 @@
  * Jede Zahl hier ist eine ANNAHME, solange sie nicht mit Feuerwehr/Forst
  * (z. B. Landesbetrieb Wald und Holz NRW) abgestimmt ist. Siehe docs/assumptions.md.
  * Änderungen hier erhöhen PARAMS.version.
+ *
+ * FESTLEGUNGEN DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026 – KEINE ANNAHMEN,
+ * in 0.9.1 umgesetzt. Die früheren Werte stehen mit Datum als überholt daneben:
+ *   1. safearea.ssdFlameFactor = 6 (vorher 4)              – Sicherheitsabstand der Rückzugsflächen
+ *   2. Rollentrennung Bereitstellungsraum / Wasserversorgung – js/rollen.js (kein Zahlenwert)
+ *   3. suggestions.sectionPerVehicleM = 100 (vorher 300)   – Linienabschnitt je Fahrzeug
+ *      dazu suggestions.maxVehiclesPerLine = 12 (vorher 4) – abgeleitet, Begründung unten
+ *   4. suggestions.setupMin = 20 (vorher 45)               – Aufbauzeit nach Ankunft
+ *   5. suggestions.lineMinLeadMin = 30 (UNVERÄNDERT, am 29.11.2026 ausdrücklich bestätigt)
+ *   6. wasser.becken.maxEntleerer = 3 (vorher 1)           – js/water-params.js
  */
 (function (root) {
   const TPA = 0.0459137; // 1 ton/acre (US short ton) in lb/ft²
 
   const PARAMS = {
-    version: "0.9.0-prototyp",
+    version: "0.9.1-prototyp",
     modelName: "Rothermel-1972-Raster-MTT (vereinfachte Eigenimplementierung)",
 
     // Prognosehorizonte in Stunden (Spezifikation 2.3)
@@ -227,8 +237,16 @@
       // SEIT 0.4.0 NUR NOCH ERSATZWERT: Die Bereitschaft wird aus der geschätzten Anfahrt der Fahrzeuge
       // (PARAMS.anfahrt) berechnet. 30 min gelten nur, wenn kein Fahrzeug eine Wachenkoordinate hat.
       anfahrtMin: 30,
-      // Annahme: Aufbau einer Riegelstellung (Schlauchleitungen, Stellung beziehen) (min), offen
-      setupMin: 45,
+      // Aufbau einer Riegelstellung (Schlauchleitungen, Stellung beziehen) in min.
+      // FESTLEGUNG AUFTRAGGEBER 29.11.2026: 20 min (Schnellangriff, kurze Schlauchstrecke).
+      // Überholt: 45 min (Annahme bis 0.9.0, nicht abgestimmt).
+      // WICHTIG, kein Doppelansatz: Für die Fahrzeuge der eigenen Wehr gilt im Gemeindegebiet die
+      // Bereitschaftsvorgabe bereitschaftEigeneWehr (25/40 min GESAMT inkl. Ausrücken, Anfahrt UND
+      // Aufbau). Dispatch.readiness() gibt dort den Vorgabewert unverändert zurück und addiert
+      // setupMin NICHT (js/dispatch.js, Zweig `if (own) { if (teil && teil.teil) ... }`). setupMin
+      // wird nur addiert, wo keine Vorgabe greift: Fahrzeuge anderer Kommunen und Einsatzort
+      // außerhalb des Gemeindegebiets. Siehe docs/assumptions.md.
+      setupMin: 20,
       // Annahme: Aufbau Objektschutz (kürzere Leitungen am Objekt) (min), offen
       objectSetupMin: 15,
       // Annahme: Sicherheitspuffer Fahrzeugstandort: früheste Ankunft der Front (einzelner Lauf) muss
@@ -237,8 +255,11 @@
       // Annahme: Mindestabstand Fahrzeug zum "möglich"-Bereich 1 h (m)
       vehicleMinDistM: 100,
       // --- Riegellinien ---
-      // Annahme: Mindest-Wirkzeit an der Linie nach Einsatzbereitschaft (min). Geprüft wird gegen die
-      // "möglich"-Zone zum Zeitpunkt Bereitschaft + Wirkzeit (75 + 30 = 105 min). 0 = nur Bereitschaft.
+      // Mindest-Wirkzeit an der Linie nach Einsatzbereitschaft (min). Geprüft wird gegen die
+      // "möglich"-Zone zum Zeitpunkt Bereitschaft + Wirkzeit. 0 = nur Bereitschaft.
+      // AM 29.11.2026 VOM AUFTRAGGEBER AUSDRÜCKLICH BESTÄTIGT: 30 min bleiben unverändert.
+      // (Mit setupMin 20 statt 45 liegt der Prüfzeitpunkt damit früher, die Prüfung selbst ist
+      // unverändert streng: die Linie muss zum Zeitpunkt Bereitschaft + 30 min außerhalb liegen.)
       lineMinLeadMin: 30,
       // Annahme: Mindestabstand jeder Linienzelle zur "möglich"-Zone zum Prüfzeitpunkt (m)
       lineClearanceM: 50,
@@ -260,14 +281,25 @@
         forest_edge_broadleaf: 0.4,
       },
       // --- Fahrzeugzuordnung ---
-      // Annahme: wirksamer Linienabschnitt je Löschfahrzeug (m), z. B. Schlauchleitung nach beiden Seiten
-      // vom Standort; Anzahl Fahrzeuge je Linie = Linienlänge / Abschnitt (aufgerundet)
-      sectionPerVehicleM: 300,
-      maxVehiclesPerLine: 4,
+      // Wirksamer Linienabschnitt je Löschfahrzeug (m), z. B. Schlauchleitung nach beiden Seiten
+      // vom Standort; Anzahl Fahrzeuge je Linie = Linienlänge / Abschnitt (aufgerundet).
+      // FESTLEGUNG AUFTRAGGEBER 29.11.2026: 100 m. Überholt: 300 m (Annahme bis 0.9.0).
+      sectionPerVehicleM: 100,
+      // Obergrenze Fahrzeuge je Linie. ABGELEITET aus der Festlegung vom 29.11.2026, keine eigene
+      // Festlegung des Auftraggebers: Mit 300 m je Fahrzeug und 4 Fahrzeugen konnte eine Linie bis
+      // 4 × 300 m = 1.200 m besetzt werden. Bei 100 m je Fahrzeug deckt derselbe Deckel nur noch
+      // 4 × 100 m = 400 m – die App hätte eine Abdeckung behauptet, die es nicht gibt. 12 hält die
+      // bisher erreichbare Linienlänge: 12 × 100 m = 1.200 m. Längere Linien bleiben unvollständig
+      // besetzt; die Lücke wird als Warnung ausgegeben (js/suggest.js, Hinweis „Lücke“), nicht
+      // weggerechnet. Mit der Feuerwehr zu klären: Personalbedarf von 12 Fahrzeugen je Linie.
+      maxVehiclesPerLine: 12,
       // ANNAHME (0.4.2, NICHT fachlich belegt): sind nach der Grundbesetzung (Linienlänge / sectionPerVehicleM)
-      // noch rechtzeitig einsatzbereite Löschfahrzeuge übrig, wird die Linie bis maxVehiclesPerLine dichter
-      // besetzt (Verstärkung/Ablösung), statt die Fahrzeuge als Reserve zu parken. Mit der Feuerwehr klären:
-      // wirksamer Abschnitt je Fahrzeug und sinnvolle Mindestbesetzung je Linie (offen).
+      // noch rechtzeitig einsatzbereite Löschfahrzeuge übrig, werden offen gebliebene Abschnitte
+      // nachbesetzt (Verstärkung/Ablösung), statt die Fahrzeuge als Reserve zu parken.
+      // GEÄNDERT in 0.9.1: Die Nachbesetzung geht nur noch bis zur Grundbesetzung der Linie
+      // (Linienlänge / sectionPerVehicleM), nicht mehr bis maxVehiclesPerLine. Mit 100 m je Fahrzeug
+      // und Deckel 12 hätte die alte Regel 12 Fahrzeuge auf eine 250 m lange Linie gestellt.
+      // Mit der Feuerwehr klären: wirksamer Abschnitt je Fahrzeug und Ablösungsbedarf (offen).
       lineReinforceToMax: true,
       // ANNAHME (0.4.2): zweite Riegelstellung (Auffanglinie) für die ZWEITE Bereitschaftsstufe, wenn
       // Fahrzeuge für die vorderste Linie zu spät einsatzbereit sind (z. B. Löschzug im anderen Gemeindeteil:
@@ -311,18 +343,44 @@
     safearea: {
       // Flammenlänge: Abbrandzeit t_res = 384/sigma (min, zu prüfen), Byram (1959) metrisch nach Alexander (1982)
       residenceTimeConst: 384, byramA: 0.0775, byramB: 0.46,
-      // Soll-Radius: 4 x Flammenlänge, mindestens 10 m Radius (= 20 m Breite) – Butler & Cohen (1998)
-      ssdFlameFactor: 4, minSsdM: 10,
-      // Hang-/Windzuschlag Δ = (1 + 7,5·tan) · (1 + 0,6·u/16,09 km/h), begrenzt auf 10 (ANNAHME, interpoliert)
+
+      // ---- Soll-Radius = ssdFlameFactor x Flammenlänge x Δ, mindestens minSsdM ----
+      // ssdFlameFactor ist die EINZIGE MASSGEBLICHE STELLE für den Faktor im ganzen Projekt.
+      // js/safearea.js enthält die Zahl bewusst NICHT mehr; SafeArea.DEFAULTS.ssdFlameFactor liest
+      // sie über einen Getter von hier. Wer den Faktor ändert, ändert ihn nur hier.
+      //
+      // FESTLEGUNG DES AUFTRAGGEBERS VOM 29.11.2026: 6 x Flammenlänge.
+      // Überholt: 4 x Flammenlänge (Butler & Cohen 1998, verwendet bis Version 0.9.0).
+      // Gestützt auf Page & Butler (2017), Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213:
+      // die empirische Auswertung von Entrapments hält die Vierfach-Regel für ZU KLEIN; 6 ist die
+      // Untergrenze des dort berichteten Bereichs. ES GIBT WEITERHIN KEINE BELEGTE DEUTSCHE VORGABE
+      // MIT ZAHLEN – die deutschen Regelwerke (LACES, Taschenkarte 423 SFS Bayern, Fachinfo 312)
+      // beschreiben den Sicherheitsbereich nur qualitativ.
+      ssdFlameFactor: 6,
+      // Mindestradius 10 m (= 20 m Breite) – Butler & Cohen (1998): „die meisten Sicherheitsflächen
+      // müssen breiter als 20 m sein“. WANDERT NICHT MIT: eigenständige untere Schranke aus derselben
+      // Quelle, kein Vielfaches der Flammenlänge. Sie greift nur bei sehr kleinen Flammenlängen und
+      // wird durch den größeren Faktor seltener bindend, nicht falsch.
+      minSsdM: 10,
+      // Hang-/Windzuschlag Δ = (1 + 7,5·tan) · (1 + 0,6·u/16,09 km/h), begrenzt auf 10 (ANNAHME, interpoliert).
+      // WANDERT NICHT MIT: Δ stammt aus Butlers Regel SSD = 8 · Δ · Vegetationshöhe und ist von der
+      // Wahl des Flammenlängen-Faktors unabhängig; der NWCG-Bereich 1–10 gilt unverändert.
       deltaSlopePerTan: 7.5, deltaWindPerRef: 0.6, windRefKmh: 16.09344, deltaMax: 10,
       // Zuschlag 10 ft je 20 Einsatzkräfte, 5 ft je Fahrzeug (USFS-Zusammenfassung 2019, Primärabgleich offen)
       addPer20PersonsM: 3.048, addPerVehicleM: 1.524, defaultPersons: 9, defaultVehicles: 1,
+      // ab 70 % des Soll-Radius „bedingt geeignet“ (ANNAHME). WANDERT MIT, weil relativ zum
+      // Soll-Radius definiert: mit 6 x statt 4 x steigt auch die Schwelle für „bedingt“ automatisch.
       conditionalFactor: 0.7,
-      // Kandidatensuche (alles ANNAHME)
+      // Kandidatensuche (alles ANNAHME).
+      // minAreaCells WANDERT NICHT MIT: das ist nur ein Vorfilter der Komponentensuche (kleiner als
+      // 4 Zellen = 2.500 m² wird nicht bewertet), keine Sicherheitsprüfung. Eine Erhöhung würde
+      // kleine Flächen VERSCHWINDEN lassen statt sie als „ungeeignet“ zu melden – das wäre eine
+      // Abschwächung der Prüfung. Zu kleine Flächen erscheinen weiter mit Status „ungeeignet“.
       minAreaCells: 4, maxAreas: 12, maxAreaDistM: 3000, blackAfterMin: 30, edgeShareMin: 0.05,
       // Fluchtwege (Fahrzeuggeschwindigkeiten OHNE BELEG, Fußweg nach Tobler 1993)
       roadKmh: 40, trackKmh: 20, slopeSlowK: 4, footOffPath: 0.6, reactionMin: 2, maxRouteMin: 60,
-      // Warnung (ANNAHME)
+      // Warnung (ANNAHME). WANDERT NICHT MIT: „knapp“/„kritisch“ bewerten die FLUCHTZEIT gegen die
+      // Ankunft der „möglich“-Front, nicht die Größe der Fläche. Der Soll-Radius geht dort nicht ein.
       bufferMin: 15, warnReserveMin: 10,
     },
   };

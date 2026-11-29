@@ -5,18 +5,27 @@
  * Fluchtweg dorthin mit geschätzter Zeit angeben und warnen, wenn die Fluchtzeit plus
  * Sicherheitspuffer größer ist als die Zeit, bis die „möglich“-Front den Standort erreichen kann.
  *
+ * SICHERHEITSABSTAND (Stand 0.9.1): Der Soll-Radius wird mit dem 6-FACHEN der Flammenlänge
+ * bemessen – FESTLEGUNG DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026,
+ * gestützt auf Page & Butler (2017). Die bis 0.9.0 verwendete Vierfach-Regel (Butler & Cohen 1998)
+ * gilt nach dieser Arbeit als zu klein. Der Faktor steht ausschließlich in js/params.js
+ * (PARAMS.safearea.ssdFlameFactor); dieses Modul liest ihn von dort.
+ * ES GIBT WEITERHIN KEINE BELEGTE DEUTSCHE VORGABE MIT ZAHLEN.
+ *
  * FACHLICHE GRUNDLAGE (Belege siehe ASSUMPTIONS.md; alles andere ist ausdrücklich Annahme):
  *  - Butler & Cohen (1998), Int. J. Wildland Fire 7(2):73–77 (doi:10.1071/WF9980073):
  *    Strahlungsmodell, Grenzwert 7,0 kW/m² (Verbrennung 2. Grades an unbedeckter Haut in < 90 s);
- *    Faustregel Radius der Sicherheitsfläche >= 4 x maximale Flammenhöhe; die meisten Flächen
- *    müssen breiter als 20 m sein. Gilt für EBENES Gelände ohne Wind.
+ *    Faustregel Radius der Sicherheitsfläche >= 4 x maximale Flammenhöhe (SEIT 0.9.1 NICHT MEHR
+ *    MASSGEBLICH, siehe oben); die meisten Flächen müssen breiter als 20 m sein (daraus minSsdM,
+ *    weiter gültig). Gilt für EBENES Gelände ohne Wind.
  *  - Butler (2014), Int. J. Wildland Fire 23(3):295–308 (doi:10.1071/WF13021): Überblick,
  *    Forschungsbedarf; daraus abgeleitete, vom Autor selbst als VORLÄUFIG bezeichnete Regel
  *    SSD = 8 * Δ * H_Vegetation mit einem Hang-/Wind-Faktor Δ aus einer Tabelle (Δ zwischen 1 und
  *    10; Butler hält 1 bis 5 für wahrscheinlicher). Die Tabelle selbst lag hier NICHT vor.
  *  - Page & Butler (2017), Int. J. Wildland Fire 26:655–667 (doi:10.1071/WF16213): empirisch aus
  *    Entrapments; ohne Feuerschutzzelt und bei Hang < 25 % rund 20–50 m bei Flammen unter 10 m,
- *    darüber das 1- bis 4-fache der Flammenhöhe (Timber/Brush/Grass).
+ *    darüber das 1- bis 4-fache der Flammenhöhe (Timber/Brush/Grass). Die Arbeit hält die
+ *    Vierfach-Regel für ZU KLEIN; sie ist die Grundlage der Festlegung 6 x Flammenlänge.
  *  - Byram (1959), metrische Form nach Alexander (1982): Flammenlänge L[m] = 0,0775 * I[kW/m]^0,46.
  *  - Tobler (1993) Hiking Function: v = 6 * exp(-3,5 * |s + 0,05|) km/h, abseits der Wege * 3/5.
  *  - LACES (Lookout, Anchor point, Communication, Escape route, Safety zone) ist in Deutschland
@@ -44,7 +53,9 @@
     byramA: 0.0775, byramB: 0.46, // Byram (1959), metrisch nach Alexander (1982)
 
     // --- Sicherheitsabstand (Safe Separation Distance) ---
-    ssdFlameFactor: 4,  // Butler & Cohen (1998)
+    // ssdFlameFactor steht hier ABSICHTLICH NICHT: einzige maßgebliche Stelle ist
+    // PARAMS.safearea.ssdFlameFactor in js/params.js (Festlegung Auftraggeber 29.11.2026: 6 x
+    // Flammenlänge). DEFAULTS.ssdFlameFactor liest den Wert unten über einen Getter von dort.
     minSsdM: 10,        // Butler & Cohen (1998): Flächen müssen breiter als 20 m sein -> Radius 10 m
     // Hang-/Windzuschlag Δ. ANNAHME: Δ = Δ_Hang * Δ_Wind, linear interpoliert über zwei Stützstellen
     // aus der USFS-Zusammenfassung zu Butlers Regel (20 % Hang + 10 mph Wind -> Δ = 4; über 40 % Hang
@@ -81,6 +92,21 @@
     warnReserveMin: 10,      // ANNAHME: unter 10 min Reserve = „knapp“
   };
 
+  /**
+   * Faktor für den Sicherheitsabstand: ausschließlich aus PARAMS.safearea.ssdFlameFactor
+   * (js/params.js). Dieses Modul hält die Zahl NICHT selbst, damit es genau eine maßgebliche
+   * Stelle gibt. js/params.js wird im Loader (index.html) und in den Tests vor js/safearea.js
+   * geladen; fehlt der Wert, bricht params() mit einer deutlichen Meldung ab, statt still mit
+   * einem zweiten, womöglich veralteten Wert zu rechnen.
+   */
+  Object.defineProperty(DEFAULTS, "ssdFlameFactor", {
+    enumerable: true,
+    get() {
+      const s = root.PARAMS && root.PARAMS.safearea;
+      return s ? s.ssdFlameFactor : undefined;
+    },
+  });
+
   /** Kandidatentypen: Brandlast auf der Fläche entscheidet über die erreichbare Höchstbewertung. */
   const TYPES = {
     gewaesser:  { label: "Gewässer",            brandlast: false, befahrbar: false, osm: "natural=water / landuse=reservoir|basin" },
@@ -103,7 +129,11 @@
   const de = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
 
   function params(P) {
-    return Object.assign({}, DEFAULTS, (P && P.safearea) || {});
+    const s = Object.assign({}, DEFAULTS, (P && P.safearea) || {});
+    if (!Number.isFinite(s.ssdFlameFactor)) {
+      throw new Error("js/safearea.js: PARAMS.safearea.ssdFlameFactor fehlt. js/params.js muss vor js/safearea.js geladen sein (einzige maßgebliche Stelle für den Faktor).");
+    }
+    return s;
   }
 
   // ------------------------------------------------------------------ Flammenlänge
@@ -179,6 +209,7 @@
   /**
    * Erforderlicher Radius der Rückzugsfläche.
    * SSD = max(minSsdM, ssdFlameFactor * Flammenlänge * Δ), dazu Zuschlag für Personal und Fahrzeuge.
+   * ssdFlameFactor = 6 (Festlegung Auftraggeber 29.11.2026, einzige Stelle: js/params.js).
    */
   function requiredRadius(flameM, slopeTan, windKmh, opt = {}, sp) {
     const s = params(sp);
@@ -623,7 +654,7 @@
     const drv = osm && osm.drivable ? osm.drivable : null;
 
     // Ziele sind NICHT die ganze Fläche, sondern ihr Kernbereich: Zellen mit ausreichendem Abstand
-    // zum Flächenrand (dort ist der Sicherheitsabstand nach Butler & Cohen eingehalten).
+    // zum Flächenrand (dort ist der Soll-Radius nach PARAMS.safearea.ssdFlameFactor eingehalten).
     // Für Fahrzeuge zählen nur befahrbare Flächentypen, zu Fuß alle.
     const targetsVeh = [], targetsFoot = [];
     const areaOf = new Int32Array(grid.nx * grid.ny).fill(-1);
@@ -813,6 +844,7 @@
         osm: !!inp.osm, dem: !!inp.grid.elev, positions: (inp.positions || []).length,
         version: "0.1.0-safearea",
         quellen: [
+          `Sicherheitsabstand ${s.ssdFlameFactor} x Flammenlänge: Festlegung des Auftraggebers vom 29.11.2026, gestützt auf Page & Butler (2017); die frühere Vierfach-Regel (Butler & Cohen 1998) gilt dort als zu klein. Keine belegte deutsche Vorgabe mit Zahlen.`,
           "Butler & Cohen (1998), Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073",
           "Butler (2014), Int. J. Wildland Fire 23(3):295–308, doi:10.1071/WF13021",
           "Page & Butler (2017), Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213",
