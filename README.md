@@ -49,7 +49,7 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 
 1. Beim Start die Modellgrenzen bestätigen (einmal je Sitzung, wird protokolliert).
    **Suchfeld oben links** in der Werkzeugleiste: Ortsteil, Straße, Adresse mit Hausnummer, Rettungspunkt-Nummer oder Koordinate eingeben (siehe Abschnitt „Suche“).
-2. **Brandfläche zeichnen**: Eckpunkte antippen, „Fläche fertig“. Punkte bleiben verschiebbar. Alternativ **Zündpunkt + Radius**. „Mein Standort“ zentriert per GPS (nur nach Einwilligung, nur lokal).
+2. **Brandfläche zeichnen**: Eckpunkte antippen, „Fläche fertig“. Punkte bleiben verschiebbar. Alternativ **Zündpunkt + Radius**. Zum Anfahren eines Orts die **Ortssuche** über der Karte nutzen.
 3. **Wetter laden** (Open-Meteo) oder **Beispieldaten** (deutlich als fiktiv markiert). Unter „Werte vor Ort überschreiben“ alle Werte manuell setzen; überschriebene Werte sind mit * markiert.
    **Trockenheit / Vorgeschichte des Wetters (Abschnitt 2b, neu in 0.9.0)**: „Vorgeschichte laden“ holt 30–60 Tage Stundenwerte (Vorgabe 60, einstellbar) über einen zweiten Open-Meteo-Abruf und zeigt Trockenheitsampel, FWI-Einstufung, Zahl der ausgewerteten Vortage, Zeitstempel und Datenalter, ein Diagramm (Niederschlag je Tag, Brennstofffeuchte 1 h/10 h/100 h, letzte 7 Tage hervorgehoben) sowie unter „Kennzahlen und Rechenweg“ alle Zwischengrößen. Ohne Netz oder ohne Vorgeschichte wird **nichts erfunden**: die Feuchte bleibt bei der bisherigen Herleitung, das Unsicherheitsband wird verbreitert und der Rückfall steht im Ergebnis, im Protokoll und im Export. Siehe Abschnitt „Trockenheit und Vorgeschichte des Wetters“.
 4. Optional **OSM-Daten laden** (Brennstoff, Wege, Gewässer, Gebäude, Hydranten). Ohne OSM wird mit einem wählbaren Ersatz-Brennstoff ohne Barrieren gerechnet; das wird im Ergebnis angezeigt. Das **Geländemodell** (DGM, offline) wird beim Start automatisch geladen; Status im Abschnitt „Gelände & Brennstoff“. „Geländeschummerung anzeigen“ blendet eine offline berechnete Schummerung ein; im Ebenen-Menü gibt es zusätzlich die amtliche WMS-Schummerung (online).
@@ -65,6 +65,85 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.1
+
+Vier gemeldete **Fehler** behoben und zehn **Festlegungen des Auftraggebers vom 29.11.2026**
+umgesetzt. Alle Zahlen, Messwerte und Begründungen stehen in
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.1“.
+
+**Fehlerbehebungen**
+
+- **Der Kartenausschnitt bleibt stehen.** Bis 0.9.0 passte die App die Karte nach **jeder**
+  Neuberechnung neu ein (`renderOverlay`, `fitBounds`); wer hineingezoomt hatte und den Windpfeil
+  drehte, verlor die Ansicht. Automatisch gezoomt wird jetzt nur noch beim **Erstaufbau**, bei
+  einem **Treffer der Ortssuche** und beim **Klick auf einen Listeneintrag**. Dafür gibt es den
+  Knopf **„Auf Lage zoomen“** in der Werkzeugleiste; wächst die Prognose aus dem Ausschnitt heraus,
+  erscheint oben in der Karte ein dezenter Hinweis mit demselben Knopf – **kein Zwangszoom**.
+- **Wasserentnahmestellen erscheinen jetzt, wenn das Häkchen gesetzt ist.** Zwei Ursachen: Die
+  Marker wurden nur aus dem Ergebnis eines **Prognoselaufs** gebildet, nach „OSM laden“ blieb die
+  Ebene also leer; und es gab **zwei** Kartenebenen für dieselben Punkte, die beim Wechsel in den
+  Reiter „Wasser“ gegeneinander getauscht wurden und dabei das Häkchen des Anwenders überschrieben.
+  Beides behoben: **eine** Ebene „Wasserentnahmestellen“, gefüllt direkt aus den geladenen
+  OSM-Daten. Der Eintrag „Wasser: Entnahmestellen + Abnehmer (Modul)“ heißt jetzt
+  „Wasser: Abnehmer (Modul)“ und zeigt keine Entnahmestellen mehr.
+- **Die Kachelwarnung verschwindet wieder.** Der Zähler hing nur an den Hintergrundebenen; auf
+  „Ohne Hintergrund“ konnte er nie zurückgehen und die Kopfzeile warnte dauerhaft. Er folgt jetzt
+  den **tatsächlich sichtbaren** Kachelebenen einschließlich der Overlays.
+- **Der Grundschutz wird erst mit „Prognose berechnen“ gewählt.** Vorher stand kein
+  Grundschutzfahrzeug auf der Karte, in der Liste oder in den Vorschlägen – auch nicht ausgegraut.
+  Die Reihenfolge bleibt Einsatzaufgaben → Grundschutz → Verstärkung/Flanke → Bereitstellungsraum;
+  bei jeder Neuberechnung wird neu gewählt, nach „Fläche löschen“ verschwindet er wieder.
+
+**Festlegungen des Auftraggebers vom 29.11.2026**
+
+- **Knopf „Mein Standort“ ersatzlos entfernt** (Knopf, Klick-Handler, Geolocation-Aufruf, CSS,
+  Tests, Doku). Die Standortfunktion wird nirgends sonst gebraucht; zum Anfahren eines Orts dient
+  die Ortssuche.
+- **Sicherheitsabstand der Rückzugsflächen 4× → 6× Flammenlänge**, gestützt auf Page & Butler
+  (2017). Genau eine maßgebliche Stelle (`PARAMS.safearea.ssdFlameFactor`), ein Test hält den Wert
+  fest. **Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen.**
+- **Rollentrennung Lage / Wasserversorgung**: Ein Fahrzeug erscheint nur an **einer** Stelle
+  (`js/rollen.js`). Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung
+  unterbesetzt – n Fahrzeuge fehlen“ statt einer stillschweigend schwächeren Kette.
+- **Taktikwerte**: Linienabschnitt 300 → **100 m** je Fahrzeug, Aufbauzeit 45 → **20 min**,
+  Mindest-Wirkzeit **30 min unverändert**, Faltbecken **3 statt 1** gleichzeitige Einspeisestellen.
+  Abgeleitet: höchstens **12** statt 4 Fahrzeuge je Linie, damit die bisher erreichbare Linienlänge
+  von 1.200 m erhalten bleibt. Eine nicht durchgehend besetzte Linie wird mit der Länge der Lücke
+  gemeldet. **Befund: Mehr Fahrzeuge an der Front bringt das nicht** – begrenzend ist die
+  Bereitschaftsregel, nicht der Abschnitt je Fahrzeug (Zahlen in docs/assumptions.md).
+- **Wind-Bedienfeld ein- und ausklappbar** (613 → 272 px bei 854 px Kartenhöhe). Eingeklappt
+  bleiben Pfeil, Richtung, Stärke und die Kennzeichnung „manuell überschrieben“ sichtbar; **das
+  Drehen funktioniert eingeklappt** (Maus, Finger, Pfeiltasten). Zustand bleibt auf dem Gerät.
+- **Werkzeugleiste ein- und ausklappbar** (112 → 52 px bei 960 px Kartenbreite). **Das Suchfeld
+  bleibt sichtbar**, nur die Knöpfe klappen weg – im Einsatz wird am häufigsten gesucht. Zustand
+  bleibt auf dem Gerät.
+- **Startradius Zündpunkt: 10 m ergänzt**, mit Hinweis direkt an der Auswahl, dass die
+  Rechenauflösung 25 m beträgt und kleinere Werte auf eine ganze Rasterzelle aufgerundet werden.
+- **Fahrzeugnamen**: Ortsangaben mit großem Anfangsbuchstaben („LF 10 Ru-Winterscheid“ statt
+  „LF 10 ru-winterscheid“), Fahrzeugtyp-Kürzel unverändert. **Befund: Die Anzeigefelder in
+  `data/fahrzeuge.json` waren bereits korrekt** – kleingeschrieben sind dort nur die technischen
+  Kennungen, die an verbindliche Vorgaben gebunden sind und deshalb **nicht** umbenannt werden
+  dürfen. Die Kleinschreibung entstand in der Anzeige und ist jetzt an genau einer Stelle behoben
+  (`Dispatch.ortLabel`).
+- **Wassermarker mit Kurzwörtern** statt Buchstaben: `R` → **Riegel**, `O` → **Objekt**,
+  `P` → **Pumpe**, `V` → **Verstärker**, als abgerundete Beschriftungsfelder. Dazu die bisher
+  **ganz fehlende Legende** mit allen vier Rollen (dauerhaft im Reiter „Wasser“, auf der Karte
+  solange dieser Reiter offen ist) und ein Tooltip mit Rolle, Bedarf/Zulauf und Entfernung.
+- **Ortsnamen im Luftbild** als eigene, abschaltbare Ebene (Voreinstellung eingeschaltet) aus den
+  **eigenen Daten** (306 Ortslagen aus `data/suche-index.json`) – heller Textkern mit dunkler
+  Kontur, zoomabhängig, und sie weichen allen Einsatzbeschriftungen aus bzw. entfallen. Auf der
+  topografischen Karte treten sie automatisch zurück.
+
+**Messaufträge (nichts geändert)**
+
+- **Umbruchbreite der Reiterleiste**: Die Leiste bricht bei **jeder** Fensterbreite von 600 bis
+  2.200 px um; „Grenzen & Quellen“ steht immer in der zweiten Zeile. Ursache ist nicht die
+  Fensterbreite, sondern die feste Seitenleiste: 439 px verfügbar, 549 px nötig.
+- **Ring aus runden Symbolen um die Brandfläche**: Das sind die **24 verschiebbaren Eckpunkte**,
+  die „Zündpunkt + Radius“ erzeugt (`.vx-marker`, 34 × 34 px). Für eine von Hand gezeichnete Fläche
+  sind sie sinnvoll, für die generierte Kreisfläche sind sie ein **Darstellungsfehler**.
+  **Nicht behoben** – Behebung erst nach Rückmeldung.
 
 ## Änderungen in Version 0.9.0
 
@@ -290,12 +369,12 @@ prüfen – der Test „Einbindung: Pflicht-Attribution …“ vergleicht sie mi
   **Pendelverkehr**.
 - **Pendelverkehr**: Umlauf = Anfahrt + Füllen + Fahrt + Entleeren + Rüst- und Wartezeiten; 25 km/h auf der Straße,
   10 km/h auf Wald-/Wirtschaftswegen, Umwegfaktor 1,3. Warteschlangen (FIFO) an der Entnahmestelle (ein Füllplatz je
-  Hydrant, zwei an offenen Gewässern) **und am Becken (nur eine Einspeisestelle, siehe Annahmen)**.
+  Hydrant, zwei an offenen Gewässern) **und am Becken (drei gleichzeitige Einspeisestellen, Festlegung des Auftraggebers vom 29.11.2026; bis 0.9.0 eine)**.
 - **Fahrzeugauswahl**: Großtanker zuerst (TW/LTW/WLF oder ≥ 8.000 l), dann TLF, dann sonstige; innerhalb nach
   geschätzter Lieferleistung, dann Anfahrt. **Ausgeschlossen** (Vorgabe Auftraggeber): Fahrzeuge der Kommune
   Neunkirchen-Seelscheid, Pflichtfahrzeuge, Grundschutzfahrzeuge an den Gerätehäusern, Fahrzeuge ohne Löschwasser oder
   ohne bekannten Tank, Anfahrt über 90 min – und die Abnehmer selbst. Jeder Ausschluss steht mit Grund im Reiter.
-  Fahrzeuge im Bereitstellungsraum und die Vorschläge „Wasserversorgung“ bleiben verfügbar (Festlegung 0.6.0).
+  **Seit 0.9.1 (Festlegung Auftraggeber 29.11.2026, Rollentrennung): Fahrzeuge mit einer Rolle im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – sind hier gesperrt und werden mit ihrer Rolle als Grund genannt.** Bis 0.9.0 blieben Bereitstellungsraum und die Vorschläge „Wasserversorgung“ verfügbar; dasselbe Fahrzeug stand dann in zwei Rollen.
 - **Simulation**: 1-min-Schritte über 6 h, deterministisch (keine Zufallszahlen). Ergebnis: Füllstand, Zufluss und
   Verbrauch je Becken, Zustand und Ladung je Fahrzeug, Auslastung und Wartezeiten je Entnahmestelle, Kennzahlen im
   eingeschwungenen Zustand (letzte 60 min) und eine Engpassdiagnose im Klartext („Entnahmestelle X überlastet“,
@@ -307,10 +386,12 @@ prüfen – der Test „Einbindung: Pflicht-Attribution …“ vergleicht sie mi
 Vollständig mit Herkunft und Prüfstatus in [docs/assumptions.md](docs/assumptions.md), Abschnitt „Wasserversorgung“;
 jede Zahl steht in `js/water-params.js` (`PARAMS.wasser`).
 
-- **Nur ein Fahrzeug kann gleichzeitig in ein Becken einspeisen** (`becken.maxEntleerer: 1`). Das ist eine **Annahme**
-  und im Modell der **größte Engpass**: Im Entwurfsszenario des Moduls entfielen dadurch rund 23 % der Einsatzzeit der
-  Pendelfahrzeuge auf Wartezeit am Becken. Sind in der Praxis zwei Einspeisestellen möglich, ändert sich das Ergebnis
-  deutlich. **Vor weiterer Modellarbeit mit der Feuerwehr klären.**
+- **Drei Fahrzeuge können gleichzeitig in ein Becken einspeisen** (`becken.maxEntleerer: 3`) – **Festlegung des
+  Auftraggebers vom 29.11.2026**, überholt: 1 (Annahme bis 0.9.0, dort mit rund 23 % Wartezeitanteil der größte
+  modellierte Engpass). Gemessen in einer beckenbegrenzten Kontrolllage: Lieferung 813 → 1.200 l/min, Wartezeitanteil
+  am Becken 42,1 % → 11,6 %. In der synthetischen E2E-Lage bleibt die Wirkung aus, weil dort die **Entnahmestelle**
+  der Engpass ist (65–87 % Wartezeit) – nicht das Becken. Begrenzend ist dann zusätzlich das **Beckenvolumen**
+  (5.000 l), nicht die Zahl der Einspeisestellen.
 - **Becken ohne Abnehmer**: Die Dimensionierungsregel (Bedarf / 600 l/min je Gruppe) kann mehr Becken erzeugen, als die
   Zuordnung „Abnehmer → nächstes Becken“ nutzt. Solche Becken werden **nicht stillschweigend eingeplant**, sondern als
   **„Reservestandort“** gekennzeichnet (gestrichelt auf der Karte, eigener Hinweis in der Liste, `rolle` im Export);
@@ -741,7 +822,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt, Leaflet 1.9.4 lokal unter `vendor
 - **Raster** 25 m, Gebiet 10 × 10 km um den Brandschwerpunkt. Wege schmaler als eine Zelle werden nicht als Barriere gerechnet (konservativ), Straßen ab „residential“ und Flüsse schon (optimistisch).
 - **Ensemble**: 24 Läufe, Windrichtung ±25°, Windstärke ×0,75–1,35, Tote-Brennstoff-Feuchte ±2 %-Punkte, gleichverteilt; „wahrscheinlich“ ≥ 50 %, „möglich“ ≥ 10 % der Läufe.
 - **Vorschläge**: Riegel nur, wenn zum Prüfzeitpunkt (früheste Bereitschaft eines Löschfahrzeugs + Mindest-Wirkzeit 30 min; bis 0.3.0 pauschal 30 + 45 + 30 = 105 min) vollständig außerhalb der „möglich“-Zone (≥ 50 m Abstand), quer (≥ 45°) und vor der Front; Bewertung heuristisch (Barrieretyp, Vorlauf, Länge, Schutzwirkung, Lage, Abdeckung der Frontbreite). Fahrzeugstandorte: „möglich“-Front frühestens 60 min nach Bereitschaft, kein Lauf vor der Bereitschaft, ≥ 100 m vom 1-h-Bereich. Anfahrt anderer Kommunen ist eine **entfernungsbasierte Schätzung** (kein Routing), keine Rückzugswege.
-- **Wasserversorgung** (0.6.0, Reiter „Wasser“): Simulation mit Annahmen, keine Einsatzplanung. Keine Routen (Luftlinie × 1,3), keine Pumpenkennlinien (fest 8 bar), kein Löschwasserkataster (Ergiebigkeiten sind Annahmen, OSM-Punkte ungeprüft), **nur eine Einspeisestelle je Becken** (Annahme, größter Engpass im Modell), kein Personal-/Ablöseplan über 6 h hinaus, Untergrund und Platzbedarf der Faltbehälter nicht geprüft. Becken ohne zugeordneten Abnehmer werden als „Reservestandort“ gekennzeichnet und nicht eingeplant. Ohne OSM-Daten keine Entnahmestellen (es werden keine erfunden) und keine Befahrbarkeitsprüfung.
+- **Wasserversorgung** (0.6.0, Reiter „Wasser“): Simulation mit Annahmen, keine Einsatzplanung. Keine Routen (Luftlinie × 1,3), keine Pumpenkennlinien (fest 8 bar), kein Löschwasserkataster (Ergiebigkeiten sind Annahmen, OSM-Punkte ungeprüft), **drei Einspeisestellen je Becken** (Festlegung Auftraggeber 29.11.2026; bis 0.9.0 eine), kein Personal-/Ablöseplan über 6 h hinaus, Untergrund und Platzbedarf der Faltbehälter nicht geprüft. Becken ohne zugeordneten Abnehmer werden als „Reservestandort“ gekennzeichnet und nicht eingeplant. Ohne OSM-Daten keine Entnahmestellen (es werden keine erfunden) und keine Befahrbarkeitsprüfung.
 - **Darstellung**: Konturen sind eine Glättung des 25-m-Rasters. Flächenabweichung zur Rasterfläche in den Tests ≤ 3 % für Flächen ab 100 Zellen (6,25 ha); bei sehr kleinen Flächen (wenige Zellen) bis ca. 35 %, dann zeigt die Legende einen Hinweis (Rasteransicht prüfen).
 
 Alle Annahmen mit Werten: [docs/assumptions.md](docs/assumptions.md).
@@ -753,7 +834,7 @@ Die Grenze der früheren Gemeinden Neunkirchen und Seelscheid (Zusammenschluss 1
 ## Nicht umgesetzt
 
 - Routing und echte Anfahrtszeiten (OSRM/Valhalla/GraphHopper), fahrzeugtypabhängige Wegeinschränkungen. Anfahrt nur entfernungsbasiert geschätzt; auch der Pendelverkehr der Wasserversorgung rechnet mit Luftlinie × 1,3 und angenommenen Geschwindigkeiten (25 km/h Straße, 10 km/h Waldweg).
-- Wasserversorgung **ab 0.6.0 simuliert** (Becken, Förderstrecke mit Höhenprofil und Verstärkerpumpen, Pendelverkehr mit Warteschlangen, Engpassdiagnose), aber **ohne** Löschwasserkataster, Pumpenkennlinien, zwei parallele B-Leitungen, Personal-/Ablöseplan, Verfügbarkeit und Transport der Faltbehälter und ohne Rückwirkung der Entnahme auf das Trinkwassernetz. Die Zahl der Einspeisestellen je Becken (derzeit 1) ist unbestätigt.
+- Wasserversorgung **ab 0.6.0 simuliert** (Becken, Förderstrecke mit Höhenprofil und Verstärkerpumpen, Pendelverkehr mit Warteschlangen, Engpassdiagnose), aber **ohne** Löschwasserkataster, Pumpenkennlinien, zwei parallele B-Leitungen, Personal-/Ablöseplan, Verfügbarkeit und Transport der Faltbehälter und ohne Rückwirkung der Entnahme auf das Trinkwassernetz. Die Zahl der Einspeisestellen je Becken ist seit 0.9.1 eine Festlegung des Auftraggebers (3).
 - Offline/PWA (Service Worker, Kachel-Cache, vorab gepacktes Datenpaket). Vorbereitet: keine CDN-Abhängigkeit, Rechnung clientseitig, letzte Wetterdaten im lokalen Speicher, Geländemodell und Schummerung als lokale Datei (`data/dgm25.*`).
 - ATKIS/Forstdaten, CORINE. Vektorielle Wind-Hang-Kombination. Massenkonsistentes Windfeld (WindNinja, Phase 3).
 - DWD Open Data und DWD-Waldbrandgefahrenindex; automatischer Quellen-Fallback zwischen zwei Wetterquellen.

@@ -30,9 +30,9 @@ fachlich bestätigt ist.
 | Barrieren | Straßen `motorway` … `residential`, Bahn, Fluss/Kanal | nicht brennbar, kein Überspringen | Annahme (optimistisch) |
 | Barrieren | `track`, `path`, Bach | keine Barriere im Modell, nur Riegelkandidat | Annahme (konservativ) |
 | Vorschläge | Anfahrt `anfahrtMin` | 30 min, seit 0.4.0 **nur Ersatzwert** (kein einplanbares Fahrzeug; Pflichtfahrzeug ohne schätzbare Anfahrt) | Annahme |
-| Vorschläge | Aufbauzeit Riegel `setupMin` | 45 min (unverändert) | Annahme, offen (Feuerwehr) |
+| Vorschläge | Aufbauzeit Riegel `setupMin` | **20 min** (Schnellangriff, kurze Schlauchstrecke) | **Festlegung Auftraggeber 29.11.2026** – überholt: 45 min (Annahme bis 0.9.0) |
 | Vorschläge | Einsatzbereitschaft / Prüfgrenze Riegel | früheste Bereitschaft eines geeigneten Löschfahrzeugs (`anfahrt.lineReadyVehicleRank` = 1) + Mindest-Wirkzeit; je Abschnitt Prüfung der Bereitschaft des zugeordneten Fahrzeugs; zweite Prüfgrenze für die nächste deutlich spätere Bereitschaft (z. B. 40 min) | **geändert in 0.4.0** (bis 0.3.0: pauschal 75 min) |
-| Vorschläge | Mindest-Wirkzeit `lineMinLeadMin` | 30 min: Prüfzeitpunkt für Linien = 75 + 30 = 105 min | **Annahme, neu**; ohne sie wären Linien möglich, an denen kein Fahrzeug sicher stehen kann (0 = nur Bereitschaft) |
+| Vorschläge | Mindest-Wirkzeit `lineMinLeadMin` | 30 min: Prüfzeitpunkt für Linien = Bereitschaft + 30 min | **am 29.11.2026 vom Auftraggeber ausdrücklich unverändert bestätigt**; ohne sie wären Linien möglich, an denen kein Fahrzeug sicher stehen kann (0 = nur Bereitschaft) |
 | Vorschläge | Linie gültig | alle Linienzellen außerhalb der „möglich“-Zone zum Prüfzeitpunkt, Abstand ≥ 50 m (`lineClearanceM`) | Annahme |
 | Vorschläge | „quer“ / „vor der Front“ | Winkel zur Hauptrichtung ≥ 45°; Linienmitte ≤ 60° neben der Hauptrichtung; jede Zelle in Ausbreitungsrichtung vor der Zone (Querstreifen ±50 m) | Annahme |
 | Vorschläge | im Ausbreitungsbereich | Linie höchstens 50 m von der 6-h-„möglich“-Zone; Verlängerung 150 m je Seite; Mindestlänge 100 m | Annahme |
@@ -42,7 +42,7 @@ fachlich bestätigt ist.
 | Vorschläge | Gewichte Riegelbewertung (nur gültige Linien) | Barrieretyp 1,0; Vorlauf 1,0; Länge −0,3; Schutz 0,8; Lage 0,8; quer 0,5; Abdeckung Frontbreite 1,5 | Annahme |
 | Vorschläge | Befahrbarkeit | Straßen und `track` grade1–3/ohne Angabe | Annahme, Waldwege vor Ort prüfen |
 | Fahrzeuge | Löschwasser | Riegel/Objektschutz/Pendel nur mit Tank > 0 (bzw. Löschfahrzeugtyp bei unbekanntem Tank); nie ELW, KdoW, MTF/MTW, DLK, GW, RW | Annahme |
-| Fahrzeuge | Abschnitt je Fahrzeug an der Linie `sectionPerVehicleM` | 300 m; Fahrzeuge je Linie = Länge / 300 m aufgerundet, max. 4, Standorte in Abschnittsmitte auf der brandabgewandten Seite, mind. 60 m auseinander | Annahme (Schlauchreserve beidseitig), offen |
+| Fahrzeuge | Abschnitt je Fahrzeug an der Linie `sectionPerVehicleM` | **100 m**; Fahrzeuge je Linie = Länge / 100 m aufgerundet, höchstens `maxVehiclesPerLine` = **12** (abgeleitet: 12 × 100 m = 1.200 m wie bisher 4 × 300 m), Standorte in Abschnittsmitte auf der brandabgewandten Seite, mind. 60 m auseinander | **Festlegung Auftraggeber 29.11.2026** (100 m) – überholt: 300 m / max. 4 (Annahme bis 0.9.0). Der Deckel 12 ist **abgeleitet**, nicht festgelegt |
 | Fahrzeuge | Reihenfolge der Aufgaben | R1-Abschnitte → Objektschutz je bedrohter Bebauung (nach Bedrohungszeit, max. 4) → R2/R3-Abschnitte → Wasserversorgung je Linie | Annahme |
 | Fahrzeuge | bedrohte Bebauung | OSM-Gebäude/Wohnflächen ≤ 50 m von der 6-h-„möglich“-Zone; Lücken ≤ 100 m = ein Objekt; 1 Fahrzeug je Objekt; Aufbau Objektschutz 15 min | Annahme |
 | Fahrzeuge | Wasserversorgung | Entnahmestelle ≤ 300 m von der Linienmitte: Schlauchleitung (Hinweis); sonst 1 Fahrzeug (größter Tank) für Pendelverkehr | Annahme |
@@ -292,7 +292,7 @@ kennzeichnet sie (gestrichelter Rand, „?“, Tabellenspalte). Verifiziert sind
 | Parameter | Wert | Status | Bemerkung |
 |---|---|---|---|
 | Volumen | 5.000 l | `[V]` | Faltbehälter laut Auftrag |
-| **Einspeisestellen je Becken** | **1** | **`[A]`** | **Größter Engpass im Modell**: Im Entwurfsszenario des Moduls entfielen dadurch ca. 23 % der Einsatzzeit der Pendelfahrzeuge auf Wartezeit am Becken. Sind zwei gleichzeitige Einspeisungen möglich, ändert sich das Ergebnis deutlich. **Vor weiterer Modellarbeit mit der Feuerwehr klären.** |
+| **Einspeisestellen je Becken** | **3** | **`[V]`** | **Festlegung Auftraggeber 29.11.2026** – überholt: 1 (Annahme bis 0.9.0). Mit 1 Einspeisestelle entfielen im Entwurfsszenario ca. 23 % der Einsatzzeit der Pendelfahrzeuge auf Wartezeit am Becken. Gemessene Wirkung der Änderung: in einer beckenbegrenzten Kontrolllage (ein Abnehmer 1.200 l/min, drei Hydranten, acht TLF 4000) steigt die Lieferung von 813 auf 1.200 l/min (Deckung 68 % → 100 %), der Wartezeitanteil am Becken sinkt von 42,1 % auf 11,6 %. In der synthetischen E2E-Lage bleibt die Wirkung aus, weil dort die **Entnahmestelle** der Engpass ist (siehe Abschnitt „Neu in 0.9.1“). |
 | Aufbauzeit | 5 min ab Eintreffen des ersten zugeordneten Fahrzeugs | `[A]` | |
 | Becken je Gruppe | Bedarf / 600 l/min, aufgerundet, höchstens 4 | `[A]` | reine Dimensionierungsregel |
 | **Becken ohne Abnehmer** | als **„Reservestandort“** gekennzeichnet, **nicht eingeplant** | Festlegung 0.6.0 | Die Dimensionierungsregel kann mehr Becken erzeugen, als die Zuordnung „Abnehmer → nächstes Becken“ nutzt. Solche Becken erhalten keine Versorgung und keine Pendelfahrzeuge, erscheinen gestrichelt auf der Karte, mit eigenem Hinweis in der Liste und `rolle` im Export. **Ob sie aufgebaut werden, entscheidet die Einsatzleitung** (vorher wurden sie stillschweigend mitgeplant) |
@@ -407,7 +407,7 @@ NRW 2022 – beide nicht öffnbar).
 | Bezugsstunde der Flammenlänge | ungünstigste Wetterstunde im Prognosehorizont | Annahme (konservativ) |
 | Hang in der Flammenlänge | **nicht** berücksichtigt (Hang wirkt über Δ) | Annahme, vermeidet Doppelzählung |
 | Randbrennstoff | ungünstigste Klasse mit ≥ 5 % Anteil am Flächenumfang (`edgeShareMin`); bei Flächen mit eigener Brandlast zusätzlich die eigene Klasse | Annahme |
-| `ssdFlameFactor` | 4 | belegt (Butler & Cohen 1998), laut Page & Butler (2017) **eher zu klein** |
+| `ssdFlameFactor` | **6** | **Festlegung Auftraggeber 29.11.2026**, gestützt auf Page & Butler (2017) – überholt: 4 (Butler & Cohen 1998, bis 0.9.0), laut Page & Butler (2017) **zu klein**. Einzige maßgebliche Stelle: `PARAMS.safearea.ssdFlameFactor` in `js/params.js` |
 | `minSsdM` | 10 m Radius (= 20 m Breite) | belegt (Butler & Cohen 1998) |
 | `deltaSlopePerTan` | Δ_Hang = 1 + 7,5 · Steigung(tan), nur bergauf | **Annahme** (Interpolation, s. u.) |
 | `deltaWindPerRef` / `windRefKmh` | Δ_Wind = 1 + 0,6 · (Wind / 16,09 km/h) | **Annahme** (Interpolation, s. u.) |
@@ -479,12 +479,14 @@ einbeschriebene Kreis, nicht die Fläche in ha. Ziel der Fluchtwege ist der Kern
 ### Offene Fragen an die Feuerwehr (Rückzugsflächen)
 
 1. **Gibt es bei Ihnen eine Vorgabe mit Zahlen** zur Mindestgröße eines Sicherheitsbereichs (Dienstvorschrift,
-   Taschenkarte, Fachempfehlung)? Falls nein: wird die US-Regel (4 × Flammenlänge × Δ) als Arbeitsgrundlage akzeptiert?
+   Taschenkarte, Fachempfehlung)? **Antwort 29.11.2026: nein, es gibt keine deutsche Vorgabe mit Zahlen.** Der
+   Auftraggeber hat stattdessen **6 × Flammenlänge × Δ** festgelegt (Untergrenze aus Page & Butler 2017).
 2. Darf Δ wie hier interpoliert werden, oder wird **Butlers Originaltabelle** (IRPG bzw. Safety-Zone-App) beschafft und
    verbindlich hinterlegt? (Dringend: die Zahl geht linear in den Soll-Radius ein.)
-3. Soll der Soll-Radius dem Befund von **Page & Butler (2017)** folgen und über die Vierfach-Regel hinausgehen
-   (dort je Brennstofftyp 1–2-, 6–7- bzw. 12–16-fach)? Das würde die Flächen deutlich vergrößern und die meisten
-   Kandidaten auf „ungeeignet“ setzen.
+3. ~~Soll der Soll-Radius dem Befund von **Page & Butler (2017)** folgen und über die Vierfach-Regel hinausgehen?~~
+   **Entschieden am 29.11.2026: ja, Faktor 6** (Untergrenze des dort berichteten Bereichs 1–2-, 6–7- bzw.
+   12–16-fach). Offen bleibt, ob für Nadelwald/Kronenfeuer ein höherer Faktor gelten soll: auch 6 liegt noch am
+   unteren Rand. Gemessene Wirkung siehe Abschnitt „Neu in 0.9.1“.
 4. Ab wann gilt eine abgebrannte Fläche als Rückzugsfläche (hier 30 min nach Durchzug der Front)? Welche Rolle spielen
    Glutnester und Rückzündung?
 5. Welche **Geschwindigkeiten** sind im Rückzug realistisch – Wirtschafts-/Waldweg (hier 20 km/h), Straße (hier
@@ -720,3 +722,355 @@ verbreitert, und der Rückfall steht sichtbar im Bedienfeld, im Ergebnisblock, i
    echten Dienst prüfen.
 7. Soll die Vorgeschichte automatisch beim Start geladen werden (Datenvolumen im Feld) oder nur auf Knopfdruck?
 8. `past_days` > 92 Tage: Verhalten der API prüfen, sonst Archiv-API verwenden.
+
+---
+
+# Neu in 0.9.1: Festlegungen des Auftraggebers vom 29.11.2026 und die gemessene Wirkung
+
+Alle Werte dieses Abschnitts sind **Festlegungen des Auftraggebers (Feuerwehr Neunkirchen-Seelscheid) vom
+29.11.2026**, keine Literaturannahmen. Überholte Werte stehen mit Datum daneben. Die Messungen sind mit den
+echten Fahrzeugdaten (`data/fahrzeuge.json`, 150 Fahrzeuge, 93 Wachen) in zwei Lagen gerechnet:
+
+* **Lage 1** – 50,8705 N / 7,3120 O, Mischwald, Wind 225° / 12 km/h, Zündfläche r = 60 m, 12 Ensemble-Läufe
+* **Lage 2** – 50,8045 N / 7,3405 O, dichter Nadelwald, Wind 270° / 20 km/h, sonst gleich
+
+## Übersicht der Festlegungen
+
+| Nr. | Festlegung | Wert ab 0.9.1 | überholt (bis 0.9.0) | Ort im Code |
+|---|---|---|---|---|
+| F | Sicherheitsabstand Rückzugsflächen | **6 × Flammenlänge** | 4 × (Butler & Cohen 1998) | `PARAMS.safearea.ssdFlameFactor` |
+| G | Rollentrennung Lage / Wasserversorgung | ein Fahrzeug, eine Rolle | Doppelrolle möglich | `js/rollen.js` |
+| H | Linienabschnitt je Fahrzeug | **100 m** | 300 m | `PARAMS.suggestions.sectionPerVehicleM` |
+| H | Fahrzeuge je Linie (**abgeleitet**, nicht festgelegt) | **12** | 4 | `PARAMS.suggestions.maxVehiclesPerLine` |
+| H | Aufbauzeit nach Ankunft | **20 min** | 45 min | `PARAMS.suggestions.setupMin` |
+| H | Mindest-Wirkzeit an der Linie | 30 min (**unverändert bestätigt**) | 30 min | `PARAMS.suggestions.lineMinLeadMin` |
+| H | Einspeisestellen je Faltbecken | **3** | 1 | `PARAMS.wasser.becken.maxEntleerer` |
+| J | Startradius Zündpunkt | zusätzlich **10 m** wählbar | ab 25 m | `index.html`, `#sel-radius` |
+
+## F: Sicherheitsabstand 4 × gegen 6 × Flammenlänge – gemessen
+
+Soll-Radius = `ssdFlameFactor` × Flammenlänge × Δ, mindestens 10 m, zuzüglich Zuschlag für Personal und Fahrzeuge
+(9 Personen, 1 Fahrzeug):
+
+| Flammenlänge | 4 × (Lage 1) | 6 × (Lage 1) | 4 × (Lage 2) | 6 × (Lage 2) |
+|---|---|---|---|---|
+| 1 m | 10,0 m | 10,0 m | 10,0 m | 10,5 m |
+| 2 m | 11,6 m | 17,4 m | 14,0 m | 20,9 m |
+| 3 m | 17,4 m | 26,1 m | 20,9 m | 31,4 m |
+| 5 m | 28,9 m | 43,4 m | 34,9 m | 52,4 m |
+
+Bei 1 m Flammenlänge greift in Lage 1 noch der **Mindestradius 10 m** (`minSsdM`, Butler & Cohen 1998); er wandert
+bewusst nicht mit. Darüber wächst der Soll-Radius genau um den Faktor 6/4 = 1,5.
+
+**Wie viele Flächen bestehen die Prüfung?** In beiden Lagen wurde ohne OSM-Daten gerechnet; die Kandidatensuche
+findet dann nur die **abgebrannte Fläche** (eine Fläche), und diese besteht die Prüfung sowohl mit 4 × als auch mit
+6 ×, weil sie mit der Front mitwächst und ihr einbeschriebener Kreis deutlich über 52 m liegt.
+
+**Dieser Befund ist eine Grenze der Messung, kein Entlastungsbeweis.** Ohne Landnutzungsdaten gibt es keine
+Äcker, Wiesen, Parkplätze, Steinbrüche oder Gewässer zu bewerten, also auch keine kleinen Kandidaten, die an 6 ×
+scheitern könnten. Mit OSM-Daten ist genau das zu erwarten: eine Fläche mit 25 m einbeschriebenem Radius ist bei
+3 m Flammenlänge mit 4 × noch „geeignet“ (17,4 m) und mit 6 × nur noch „bedingt geeignet“ (26,1 m; Schwelle
+„bedingt“ = 70 % des Soll-Radius = 18,3 m), bei 5 m Flammenlänge mit 6 × „ungeeignet“. **Offen und vom
+Auftraggeber zu entscheiden:** ob in einer echten Lage mit OSM-Daten noch genug Flächen übrig bleiben. Die
+Messung ist mit geladenen OSM-Daten zu wiederholen; ein Agent ohne Netzzugang kann das nicht leisten.
+
+## H: Wirkung der Taktikwerte auf Front und Bereitstellungsraum – gemessen
+
+| Größe | Lage 1 vorher | Lage 1 nachher | Lage 2 vorher | Lage 2 nachher |
+|---|---|---|---|---|
+| Fahrzeuge insgesamt eingeplant | 13 | **11** | 14 | **15** |
+| davon an der Front (Riegel, Flanke, Objektschutz) | 7 | **5** | 8 | **9** |
+| davon im Bereitstellungsraum | 6 | 6 | 6 | 6 |
+| Riegelfahrzeuge | 5 | **3** | 5 | 5 |
+| Riegellinien | 2 | **1** | 2 | 2 |
+| Länge Linie 1 | 3.700 m | 3.700 m | 5.400 m | 5.400 m |
+| besetzt auf Linie 1 | 3 Fz = 900 m | 3 Fz = **300 m** | 3 Fz = 900 m | 3 Fz = **300 m** |
+| Lücke auf Linie 1 | 2.800 m | **3.400 m** | 4.500 m | **5.100 m** |
+
+**BEFUND 1 – die Festlegung „100 m je Fahrzeug“ bringt kein Fahrzeug zusätzlich an die Front.** Begrenzend ist
+nicht die Abschnittslänge, sondern die **Bereitschaft**: Ein Fahrzeug darf nur auf eine Linie, wenn es dort
+mindestens 30 min vor dem Eintreffen der „möglich“-Front löschbereit ist. In Lage 1 erreicht die Front die Linie
+nach 55 min, das Fahrzeug muss also nach 25 min löschbereit sein. Das schaffen genau **drei** Fahrzeuge: die drei
+Pflichtfahrzeuge des Gemeindeteils Seelscheid (Bereitschaftsvorgabe 25 min im eigenen Gemeindeteil). Das nächste
+Fahrzeug ist nach 34 min löschbereit und damit zu spät. Die Abschnittslänge ändert daran nichts – sie ändert nur,
+wie viele Abschnitte die App **ausweist**: 12 statt 4 und damit 9 statt 1 unbesetzte Abschnitte. Die Lücke wird
+seit 0.9.1 mit Zahlen gemeldet (`js/suggest.js`, Hinweis „Linie NICHT durchgehend besetzt“), die App behauptet
+keine Abdeckung, die es nicht gibt. **Die vom Auftraggeber beanstandete Ursache („nur zwei Fahrzeuge an der
+Front“) liegt in der Bereitschaftsregel 25/40 min gegenüber der Ankunftszeit der Front, nicht im wirksamen
+Abschnitt je Fahrzeug.**
+
+**BEFUND 2 – die Aufbauzeit 20 statt 45 min kostet in Lage 1 zwei Fahrzeuge an der Front.** Die Auffanglinie für
+die zweite Bereitschaftsstufe (Annahme seit 0.4.2) wird gegen die „möglich“-Zone zum Zeitpunkt der *zweiten*
+Bereitschaft geprüft. Mit 45 min Aufbau lag diese bei 59 min, die Zone war groß, die Auffanglinie lag weit genug
+hinter der ersten Linie (Mindestabstand `lineMinSeparationM`) und trug **2 Fahrzeuge: HLF 20 und LF 20 des
+Löschzugs Neunkirchen**. Mit 20 min Aufbau liegt die zweite Bereitschaft bei 33 min, die Zone ist kleiner, und
+jede gefundene Lage liegt zu nah an der ersten Linie – die App meldet „Keine zweite Riegelstellung … nur Lagen zu
+nah an der ersten Linie“. Die beiden Fahrzeuge des Löschzugs Neunkirchen (löschbereit 40 min) sind für die erste
+Linie weiterhin zu spät und verlieren damit ihre Aufgabe; sie erscheinen in der Begründung „Nicht benötigt“.
+**Die Sicherheitsprüfung ist unverändert streng – der Verlust ist keine Abschwächung, sondern deren Folge.**
+In Lage 2 (stärkerer Wind, längere Linien) tritt der Effekt nicht auf: dort bleiben beide Linien, die Front steigt
+von 8 auf 9. **Zu entscheiden:** ob 20 min Aufbau für alle Fahrzeuge gelten sollen oder nur für den eigenen
+Löschzug im eigenen Gemeindeteil, und ob die Auffanglinie weiter am Mindestabstand zur ersten Linie scheitern darf.
+
+**Zum Deckel `maxVehiclesPerLine` = 12:** Er ist **abgeleitet**, keine Festlegung. Mit 300 m je Fahrzeug deckten
+4 Fahrzeuge 1.200 m ab; 12 × 100 m hält diese Länge. Ohne die Anhebung hätte eine Linie nur noch 400 m abdecken
+können, und die App hätte für eine 3.700 m lange Linie eine Abdeckung behauptet, die es nicht gibt. In den
+gemessenen Lagen wird der Deckel **nicht erreicht** (3 von 12 Abschnitten besetzt); er ist derzeit also
+wirkungslos. **Mit der Feuerwehr zu klären:** Personalbedarf von 12 Fahrzeugen je Linie.
+
+**Zur Doppelzählung der Aufbauzeit (geprüft, keine Doppelzählung):** `Dispatch.readiness()` gibt für Fahrzeuge der
+eigenen Wehr im Gemeindegebiet den Vorgabewert 25 bzw. 40 min **unverändert** zurück – ab Alarm bis löschbereit,
+Aufbau enthalten; `setupMin` wird dort **nicht** addiert. Addiert wird er nur, wo keine Vorgabe greift (Fahrzeuge
+anderer Kommunen, Einsatzort außerhalb des Gemeindegebiets). Mit `setupMin` = 45 ergab die Rückrechnung der
+ausgewiesenen Anfahrtszeit (`readyMin − setupMin`) im Vorgabefall negative Werte (25 − 45 = −20 min); das ist in
+0.9.1 behoben (`js/suggest.js`, `anfahrtSource`). Ein Test hält die Regel fest
+(`tests/rollen.test.mjs`, „Aufbauzeit wird NICHT doppelt gerechnet“).
+
+## H: Pendelkette – Rollentrennung und drei Zuläufe getrennt ausgewiesen
+
+Die beiden Festlegungen wirken gegenläufig und sind deshalb **getrennt** gemessen:
+
+| Ursache | Wirkung auf die Pendelkette | Messung |
+|---|---|---|
+| Rollentrennung (G) – **senkt** | Fahrzeuge mit einer Rolle im Reiter „Lage“ (einschließlich Bereitstellungsraum) sind für die Wasserversorgung gesperrt; es stehen weniger Pendelfahrzeuge zur Verfügung | Reicht die Lieferung nicht, erscheint seit 0.9.1 die Warnung „Wasserversorgung unterbesetzt – n Fahrzeuge fehlen“ mit Soll, Ist, offener Menge und Lieferrate je Fahrzeug, statt stillschweigend einer schwächeren Kette (`tests/rollen.test.mjs`) |
+| Drei Zuläufe je Faltbecken – **hebt** | Wartezeit am Becken sinkt, Lieferung steigt | Beckenbegrenzte Kontrolllage (ein Abnehmer 1.200 l/min, drei Hydranten DN 150, acht TLF 4000): Lieferung **813 → 1.200 l/min** (Deckung 68 % → 100 %), Wartezeitanteil am Becken **42,1 % → 11,6 %** (`tests/water.test.mjs`, „Faltbecken: drei Zuläufe …“) |
+
+In der synthetischen E2E-Lage bleibt die Wirkung der drei Zuläufe aus, weil dort die **Entnahmestelle** der
+Engpass ist, nicht das Becken. Welche der beiden Festlegungen überwiegt, hängt damit von der Lage ab und ist keine
+feste Zahl.
+
+## N (Messauftrag): Ring aus runden Symbolen um die Brandfläche – Ursache
+
+**Es sind die verschiebbaren Eckpunkte der Brandfläche.** Die Funktion „Zündpunkt + Radius“ erzeugt die
+Brandfläche als Vieleck mit **genau 24** Eckpunkten (`js/app.js`, `setIgnitionPoint()` und der Kartenklick im Modus
+`point`: `Array.from({ length: 24 }, …)`). `drawPoly()` setzt an **jeden** Eckpunkt einen ziehbaren Marker
+`.vx-marker` – ein Kreis von 34 × 34 px, weiß mit 4 px rotem Rand (`css/app.css`). Bei 24 Eckpunkten auf einem
+Kreis ergibt das den beobachteten Ring aus „etwa 20 runden Symbolen“.
+
+**So gewollt ist nur der Zweck, nicht das Ergebnis.** Die Marker gibt es, damit eine von Hand gezeichnete Fläche
+nachträglich bearbeitet werden kann (3–8 Eckpunkte, dort sinnvoll). Für die generierte Kreisfläche sind sie ein
+**Darstellungsfehler**: Bei 50 m Radius liegen die 24 Punkte 13 m auseinander, bei 10 m Radius 2,6 m – die 34 px
+breiten Marker überdecken sich in jedem praktisch genutzten Maßstab vollständig und verdecken genau den Bereich,
+auf den es ankommt (Brandfläche und unmittelbare Umgebung). Zusätzlich stehen `.vx-marker` in `FIXED_SEL`
+(`js/app.js`), gelten also als unverschiebbar, und alle anderen Kartenbeschriftungen weichen ihnen aus.
+
+**Nicht behoben in 0.9.1** (Auftrag: Behebung erst nach Rückmeldung). Vorschlag zur Entscheidung: Eckpunktmarker
+nur bei von Hand gezeichneten Flächen zeigen, bei der generierten Kreisfläche stattdessen einen einzelnen
+Mittelpunktgriff mit Radiusanzeige; oder die Zahl der Eckpunkte vom Radius abhängig machen (bei 10 m genügen 8).
+
+## I: Wind-Bedienfeld ein-/ausklappbar – gemessene Höhen
+
+Festlegung des Auftraggebers vom 29.11.2026: Das Feld `.wb-wind` unten links verdeckte zu viel
+Karte. Eingeklappt bleiben **Pfeil, Richtung und Stärke** sichtbar, dazu die Kennzeichnung
+„manuell überschrieben“ und die Fortschrittsanzeige mit „Abbrechen“; ausgeklappt kommen
+Stärkeregler, die beiden Kästchen, „Zeitplan …“, „Zurück auf echtes Wetter“ und der Tastaturhinweis.
+
+| Fenster | Kartenhöhe | ausgeklappt | eingeklappt | Breite eingeklappt |
+|---|---|---|---|---|
+| 1400 × 950 | 854 px | 613 px | **272 px** (−56 %) | 212 px |
+| Tablet hoch 820 × 1180 | 684 px | 609 px | **252 px** (−59 %) | 212 px |
+
+Maßstab und Zoomknöpfe sind in beiden Zuständen frei und anklickbar (im E2E-Test mit
+`elementFromPoint` geprüft, nicht nur rechnerisch). Die Klappschaltfläche ist 52 px hoch, also über
+`--tap` (44 px). Der Zustand liegt im `localStorage` (`wb_wind_open`) und überlebt den
+Seitenneuaufbau.
+
+**Das Drehen funktioniert eingeklappt** – mit Pfeiltasten und mit Maus/Finger (gemessen: 245° →
+Pfeiltaste 250° → Ziehen 320°). Die Mitte des Pfeilfelds ist dabei absichtlich ein toter Bereich
+(`js/interaktion-ui.js`, `onDown`: `radiusPx < 6`), damit ein Tippen in die Mitte den Pfeil nicht
+springen lässt. **Die Kennzeichnung „manuell überschrieben“ bleibt eingeklappt sichtbar** (roter
+Rahmen und Fähnchen) – sicherheitsrelevant, sonst übersieht jemand, dass nicht mit echtem Wetter
+gerechnet wird.
+
+## L: Wassermarker mit Kurzwörtern – Überdeckungen gemessen
+
+Festlegung des Auftraggebers vom 29.11.2026: `R` → **Riegel**, `O` → **Objekt**, `P` → **Pumpe**,
+`V` → **Verstärker**. Umgesetzt als abgerundete Beschriftungsfelder im Stil der vorhandenen
+Fahrzeug- und Linienbeschriftungen (`.veh-marker`, `.line-label`); die Farbgebung bleibt
+(`--accent` für Abnehmer, `--w-hose` für Pumpen).
+
+**Überdeckungen in dichter Lage** (E2E-Testlage, Kartenausschnitt auf Brandfläche, Linien,
+Fahrzeuge, Becken und Entnahmestellen eingepasst):
+
+| Stand | Beschriftungen | Überdeckungen |
+|---|---|---|
+| Buchstaben, `.wcons`/`.wpump` in `FIXED_SEL` (bis 0.9.0) | 112 | 4 |
+| Kurzwörter, weiter in `FIXED_SEL` | 112 | **12** |
+| Kurzwörter in `LABEL_SEL`, Rang 3, ohne Ausblenden | 144 | **35** |
+| Kurzwörter in `LABEL_SEL`, Rang 3, **mit Ausblenden** (Stand 0.9.1) | 144 | **0** |
+
+**Antwort auf die Frage des Auftrags:** Nein, `.wcons`/`.wpump` gehören mit der neuen Breite
+**nicht mehr in `FIXED_SEL`**. Als unverschiebbare Hindernisse verdrängten 50–80 px breite Felder
+reihum die Fahrzeug- und Linienbeschriftungen (4 → 12 Überdeckungen). Sie stehen jetzt in
+`LABEL_SEL` mit dem **niedrigsten Vorrang (Rang 3)**: Sie weichen Fahrzeugen, Linien, Prüfgrenzen
+und Rettungspunkten aus und werden **ausgeblendet**, wenn kein freier Platz bleibt – dieselbe Regel
+wie bei den Rettungspunkt-Nummern und den Ortsnamen. In `FIXED_SEL` bleiben nur die punktgenauen
+Marker, deren Position selbst die Information ist (Eckpunkte der Brandfläche, Entnahmestellen,
+Becken).
+
+**WIRD DIE KARTE DADURCH UNÜBERSICHTLICHER? JA, im unmittelbaren Umfeld der Brandfläche.** Auf dem
+selbst angesehenen Bildschirmfoto stehen im Umkreis von rund 300 m um die Brandfläche bis zu sechs
+Felder „Riegel“ nebeneinander, weil jeder Riegelabschnitt ein eigener Abnehmer ist. Mit Buchstaben
+war derselbe Bereich ruhiger. Das Ausblenden bei Platzmangel begrenzt den Schaden, bedeutet aber,
+dass in genau diesem Bereich ein Teil der Abnehmer **keine** Beschriftung trägt.
+**Zu entscheiden:** ob die Abnehmer je Linie zu EINEM Marker zusammengefasst werden sollen
+(„Riegel R1 – 3 Abschnitte“) statt einer je Abschnitt. Das wäre die wirksame Abhilfe; sie ändert
+aber die Bedeutung des Markers und ist deshalb nicht ohne Rückmeldung umgesetzt.
+
+**Legende**: Es gab bis 0.9.0 **gar keine** Legende für die Wassermarker – deshalb konnte der
+Auftraggeber „R“ nirgends nachschlagen. Neu in 0.9.1: alle vier Rollen im Klartext, dazu
+Förderstrecke und Pendelroute. Sie steht **dauerhaft im Reiter „Wasser“** und zusätzlich auf der
+Karte, **solange dieser Reiter offen ist**. Grund für die Einschränkung auf der Karte: dauerhaft
+eingehängt wuchs der Legendenkasten (Prognose + Rückzugsflächen + Wasser) von 235 px auf **837 px**
+und verdeckte bei 854 px Kartenhöhe fast die ganze rechte Kartenseite – derselbe Fehler, den der
+Auftraggeber an Windfeld und Werkzeugleiste beanstandet hat. Der Kasten hat seit 0.9.1 zusätzlich
+eine Höhenschranke von 60 % der Kartenhöhe mit eigenem Rollbalken.
+Jeder Marker trägt außerdem einen **Tooltip mit Rolle im Klartext, Bedarf bzw. Zulauf in l/min und
+Entfernung** (Abnehmer: Entfernung zum Pufferbecken; Pumpen: Schlauchweg zur vorhergehenden Pumpe).
+
+## O: Ortsnamen im Luftbild – Entscheidung und Messung
+
+Festlegung des Auftraggebers vom 29.11.2026: Im Luftbild muss lesbar sein, welcher Ort zu sehen ist.
+
+**Entschieden: aus eigenen Daten** (`data/suche-index.json`, 306 Ortslagen aus dem Basis-DLM NRW),
+nicht über einen Beschriftungsdienst. Begründung:
+
+1. **Offline.** Die Daten liegen bereits lokal vor; die App bleibt ohne Netz vollständig benutzbar.
+   Für den Einsatz ist das der ausschlaggebende Punkt.
+2. **Volle Kontrolle über Schrift und Entzerrung.** Nur so lassen sich die Namen den
+   Einsatzbeschriftungen unterordnen (siehe unten). Ein Dienst liefert ein fertiges Bild.
+3. **Es gibt keinen geprüften transparenten WMS-Layer von Geobasis NRW.** `nw_dtk_col` ist deckend
+   und verdeckt das Luftbild vollständig – scheidet damit aus, wie im Auftrag vorgegeben.
+4. **Keine zweite Namensliste**: es sind dieselben Daten, die die Suche verwendet.
+
+**Lesbarkeit**: weißer Textkern mit dunkler Kontur (vier `text-shadow`-Richtungen), kein deckender
+Kasten. Selbst angesehen: auf hellem wie dunklem Untergrund lesbar. **Einschränkung der Prüfung:**
+Im Testlauf sind die Kacheldienste gesperrt, das Luftbild konnte dort nicht geladen werden; die
+Beurteilung stützt sich auf den Kontrast gegen hellen und dunklen Untergrund, nicht auf das echte
+DOP. **Vor dem Einsatz am echten Luftbild nachsehen.**
+
+**Zoomabhängigkeit** (Schwelle = Diagonale der Ortslage; Messung bei 50,8045 N / 7,3405 O,
+Fenster 1400 × 950):
+
+| Zoomstufe | Schwelle Ortsausdehnung | Namen sichtbar | wegen Überdeckung entfallen |
+|---|---|---|---|
+| 11 | – (unter Mindeststufe) | **0** | 0 |
+| 12 | 1.600 m | 13 | 15 |
+| 13 | 1.100 m | 22 | 12 |
+| 14 | 700 m | 17 | 6 |
+| 15 | 400 m | 8 | 0 |
+| 16 | 0 m (alle) | 2 | 0 |
+| 17 | 0 m (alle) | 0 | 0 |
+
+Die **Anzahl** steigt nicht durchgehend: beim Hineinzoomen liegen schlicht weniger Ortslagen im
+Bild. Was steigt, ist die **Auflösung** – bei Zoom 12 nur große Orte (Overath, Seelscheid,
+Uckerath), ab Zoom 15 auch Weiler (Bröl, Remschoß, Heisterschoß). Bei Zoom 17 (Ausschnitt rund
+200 m) liegt im gemessenen Waldstück keine Ortslage mehr – dann gibt es korrekterweise keinen Namen.
+
+**Gemessener und behobener Mangel:** Zuerst wurde nur geprüft, ob der **Mittelpunkt** einer Ortslage
+im Bild liegt. Ab Zoom 16 stand damit **kein einziger** Name mehr auf der Karte – gerade beim
+Hineinzoomen auf die Einsatzstelle. Geprüft wird jetzt die Überschneidung mit der **Ausdehnung** der
+Ortslage; liegt der Mittelpunkt außerhalb, wird die Beschriftung an den Bildrand gezogen.
+
+**Vorrang**: Die Ortsnamen weichen allen Einsatzbeschriftungen aus (Fahrzeuge, Linien, Prüfgrenzen,
+Rückzugsflächen, Wassermarker, Rettungspunkte) und **entfallen**, wenn kein freier Platz bleibt –
+nie umgekehrt. Gemessen in der Testlage bei Zoom 15: **0 Überdeckungen** von Einsatzbeschriftungen
+durch Ortsnamen. Die Entzerrung läuft bewusst NACH `declutterLabels()`, damit die Ortsnamen die
+endgültigen Plätze kennen.
+
+**Topografische Karte**: Dort und auf OpenStreetMap tritt die Ebene automatisch zurück (gemessen:
+0 eigene Namen auf der Topografie, wieder vorhanden auf dem Luftbild) – zwei Namensebenen
+übereinander sind unlesbar.
+
+**Grenze der Daten:** Der Suchindex führt keine Einwohnerzahl und keine amtliche Ortsklasse. Als
+Rangfolge dient die **Ausdehnung** der Ortslage. Das ist eine Annahme, keine amtliche Gewichtung;
+ein großes Gewerbegebiet kann dadurch vor einem kleineren, aber bekannteren Dorf erscheinen.
+**Mit dem Auftraggeber zu klären**, ob eine eigene Rangliste der Orte hinterlegt werden soll.
+
+**Nebenwirkung, die der Auftraggeber kennen muss:** Die Ebene ist laut Vorgabe **voreingestellt
+eingeschaltet** und braucht den Suchindex. Dadurch wird `data/suche-index.json` (878 kB) zusammen
+mit `data/rettungspunkte-kwf.json` (98 kB) **beim Start** geladen statt wie bisher erst beim ersten
+Fokus im Suchfeld. Schaltet man die Ortsnamen im Ebenenschalter ab, lädt die Seite die Dateien
+wieder erst beim Fokus. **Zu entscheiden**, ob der Startabruf hinnehmbar ist.
+
+## P: Werkzeugleiste ein-/ausklappbar – Entscheidung und Maße
+
+Festlegung des Auftraggebers vom 29.11.2026.
+
+**Entschieden: Das Suchfeld bleibt sichtbar, nur die Knöpfe klappen weg.**
+Begründung: Im Einsatz wird am häufigsten gesucht. Eine kompakte Lupe, die das Feld erst aufzieht,
+kostet einen zusätzlichen Griff und blendet genau die Eingabe aus, die gebraucht wird; mit
+Handschuhen wäre sie ein zweites Ziel. Das Suchfeld ist zugleich das schmalste Element der Leiste –
+es sichtbar zu lassen kostet kaum Kartenfläche, während die sechs Knöpfe über die ganze Breite laufen.
+
+| Fenster | Karte | Leiste ausgeklappt | Leiste eingeklappt | Suchfeld |
+|---|---|---|---|---|
+| 1400 × 950 (wie beim Auftraggeber) | 960 × 880 px | 936 × 112 px | 936 × **52 px** (−54 % Höhe) | 480 × 52 px, frei |
+| Tablet hoch 820 × 1180 | 820 × 684 px | 796 × 172 px | 796 × **112 px** (−35 % Höhe) | 796 × 52 px, frei |
+
+Im Tablet-Hochformat nimmt das Suchfeld die volle Breite ein; eingeklappt bleiben deshalb zwei
+Zeilen (Suchfeld 52 px + Klappschaltfläche 52 px + Abstand). Das Suchfeld ist in beiden Zuständen
+frei anklickbar (mit `elementFromPoint` geprüft, nicht nur rechnerisch). Die Klappschaltfläche ist
+52 px hoch (über `--tap` = 44 px). Der Zustand liegt im `localStorage` (`wb_tools_open`) und
+überlebt den Seitenneuaufbau.
+
+**Inhalt in dieser Version geändert:** „Mein Standort“ ist ersatzlos entfallen (Punkt E), „Auf Lage
+zoomen“ ist hinzugekommen (Punkt A) – unter dem Strich weiterhin sechs Knöpfe.
+
+**Zeichenmodus:** „Letzten Punkt entfernen“ und „Fläche fertig“ liegen im klappbaren Block. Beim
+Start des Zeichnens klappt die Leiste deshalb von selbst auf (sonst käme man aus dem Zeichenmodus
+nicht mehr heraus) und stellt danach den gespeicherten Zustand wieder her.
+
+**Gemessener und behobener Fehler:** Als eigener Flex-Kasten belegte der Knopfblock eine
+zusätzliche Zeile; die Leiste wurde 172 statt 112 px hoch, „Auf Lage zoomen“ geriet unter das
+Windfeld und war nicht mehr anklickbar. Der Block läuft jetzt mit `display: contents` im Umbruch
+der Leiste mit.
+
+## M (Messauftrag, nichts geändert): Umbruchbreite der Reiterleiste
+
+**Ergebnis: Die Reiterleiste bricht IMMER um – bei jeder Fensterbreite von 600 bis 2.200 px.**
+Gemessen in 20-px-Schritten von 2.200 px abwärts: schon bei 2.200 px stehen die fünf Reiter in zwei
+Zeilen, in der zweiten Zeile steht **„Grenzen & Quellen“** – genau das, was der Auftraggeber sieht.
+Eine einzeilige Darstellung wird in diesem Bereich **nie** erreicht.
+
+**Ursache (keine Fensterbreite, sondern die Seitenleiste):** Die Reiterleiste sitzt in der
+Seitenleiste mit fester Breite. Gemessen ist sie **439 px** breit, die fünf Reiter brauchen
+zusammen **549 px** – es fehlen rund **110 px**. Die Seitenleiste wächst nicht mit dem Fenster, der
+Umbruch hängt deshalb nicht von der Fensterbreite ab.
+
+**Nichts geändert** (Messauftrag). Zur Entscheidung durch den Auftraggeber, falls der Umbruch stören
+soll: Seitenleiste verbreitern, kürzere Reiterbeschriftungen („Quellen“ statt „Grenzen & Quellen“)
+oder kleinere Schrift in der Reiterleiste. Ein sechster Reiter ist ausgeschlossen (Vorgabe).
+
+## J (Ergänzung): echte Teilzellenbelegung – Vorschlag, in 0.9.1 NICHT umgesetzt
+
+Gemessen (25-m-Raster, 24-Eck um den Zündpunkt, `Grid.polygonCells`):
+
+| Startradius | Zellen (Mittelpunkt auf Zellmitte) | Zellen (auf Zellgrenze) | Startfläche | Kreisfläche | Fläche „möglich“ nach 1 h | nach 6 h |
+|---|---|---|---|---|---|---|
+| 10 m | **1** | 1 | 0,0625 ha | 0,0314 ha | 95,6 ha | 2.732 ha |
+| 25 m | 4 | 3 | 0,25 ha | 0,196 ha | 103,3 ha | 2.763 ha |
+| 50 m | 12 | – | 0,75 ha | 0,785 ha | 114,2 ha | 2.796 ha |
+| 100 m | 52 | – | 3,25 ha | 3,142 ha | 141,2 ha | 2.871 ha |
+| 200 m | 208 | – | 13,0 ha | 12,57 ha | 195,9 ha | 3.008 ha |
+
+Jeder Radius bis 15 m belegt genau **eine** Zelle; 10 m ist von 2, 5, 12 und 15 m nicht zu
+unterscheiden. 10 m und 25 m liefern **nicht** dasselbe (1 gegen 4 Zellen), aber der Unterschied
+schrumpft mit der Zeit: nach 1 h 8 %, nach 6 h 1,1 %. Die Auswahl ist eingebaut und **direkt an der
+Auswahl gekennzeichnet** (`#radius-hint`): „Die Rechenauflösung beträgt 25 m: ein Startradius unter
+25 m wird auf eine ganze Rasterzelle (25 × 25 m = 625 m²) aufgerundet.“
+
+**Vorschlag für eine spätere Version (nicht umgesetzt):** echte Teilzellenbelegung, d. h. je Zelle
+ein Belegungsgrad 0–1 statt „brennt / brennt nicht“.
+*Aufwand:* `Grid.polygonCells` müsste einen Flächenanteil je Zelle liefern (Polygon-Zell-Verschnitt,
+z. B. Sutherland–Hodgman je Kandidatenzelle); `js/model.js` müsste den Anteil als Startzeit-Versatz
+führen (eine zu 30 % belegte Zelle ist später voll durchgezündet als eine zu 100 % belegte), und
+Ensemble-Auswertung, Konturen und Flächenbilanz müssten mit Bruchwerten rechnen. Geschätzt 3–5
+Personentage, davon der größte Teil in den Tests (Massenbilanz, Determinismus, Konturabweichung).
+*Rechenzeitwirkung:* Der Verschnitt selbst fällt einmal je Lage an und ist vernachlässigbar
+(< 10 ms). Die Ausbreitungsrechnung müsste jedoch je Zelle einen Gleitkommawert statt eines
+Bitwerts führen – bei 160.000 Zellen × 24 Läufen × 360 Zeitschritten schätzungsweise **20–40 %
+mehr Rechenzeit**. *Nutzen:* Er beschränkt sich auf die erste Viertelstunde und auf Startradien
+unter einer Zellweite; nach 1 h liegt der Unterschied zwischen 10 m und 25 m schon unter 10 %.
+**Empfehlung: nicht umsetzen, solange die Zellweite 25 m beträgt** – eine feinere Zellweite (10 m)
+im Nahbereich brächte mehr und wäre ehrlicher.
