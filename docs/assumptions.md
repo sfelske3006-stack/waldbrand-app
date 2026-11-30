@@ -94,13 +94,13 @@ fachlich bestätigt ist.
 
 | Parameter | Wert | Status |
 |---|---|---|
-| Formel | Ausrückzeit + Luftlinie Wache→Einsatzstelle × Umwegfaktor ÷ Geschwindigkeit; Bereitschaft = Anfahrt + Aufbau (45 min Riegel, 15 min Objektschutz) | Annahme |
+| Formel | Ausrückzeit + Luftlinie Wache→Einsatzstelle × Umwegfaktor ÷ Geschwindigkeit; Bereitschaft = Anfahrt + Aufbau (**20 min** Riegel, 15 min Objektschutz) | Formel Annahme; Aufbau Riegel **Festlegung Auftraggeber 29.11.2026** – überholt: 45 min (Annahme bis 0.9.0) |
 | `umwegfaktor` | 1,4 | Annahme, zu prüfen |
 | `kmh` | ELW/KdoW/MTF/MTW 60, HLF/LF/MLF/TSF/GW 50, TLF/DLK/SW 45 km/h (Präfix des Typs) | Annahme |
 | `ausrueckMin` | FF 7 min (Spanne 5–8 min), BF 1,5 min; Wache kann `ausrueckzeit_min` angeben | Annahme |
 | `maxAnfahrtMin` | 45 min (Option im UI); Pflichtfahrzeuge unabhängig davon | Annahme |
 | ohne Koordinate | Fahrzeug nicht eingeplant, Hinweis (Ausnahme: Pflichtfahrzeug, dann Ersatzwert 30 min + Aufbau) | Vorgabe/Annahme |
-| zu spät für Riegel | Bereitschaft + Mindest-Wirkzeit (30 min) später als die „möglich“-Front an der Linie | Annahme (Wirkzeit) |
+| zu spät für Riegel | Bereitschaft + Mindest-Wirkzeit (30 min) später als die „möglich“-Front an der Linie | Wirkzeit am 29.11.2026 vom Auftraggeber unverändert bestätigt |
 | Bereitstellungsraum begrenzt | max. 3 Reserve, 2 Führung, 2 Personal (nächste zuerst); weitere „nicht benötigt“ | Annahme |
 | Großtanker | Typen `TW `, `LTW`, `WLF`: nur Wasserversorgung/Pendelverkehr, dort bevorzugt; nicht für Grundschutz | Annahme |
 
@@ -157,7 +157,7 @@ fachlich bestätigt ist.
 | Beobachtung | Ursache | Beleg |
 |---|---|---|
 | nur EINE Riegellinie | Ohne OSM-Daten erzeugt `lineSuggestions` genau eine geometrische Ersatzlinie: die erste Lage quer zur Hauptrichtung, die alle Bedingungen erfüllt, und kehrt sofort zurück. Es werden keine Alternativen bewertet, die Verwerfungszähler bleiben 0. | `js/suggest.js` (geometrischer Zweig in `lineSuggestions`, `return` in der Schleife über `d`) |
-| wenige Fahrzeuge an der Linie | Grundbesetzung = `ceil(Länge / sectionPerVehicleM)` (300 m), gekappt auf `maxVehiclesPerLine` (4). Abschnitte ohne rechtzeitig einsatzbereites Fahrzeug bleiben frei (Sicherheitsregel: Bereitschaft + `lineMinLeadMin` ≤ Ankunft der „möglich“-Front). | `js/suggest.js` (`lineTasks`, Prüfung `ready + lineMinLeadMin > line.minArrivalMin`) |
+| wenige Fahrzeuge an der Linie | Grundbesetzung = `ceil(Länge / sectionPerVehicleM)` (**100 m**, Festlegung Auftraggeber 29.11.2026 – überholt: 300 m bis 0.9.0), gekappt auf `maxVehiclesPerLine` (**12**, abgeleitet – überholt: 4 bis 0.9.0). Abschnitte ohne rechtzeitig einsatzbereites Fahrzeug bleiben frei (Sicherheitsregel: Bereitschaft + `lineMinLeadMin` ≤ Ankunft der „möglich“-Front). | `js/suggest.js` (`lineTasks`, Prüfung `ready + lineMinLeadMin > line.minArrivalMin`) |
 | kein Objektschutz | `threatenedObjects` braucht `osm.objects.wohnbebauung`; ohne OSM-Daten gibt es keine Gebäudedaten. Mit OSM gilt: Bebauung höchstens `objectThreatDistM` (50 m) von der 6-h-„möglich“-Zone entfernt. | `js/suggest.js` (`threatenedObjects`), `PARAMS.suggestions.objectThreatDistM` |
 | wasserführende Fahrzeuge als „Reserve“ | Es gab nur Aufgaben zur ERSTEN Bereitschaftsstufe (früheste Bereitschaft). Fahrzeuge der zweiten Stufe (z. B. Löschzug im anderen Gemeindeteil, 40 statt 25 min) waren für die vorderste Linie zu spät und fielen deshalb pauschal in den Bereitstellungsraum. Die zweite Prüfgrenze wurde nur gezeichnet, aber nicht zur Planung genutzt. | `js/suggest.js` (`lineInfo.second`), `js/app.js` (`ready-label r2`) |
 | Grundschutzfahrzeug im Bereitstellungsraum | Der Grundschutz wurde ZULETZT berechnet und durfte nur Fahrzeuge nehmen, die nicht „eingeplant“ waren – auch die bloße Reserve/Bereitstellung galt als eingeplant. Damit verdrängte die Reserve die Vorgabe Grundschutz. | bis 0.4.1: `grundschutz(..., planned, ...)` am Ende von `compute` |
@@ -168,7 +168,7 @@ fachlich bestätigt ist.
 |---|---|---|
 | Reihenfolge | Einsatzaufgaben (Riegel, Objektschutz, Wasserversorgung) → **Grundschutz (Vorgabe)** → Verstärkung/Flanke → Bereitstellungsraum. Ein Grundschutzfahrzeug steht am Gerätehaus und erscheint nie im Bereitstellungsraum. | Vorgabe umgesetzt |
 | Auffanglinie zweite Stufe (`secondStageLines`, `lineMinSeparationM`) | Sind Fahrzeuge für die vorderste Linie zu spät einsatzbereit, wird eine zweite Riegelstellung gegen die „möglich“-Zone zum SPÄTEREN Prüfzeitpunkt gesucht (mind. 200 m hinter der ersten). Findet sich keine, wird das begründet. | Annahme |
-| Verstärkung/Ablösung (`lineReinforceToMax`) | Bleiben rechtzeitig einsatzbereite Löschfahrzeuge übrig, wird eine Linie bis `maxVehiclesPerLine` dichter besetzt, statt die Fahrzeuge zu parken. Die 300 m je Fahrzeug sind weiterhin eine Planungsannahme ohne Beleg aus der Fachliteratur. | Annahme, **offen** |
+| Verstärkung/Ablösung (`lineReinforceToMax`) | Bleiben rechtzeitig einsatzbereite Löschfahrzeuge übrig, werden offen gebliebene Abschnitte nachbesetzt, statt die Fahrzeuge zu parken. **Geändert in 0.9.1:** nur noch bis zur Grundbesetzung der Linie (`ceil(Länge / 100 m)`), nicht mehr bis `maxVehiclesPerLine` – sonst hätten 12 Fahrzeuge auf einer 250 m langen Linie gestanden. Die 100 m je Fahrzeug sind seit 0.9.1 eine **Festlegung des Auftraggebers vom 29.11.2026** (überholt: 300 m, Annahme bis 0.9.0); der Ablösungsbedarf bleibt offen. | Festlegung (100 m) + Annahme (Nachbesetzung), **offen** |
 | Flankensicherung (`maxFlankVehicles`, `flankOffsetM`) | Neue Aufgabe „Flanke“: bis zu 2 übrige wasserführende Fahrzeuge seitlich der Hauptausbreitungsrichtung (seitliche Ausdehnung der „möglich“-Zone + 150 m je Stufe). KEINE durchgehende Flankenlinie, keine Barrierenprüfung. | Annahme, **offen** |
 | Begründung je Fahrzeug im Bereitstellungsraum | Jedes Fahrzeug nennt den konkreten Grund (zu spät für Riegel X, kein sicherer Standort, Aufgaben an früher bereite Fahrzeuge vergeben, kein Löschwasser) und seine Bereitschaftszeit. | – |
 | Hinweis geometrische Linie | Ohne OSM weist die App ausdrücklich darauf hin, dass genau eine Ersatzlinie je Bereitschaftsstufe erzeugt und keine Alternative bewertet wird. | – |
@@ -344,8 +344,8 @@ kennzeichnet sie (gestrichelter Rand, „?“, Tabellenspalte). Verifiziert sind
 2. **Hydrantenergiebigkeit:** Welche Werte darf man im Gemeindegebiet ansetzen (800 l/min ist eine grobe Annahme)?
    Zusagen des Wasserversorgers, auch zur gleichzeitigen Entnahme an mehreren Hydranten?
 3. **Füllrate der Großtanker ohne eigene Pumpe** (TW 17000, LTW 14000) am Hydranten und an der Saugstelle?
-4. **Entleeren ins Faltbecken:** 1.600 l/min realistisch? **Wie viele Fahrzeuge können gleichzeitig einspeisen
-   (derzeit 1)?** Das bestimmt den größten Engpass im Modell.
+4. **Entleeren ins Faltbecken:** 1.600 l/min realistisch? ~~Wie viele Fahrzeuge können gleichzeitig einspeisen?~~
+   **Am 29.11.2026 festgelegt: 3** (überholt: 1, Annahme bis 0.9.0 – damals der größte Engpass im Modell).
 5. **Wasserbedarf je Riegelfahrzeug:** 2 Rohre à 150 l/min durchgehend – oder mit welchem Einsatzanteil? Zählt die
    Flankensicherung wie eine Riegelstellung (derzeit ja)?
 6. **Anzahl verfügbarer Faltbehälter (5.000 l) im Kreis** und wer sie bringt – bisher wird angenommen, dass an jedem
@@ -386,9 +386,9 @@ Die **gesamte Dimensionierung dieses Moduls stützt sich deshalb auf US-Literatu
 
 | Aussage | Quelle | Status |
 |---|---|---|
-| Radius der Sicherheitsfläche ≥ **4 × maximale Flammenhöhe**; Grenzwert **7,0 kW/m²** (Verbrennung 2. Grades an unbedeckter Haut in unter 90 s); Modell gilt für **ebenes Gelände ohne Wind**; „für die meisten Feuer müssen Sicherheitsflächen breiter als 20 m sein“ | Butler, B. W. & Cohen, J. D. (1998): *Firefighter Safety Zones: A Theoretical Model Based on Radiative Heating.* Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073 | **belegt** |
+| Radius der Sicherheitsfläche ≥ **4 × maximale Flammenhöhe**; Grenzwert **7,0 kW/m²** (Verbrennung 2. Grades an unbedeckter Haut in unter 90 s); Modell gilt für **ebenes Gelände ohne Wind**; „für die meisten Feuer müssen Sicherheitsflächen breiter als 20 m sein“. **Der Faktor 4 ist seit 0.9.1 nicht mehr maßgeblich** (Festlegung Auftraggeber 29.11.2026: 6 ×); der Mindestradius von 10 m aus derselben Quelle gilt weiter | Butler, B. W. & Cohen, J. D. (1998): *Firefighter Safety Zones: A Theoretical Model Based on Radiative Heating.* Int. J. Wildland Fire 7(2):73–77, doi:10.1071/WF9980073 | **belegt** |
 | Überblick, Forschungsbedarf, Grundlage der neueren Regel SSD = 8 · Δ · Vegetationshöhe (vom Autor selbst als **vorläufig** bezeichnet) | Butler, B. W. (2014): Int. J. Wildland Fire 23(3):295–308, doi:10.1071/WF13021 | **belegt** |
-| Empirische Auswertung von Entrapments: ohne Feuerschutzzelt und bei Hang < 25 % rund 20–50 m bei Flammen unter 10 m, darüber das 1- bis 4-fache der Flammenhöhe. **Die Vierfach-Regel ist eher zu klein**: für *nicht*-tödliche Verletzungen lagen die Abstände beim 1–2-, 6–7- bzw. 12–16-fachen der heutigen 4×-Regel (Timber/Brush/Grass) | Page, W. G. & Butler, B. W. (2017): Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213 (Open Access) | **belegt** |
+| Empirische Auswertung von Entrapments: ohne Feuerschutzzelt und bei Hang < 25 % rund 20–50 m bei Flammen unter 10 m, darüber das 1- bis 4-fache der Flammenhöhe. **Die Vierfach-Regel ist eher zu klein**: für *nicht*-tödliche Verletzungen lagen die Abstände beim 1–2-, 6–7- bzw. 12–16-fachen der früheren 4×-Regel (Timber/Brush/Grass). **Auf diesen Befund stützt sich die Festlegung des Auftraggebers vom 29.11.2026 auf 6 × Flammenlänge** (Untergrenze des berichteten Bereichs); eine belegte deutsche Vorgabe mit Zahlen gibt es weiterhin nicht | Page, W. G. & Butler, B. W. (2017): Int. J. Wildland Fire 26:655–667, doi:10.1071/WF16213 (Open Access) | **belegt** |
 | Δ (Hang-/Wind-Zuschlag) liegt zwischen 1 und 10, Butler hält 1 bis 5 für wahrscheinlicher; Rechenbeispiel 3 ft Sagebrush, 20 % Hang, 10 mph Wind → Δ = 4; Zuschlag 10 ft Radius je 20 Einsatzkräfte, 5 ft je Fahrzeug; bei Hang über 40 % soll die Fläche 6- bis 10-fach größer sein | NWCG „Safety Zone Research“ und USFS-Zusammenfassung 2019 | **Primärabgleich offen** – die Hosts (nwcg.gov, fs.usda.gov, research.fs.usda.gov) waren aus der Entwicklungsumgebung nicht erreichbar; die Angaben stammen aus Suchindex-Auszügen. **Butlers Zuschlagstabelle konnte nicht im Original geprüft werden.** |
 | Flammenlänge **L[m] = 0,0775 · I[kW/m]^0,46**; Feuerlinienintensität I = H · w_a · r | Byram (1959), metrische Form nach Alexander (1982) | **belegt** |
 | Gehgeschwindigkeit **v = 6 · exp(−3,5 · \|s + 0,05\|) km/h**, abseits der Wege Faktor 3/5 | Tobler, W. (1993) Hiking Function | belegt, **Originaltext nicht eingesehen** |
