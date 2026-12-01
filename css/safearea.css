@@ -29,7 +29,7 @@
 .sa-area.dismissed { opacity: .5; }
 .sa-circle { pointer-events: none; }
 
-.sa-label, .sa-warnbadge {
+.sa-label {
   display: inline-block; white-space: nowrap; font-weight: 800; font-size: 13px;
   border-radius: 5px; padding: 2px 7px; border: 2px solid #fff;
   box-shadow: 0 0 0 2px #000; color: #fff;
@@ -38,8 +38,27 @@
 .sa-label.cond { background: #8a6100; }
 .sa-label.bad { background: #9c1c13; }
 .sa-label.dismissed { background: #4a5662; text-decoration: line-through; }
-.sa-warnbadge.bad { background: #9c1c13; font-size: 15px; padding: 4px 10px; }
-.sa-warnbadge.cond { background: #8a6100; font-size: 14px; }
+
+/* 0.9.2 Punkt B: Rückzugsstatus am Fahrzeugmarker statt als eigenes Schild (.sa-warnbadge entfallen).
+   Zwei Unterscheidungen ohne Farbe: Randart (durchgezogen/gestrichelt) und Symbol (gefülltes/hohles
+   Dreieck). Der rote Ring außen ersetzt die Auffälligkeit des weggefallenen Schildes. */
+.veh-marker.sa-krit, .veh-group.sa-krit {
+  border-color: #ffd7d2;
+  box-shadow: 0 0 0 2px #000, 0 0 0 6px #c0392b, 0 0 0 8px #000;
+}
+.veh-marker.sa-knapp, .veh-group.sa-knapp {
+  border-style: dashed; border-color: #ffe9b0;
+  box-shadow: 0 0 0 2px #000, 0 0 0 6px #e8b923, 0 0 0 8px #000;
+}
+.sa-mk {
+  display: inline-block; margin-right: 4px; font-size: 15px; line-height: 1;
+  color: #fff; text-shadow: 0 0 2px #000, 0 0 2px #000;
+}
+.sa-sw.mk {
+  width: 20px; height: 18px; border: 0; background: transparent;
+  color: #9c1c13; font-size: 15px; line-height: 18px; text-align: center; font-weight: 900;
+}
+.sa-sw.mk.knapp { color: #8a6100; }
 
 .sa-arrow {
   display: block; width: 0; height: 0;
@@ -64,7 +83,6 @@
 .sa-sw.circ { background: transparent; border: 2px dashed #1d6b3a; border-radius: 50%; }
 .sa-sw.route { background: transparent; border: 0; border-top: 4px solid #0b4f8a; height: 0; }
 .sa-sw.routefoot { background: transparent; border: 0; border-top: 4px dashed #6a1b9a; height: 0; }
-.sa-sw.warn { background: #9c1c13; border-color: #000; }
 
 /* ---------------------------------------------------------------- Seitenleiste */
 .sa-h { margin: 14px 0 6px; font-size: 16px; }

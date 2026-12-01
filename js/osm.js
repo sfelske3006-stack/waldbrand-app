@@ -6,8 +6,30 @@
 (function (root) {
   const G = root.Grid;
 
-  function buildQuery(b) {
-    const bb = `${b.south.toFixed(5)},${b.west.toFixed(5)},${b.north.toFixed(5)},${b.east.toFixed(5)}`;
+  /*
+   * BOUNDING BOX AUF EIN FESTES RASTER GERUNDET (Sicherheitsbefund 01.12.2026).
+   * Bis 0.9.1 ging die Box mit toFixed(5) – also rund 1 m genau – an die Overpass API, und ihr
+   * Mittelpunkt ist der Schwerpunkt der Brandfläche. Jeder Abruf hinterließ beim Dienstbetreiber
+   * einen Logeintrag „diese IP fragt genau dieses Waldstück ab“, mit Zeitstempel.
+   * Open-Meteo wird in js/weather.js aus genau diesem Grund schon auf 2 Dezimalstellen gerundet
+   * („Datenschutz“), die Vorgeschichte in js/fuelhistory-params.js ebenso; bei Overpass fehlte es.
+   * Jetzt: 3 Dezimalstellen (ca. 100 m in der Breite, ca. 70 m in der Länge auf dieser Breite),
+   * dabei NACH AUSSEN auf das Raster aufgeweitet (floor für Süd/West, ceil für Nord/Ost). Damit
+   * geht kein Gebiet verloren, und wiederholte Abrufe derselben Lage ergeben dieselbe Box – der
+   * Mittelpunkt der Box ist dann nicht mehr der Brandschwerpunkt, sondern eine Rasterzelle.
+   * Am Ergebnis ändert das nichts: das Rechenraster ist 25 m, die Box ca. 10 km.
+   */
+  const GRID = 1000; // 1/1000 Grad = 3 Dezimalstellen
+  function snapBounds(b) {
+    return {
+      south: Math.floor(b.south * GRID) / GRID, west: Math.floor(b.west * GRID) / GRID,
+      north: Math.ceil(b.north * GRID) / GRID, east: Math.ceil(b.east * GRID) / GRID,
+    };
+  }
+
+  function buildQuery(b0) {
+    const b = snapBounds(b0);
+    const bb = `${b.south.toFixed(3)},${b.west.toFixed(3)},${b.north.toFixed(3)},${b.east.toFixed(3)}`;
     const lu = "^(forest|meadow|grass|farmland|residential|commercial|industrial|retail|farmyard|orchard|village_green|reservoir|basin)$";
     const nat = "^(wood|scrub|heath|grassland|water)$";
     return `[out:json][timeout:90];
@@ -206,7 +228,7 @@ out center;`;
     return { objects, candidates, drivable, waterPoints, stats };
   }
 
-  const Osm = { buildQuery, fetchOsm, applyOsm, areaClass, waterPointsOf };
+  const Osm = { buildQuery, snapBounds, fetchOsm, applyOsm, areaClass, waterPointsOf };
   root.Osm = Osm;
   if (typeof module !== "undefined" && module.exports) module.exports = Osm;
 })(typeof globalThis !== "undefined" ? globalThis : this);

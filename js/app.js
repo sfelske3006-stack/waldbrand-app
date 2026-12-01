@@ -27,7 +27,7 @@
   const msg = (cls, html) => `<div class="msg ${cls}">${html}</div>`;
 
   const S = {
-    poly: store.get("wb_poly", null), tmpPts: [], mode: null,
+    poly: store.get("wb_poly", null), polyCircle: store.get("wb_poly_circle", null), tmpPts: [], mode: null,
     wx: store.get("wb_wx", null), overrides: store.get("wb_overrides", {}),
     osm: null, osmApplied: null,
     vehicles: [], stations: [], vehMeta: null,
@@ -411,19 +411,75 @@
     });
   }
 
+  /*
+   * EIN MITTELPUNKTGRIFF STATT 24 ECKPUNKTGRIFFEN (0.9.2, Festlegung Auftraggeber 01.12.2026, C2).
+   * „Zündpunkt + Radius“ erzeugt ein Vieleck mit 24 Eckpunkten. Jeder trug bis 0.9.1 einen Ziehgriff
+   * .vx-marker (34 × 34 px): bei 50 m Radius liegen die Punkte 13 m auseinander, bei 10 m nur 2,6 m –
+   * die Griffe überdeckten sich vollständig und verdeckten die Brandfläche.
+   * ERZEUGTE Kreisfläche: ein Griff in der Mitte, mit Radius an der Beschriftung.
+   *   - Griff ziehen = Kreis VERSCHIEBEN (Mittelpunkt neu). Das ist die Bedeutung eines
+   *     Mittelpunktgriffs; ein Griff für zwei Dinge (verschieben und Radius) wäre nicht bedienbar.
+   *   - RADIUS ändern über die vorhandene Auswahl „Startradius Zündpunkt“: sie wirkt jetzt auch auf
+   *     eine bereits erzeugte Kreisfläche, nicht nur beim Setzen. Begründung: Der Radius ist eine
+   *     Zahl aus einer kurzen Liste (10–200 m) – eine Auswahl trifft man am Tablet mit Handschuh
+   *     zuverlässiger als eine Ziehbewegung, und die gewählte Zahl steht hinterher schwarz auf weiß.
+   * HANDGEZEICHNETE Flächen behalten ihre Eckpunkte: dort sind sie die einzige Bearbeitungsart.
+   * ÜBERGANG: Mit „Eckpunkte bearbeiten“ wird eine erzeugte Kreisfläche zur handgezeichneten Fläche
+   *   (24 Griffe, Radiusauswahl wirkt nicht mehr). Das ist nicht umkehrbar – die Fläche ist danach
+   *   kein Kreis mehr, ein „Radius“ wäre nicht definiert. Umgekehrt setzt jeder neue Zündpunkt
+   *   wieder eine erzeugte Kreisfläche.
+   */
+  function circleLatLngs(lat, lon, r) {
+    const pr = Grid.makeProjection(lat, lon);
+    return Array.from({ length: 24 }, (_, k) => pr.toLatLng(Math.sin((k / 24) * 2 * Math.PI) * r, Math.cos((k / 24) * 2 * Math.PI) * r));
+  }
+  const ctrIcon = (r) => L.divIcon({
+    className: "", iconSize: null, iconAnchor: [17, 17],
+    html: `<div class="vx-marker center"><span class="r">${fmtNum(r, 0)} m</span></div>`,
+  });
+
   function drawPoly() {
     polyLayer.clearLayers();
     if (!S.poly) { $("poly-status").textContent = "Noch keine Fläche. „Brandfläche zeichnen“ und Punkte auf der Karte antippen."; return; }
     L.polygon(S.poly, { color: "#ff1a0d", weight: 4, fillColor: "#ff1a0d", fillOpacity: 0.35 }).addTo(polyLayer);
-    S.poly.forEach((p, k) => {
-      const m = L.marker(p, { icon: vxIcon(), draggable: true, keyboard: false, opacity: 0.85 }).addTo(polyLayer);
+    const kreis = S.polyCircle;
+    if (kreis) {
+      const m = L.marker([kreis.lat, kreis.lon], { icon: ctrIcon(kreis.r), draggable: true, keyboard: false, zIndexOffset: 400 }).addTo(polyLayer);
+      m.bindTooltip(`Erzeugte Kreisfläche, Mittelpunkt. Radius ${fmtNum(kreis.r, 0)} m. Ziehen verschiebt den Kreis; den Radius ändert die Auswahl „Startradius Zündpunkt“.`);
       m.on("dragend", (e) => {
-        S.poly[k] = [e.latlng.lat, e.latlng.lng];
-        savePoly("Brandfläche bearbeitet (Punkt verschoben)");
+        const ll = e.target.getLatLng();
+        S.polyCircle = { lat: ll.lat, lon: ll.lng, r: kreis.r };
+        S.poly = circleLatLngs(ll.lat, ll.lng, kreis.r);
+        savePoly(`Erzeugte Kreisfläche verschoben (Mittelpunkt ${ll.lat.toFixed(5)} / ${ll.lng.toFixed(5)}, Radius ${kreis.r} m)`);
       });
-    });
+    } else {
+      S.poly.forEach((p, k) => {
+        const m = L.marker(p, { icon: vxIcon(), draggable: true, keyboard: false, opacity: 0.85 }).addTo(polyLayer);
+        m.on("dragend", (e) => {
+          S.poly[k] = [e.latlng.lat, e.latlng.lng];
+          savePoly("Brandfläche bearbeitet (Punkt verschoben)");
+        });
+      });
+    }
     const areaHa = polyAreaHa(S.poly);
-    $("poly-status").innerHTML = `Brandfläche mit ${S.poly.length} Punkten, ca. <b>${fmtNum(areaHa, 2)} ha</b>. Punkte auf der Karte verschiebbar. Automatisch gespeichert.`;
+    $("poly-status").innerHTML = kreis
+      ? `Erzeugte <b>Kreisfläche</b>, Radius <b>${fmtNum(kreis.r, 0)} m</b>, ca. <b>${fmtNum(areaHa, 2)} ha</b>. Auf der Karte ein <b>Mittelpunktgriff</b>: ziehen verschiebt den Kreis. Radius über „Startradius Zündpunkt“. Automatisch gespeichert.
+         <button type="button" class="btn small" id="btn-poly-vertices">Eckpunkte bearbeiten</button>`
+      : `Brandfläche mit ${S.poly.length} Punkten, ca. <b>${fmtNum(areaHa, 2)} ha</b>. Punkte auf der Karte verschiebbar. Automatisch gespeichert.`;
+    const bv = $("btn-poly-vertices");
+    if (bv) bv.onclick = () => {
+      S.polyCircle = null; store.del("wb_poly_circle");
+      savePoly("Erzeugte Kreisfläche in eine handgezeichnete Fläche mit 24 Eckpunkten umgewandelt (Radiusauswahl wirkt darauf nicht mehr)");
+    };
+  }
+
+  /** Radius einer bereits erzeugten Kreisfläche ändern (Auswahl „Startradius Zündpunkt“). */
+  function setCircleRadius(r) {
+    if (!S.polyCircle) return false;
+    S.polyCircle = { ...S.polyCircle, r };
+    S.poly = circleLatLngs(S.polyCircle.lat, S.polyCircle.lon, r);
+    savePoly(`Radius der erzeugten Kreisfläche auf ${r} m geändert`);
+    return true;
   }
 
   function polyAreaHa(pts) {
@@ -436,6 +492,9 @@
 
   function savePoly(logText) {
     store.set("wb_poly", S.poly);
+    // 0.9.2 (C2): Merkmal „erzeugte Kreisfläche“ gehört zur Fläche und muss das Neuladen überleben,
+    // sonst stünden nach dem Öffnen der Seite wieder 24 Eckpunktgriffe auf einem Kreis.
+    if (S.polyCircle) store.set("wb_poly_circle", S.polyCircle); else store.del("wb_poly_circle");
     drawPoly();
     updateOffView();
     Protocol.add("brandflaeche", { text: logText, polygon: S.poly });
@@ -447,8 +506,8 @@
     if (S.mode === "poly") { S.tmpPts.push(p); drawTmp(); }
     else if (S.mode === "point") {
       const r = Number($("sel-radius").value);
-      const pr = Grid.makeProjection(p[0], p[1]);
-      S.poly = Array.from({ length: 24 }, (_, k) => pr.toLatLng(Math.sin((k / 24) * 2 * Math.PI) * r, Math.cos((k / 24) * 2 * Math.PI) * r));
+      S.polyCircle = { lat: p[0], lon: p[1], r };
+      S.poly = circleLatLngs(p[0], p[1], r);
       setMode(null);
       savePoly(`Zündpunkt mit Radius ${r} m gesetzt`);
     } else if (S.mode === "water") {
@@ -488,6 +547,12 @@
 
   $("btn-draw").onclick = () => { if (S.mode === "poly") { setMode(null); S.tmpPts = []; drawTmp(); return; } S.tmpPts = []; drawTmp(); setMode("poly"); };
   $("btn-point").onclick = () => setMode(S.mode === "point" ? null : "point");
+  // 0.9.2 (C2): Die Auswahl wirkt jetzt auch auf eine BEREITS erzeugte Kreisfläche – sie ist dort
+  // der Weg, den Radius zu ändern (statt 24 Eckpunktgriffen). Auf handgezeichnete Flächen wirkt sie
+  // nicht; dort gilt sie wie bisher nur für den nächsten Zündpunkt.
+  $("sel-radius").addEventListener("change", () => {
+    if (setCircleRadius(Number($("sel-radius").value))) { refreshProtocol(); updateOffView(); }
+  });
   $("btn-addwater").onclick = () => setMode(S.mode === "water" ? null : "water");
   // „Auf Lage zoomen“ (0.9.1): bewusster Ersatz für das automatische Einpassen nach jeder
   // Neuberechnung. Nur hier und im Hinweis am Kartenrand setzt die App den Ausschnitt selbst.
@@ -499,10 +564,11 @@
   $("btn-finish").onclick = () => {
     if (S.tmpPts.length < 3) { $("map-hint").textContent = "Mindestens 3 Punkte setzen."; return; }
     S.poly = S.tmpPts.slice(); S.tmpPts = []; drawTmp(); setMode(null);
+    S.polyCircle = null; // handgezeichnet: Eckpunkte sind hier die einzige Bearbeitungsart (0.9.2 C2)
     savePoly("Brandfläche gezeichnet");
   };
   $("btn-clear").onclick = () => {
-    S.poly = null; S.tmpPts = []; drawTmp(); store.del("wb_poly"); drawPoly();
+    S.poly = null; S.polyCircle = null; S.tmpPts = []; drawTmp(); store.del("wb_poly"); store.del("wb_poly_circle"); drawPoly();
     overlayLayer.clearLayers(); sugLayer.clearLayers();
     // Lage zurücksetzen (0.9.1): Mit der Brandfläche verfallen Prognose UND Vorschläge. Sonst blieben
     // Fahrzeugvorschläge und der Grundschutz an den Gerätehäusern stehen, obwohl es keine Lage mehr
@@ -1628,19 +1694,26 @@
     for (const gr of vehicleGroups(res.vehicles)) {
       const isStage = gr.items.every((v) => v.stage);
       let icon, tip;
+      // 0.9.2 Punkt B: Rückzugsstatus am Fahrzeugmarker. Schärfster Status der Gruppe bestimmt Rand
+      // und Symbol; der Rechenweg steht im Tooltip (vorher am eigenen Warnschild, das 0.9.2 entfallen ist).
+      const marks = gr.items.map((v) => SafeAreaUI.markerStatus(S.sa, v.id));
+      const worst = marks.find((m) => m && m.status === "kritisch") || marks.find((m) => m && m.status === "knapp") || null;
+      const saCls = worst ? ` ${worst.cls}` : "";
+      const saSym = worst ? `<span class="sa-mk" aria-hidden="true">${worst.sym}</span>` : "";
       if (gr.items.length === 1) {
         const v = gr.items[0];
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}">${esc(vehShort(v.vehicle))}</span>`, iconSize: null, iconAnchor: [30, 14] });
-        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
-        const saw = S.sa && S.sa.warnings.find((x) => x.positionId === v.id);
-        if (saw) tip += `<br>Rückzug: ${esc(saw.status)}${Number.isFinite(saw.escapeMin) ? ` (${Math.round(saw.escapeMin)} min Fluchtzeit)` : ""}`;
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}</span>`, iconSize: null, iconAnchor: [30, 14] });
+        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
+        if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
-        icon = L.divIcon({ className: "", html: `<div class="veh-group stage"><b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
+        icon = L.divIcon({ className: "", html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
         tip = `Bereitstellungsraum:<br>${gr.items.map((v) => `${esc(vehShort(v.vehicle))} – ${esc(v.role || "")}, Anfahrt ${esc(anfLabel(v.anfahrt))}`).join("<br>")}`;
+        if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi">${gr.items.length} Fz</span>`, iconSize: null, iconAnchor: [18, 14] });
-        tip = gr.items.map((v) => `${esc(vehShort(v.vehicle))}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}`).join("<br>");
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz</span>`, iconSize: null, iconAnchor: [18, 14] });
+        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")}): ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
+        if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       }
       const mk = L.marker([gr.lat, gr.lon], { icon, draggable: true, keyboard: false }).addTo(vehLayer);
       mk.bindTooltip(tip);
@@ -1801,7 +1874,7 @@
    * Rettungspunkte ihren Platz behalten. In FIXED_SEL bleiben nur die punktgenauen Marker, deren
    * Position selbst die Information ist: Eckpunkte der Brandfläche, Entnahmestellen, Becken.
    */
-  const LABEL_SEL = ".veh-marker,.veh-group,.line-label,.ready-label,.hz-label,.sa-label,.sa-warnbadge,.wcons,.wpump";
+  const LABEL_SEL = ".veh-marker,.veh-group,.line-label,.ready-label,.hz-label,.sa-label,.wcons,.wpump";
   // feste Marker, denen die Beschriftungen ausweichen (Wassermodul: Becken, Entnahmestellen).
   // .wveh bleibt bewusst draußen: Wasserfahrzeuge bewegen sich im Zeitverlauf, eine Entzerrung je Frame wäre teuer.
   const FIXED_SEL = ".vx-marker,.water-marker,.wbasin,.wsrc";
@@ -2086,6 +2159,9 @@
     if (!run || !sug) return null;
     const g = run.grid;
     // 1) Abnehmer aus den Fahrzeugvorschlägen, jeder mit seiner eigenen Bereitschaftszeit (readyMin)
+    // 0.9.2 (C1): lineId/lineLabel werden mitgegeben, damit der Reiter „Wasser“ die Riegel-Abnehmer
+    // JE LINIE zu einem Kartenmarker bündeln kann (bis 0.9.1 ein Feld je Abschnitt, bis zu sechs
+    // nebeneinander). Die Rechnung bleibt je Abschnitt – nur die Darstellung wird gebündelt.
     const consumers = sug.vehicles.filter((v) => WATER_CONSUMER[v.taskKind]).map((v) => ({
       id: v.vehicleId || v.id,
       label: `${v.vehicle.bezeichnung || v.vehicle.typ} – ${v.task}`,
@@ -2093,6 +2169,8 @@
       readyMin: Math.max(0, Math.round(v.readyMin || 0)),
       tankL: v.vehicle.tank_l || 0,
       kind: WATER_CONSUMER[v.taskKind],
+      lineId: v.lineId || null,
+      lineLabel: v.lineId && sug.lines ? `R${sug.lines.findIndex((l) => l.id === v.lineId) + 1}` : null,
     }));
     // 2) Entnahmestellen: vorhandene Punkte der App (OSM + manuell + Bearbeitungen/Verifizierung).
     //    Ohne OSM-Daten bleibt die Liste leer – es wird KEINE Entnahmestelle angenommen (Hinweis im Reiter).
@@ -2494,10 +2572,56 @@
       return o;
     });
   }
+  /*
+   * FREITEXTFELDER DES IMPORTS PRÜFEN (Sicherheitsbefund 01.12.2026).
+   * Bis 0.9.1 prüfte validateVehicles() Pflichtfelder und Zahlen, nicht den INHALT der Freitexte.
+   * Ein importierter Name wie `<img src=x onerror=…>` landete damit unverändert im Zustand. Die
+   * Anzeige escapet ihn inzwischen überall (auch die zwei nachgebesserten Tooltips in
+   * js/water-ui.js), aber die Prüfung gehört an die Datenquelle: Was nicht hineinkommt, kann auch
+   * durch eine künftige Anzeigestelle nicht hinausgelangen (zwei Sicherungen, nicht eine).
+   * ZEICHENVORRAT, an den echten Daten gemessen (data/fahrzeuge.json, 150 Fahrzeuge): Verboten sind
+   * die spitzen Klammern < > und Steuer-/unsichtbare Zeichen. Sie sind das, womit sich überhaupt
+   * ein Element erzeugen lässt. NICHT verboten sind " ' ` & \ { } – ein erster Entwurf sperrte sie
+   * mit, und die Messung an der vorhandenen Fahrzeugliste zeigte sofort vier Fehlablehnungen:
+   * echte Quellen-URLs enthalten & (…?cHash=…&id=…). Diese Zeichen sind nach dem Escapen in der
+   * Anzeige harmlos; die Prüfung soll keine richtigen Daten verwerfen.
+   * LÄNGE: 300 Zeichen. Gemessen: 129 Felder der echten Liste sind länger als 120 Zeichen
+   * (Normangaben bis 198 Zeichen, z. B. „DIN 14530-11: Löschwasserbehälter ≥2.000 l; FPN 10-…“).
+   * Ein Deckel von 120 hätte sie stillschweigend gekürzt. Zu lange Werte werden gekürzt und
+   * gemeldet, nicht verworfen – der Import soll nicht an einem überlangen Namen scheitern.
+   */
+  const VEH_TEXT_FIELDS = ["id", "typ", "bezeichnung", "wache", "kommune", "quelle", "tank_quelle", "pumpe_quelle", "koordinate_status", "hinweis"];
+  const VEH_TEXT_MAX = 300;
+  const VEH_TEXT_BAD = /[<>]|[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e]/;
+  function cleanVehText(v, field, row, errors) {
+    const raw = v[field];
+    if (raw === undefined || raw === null) return undefined;
+    const s0 = String(raw);
+    if (VEH_TEXT_BAD.test(s0)) {
+      errors.push(`${row}: Feld „${field}“ enthält spitze Klammern (< >) oder unsichtbare Steuerzeichen. Solche Werte werden nicht übernommen, weil sie in der Anzeige ein HTML-Element erzeugen könnten. Zeile nicht übernommen.`);
+      return null;
+    }
+    return s0.length > VEH_TEXT_MAX ? s0.slice(0, VEH_TEXT_MAX) : s0;
+  }
+
   function validateVehicles(list) {
     const errors = [], out = [], ids = new Set();
+    let gekuerzt = 0;
     list.forEach((v, k) => {
       const row = `Zeile ${k + 1}`;
+      // Freitextfelder zuerst: eine Zeile mit unerlaubten Zeichen wird GAR NICHT übernommen.
+      let bad = false;
+      const texte = {};
+      for (const f of VEH_TEXT_FIELDS) {
+        const c = cleanVehText(v, f, row, errors);
+        if (c === null) { bad = true; continue; }
+        if (c !== undefined) {
+          if (c.length < String(v[f]).length) gekuerzt++;
+          texte[f] = c;
+        }
+      }
+      if (bad) return;
+      v = { ...v, ...texte };
       if (!v.id) errors.push(`${row}: Feld „id“ fehlt.`);
       if (!v.typ) errors.push(`${row}: Feld „typ“ fehlt.`);
       if (v.id && ids.has(v.id)) errors.push(`${row}: id „${v.id}“ doppelt.`);
@@ -2519,7 +2643,10 @@
         quelle: v.quelle || "Import",
       });
     });
-    return { errors, out };
+    // Kürzungen sind HINWEISE, keine Fehler: sie dürfen den Import nicht ablehnen (gefunden im
+    // E2E-Lauf – ein überlanges Feld hätte sonst die ganze Datei verworfen).
+    const hinweise = gekuerzt ? [`${gekuerzt} Textfeld(er) auf ${VEH_TEXT_MAX} Zeichen gekürzt.`] : [];
+    return { errors, out, hinweise };
   }
   $("file-veh").addEventListener("change", async (e) => {
     const f = e.target.files[0];
@@ -2531,13 +2658,14 @@
       else raw = JSON.parse(text);
       const nd = Dispatch.normalize(raw); // kompatibel mit schema_version 1 und Synonymen (siehe js/dispatch.js)
       const wachen = nd.wachen.length ? nd.wachen : S.stations;
-      const { errors, out } = validateVehicles(nd.fahrzeuge);
+      const { errors, out, hinweise } = validateVehicles(nd.fahrzeuge);
       if (errors.length) { $("veh-errors").innerHTML = msg("err", `Import abgelehnt:<br>${errors.map(esc).join("<br>")}`); return; }
       S.vehicles = out; S.stations = wachen;
       if (!Array.isArray(raw)) S.vehMeta = { ...(S.vehMeta || {}), ...nd.meta };
       saveVehicles(); fillVehFilters(); renderVehicles(); renderStations();
       const noC = out.filter((v) => !Dispatch.estimate(v, Dispatch.stationMap(wachen), 50.85, 7.33, P).ok).length;
-      $("veh-errors").innerHTML = msg("ok", `${out.length} Fahrzeuge, ${wachen.length} Wachen importiert aus ${esc(f.name)}.${noC ? ` ${noC} Fahrzeuge ohne Koordinate (werden nicht eingeplant).` : ""}`) + nd.warnings.slice(0, 10).map((w) => msg("warn", esc(w))).join("") + (nd.warnings.length > 10 ? msg("warn", `… ${nd.warnings.length - 10} weitere Hinweise`) : "");
+      $("veh-errors").innerHTML = msg("ok", `${out.length} Fahrzeuge, ${wachen.length} Wachen importiert aus ${esc(f.name)}.${noC ? ` ${noC} Fahrzeuge ohne Koordinate (werden nicht eingeplant).` : ""}`)
+        + hinweise.map((w) => msg("warn", esc(w))).join("") + nd.warnings.slice(0, 10).map((w) => msg("warn", esc(w))).join("") + (nd.warnings.length > 10 ? msg("warn", `… ${nd.warnings.length - 10} weitere Hinweise`) : "");
       Protocol.add("fahrzeugliste_import", { datei: f.name, anzahl: out.length, wachen: wachen.length, hinweise: nd.warnings.length }); refreshProtocol();
     } catch (err) {
       $("veh-errors").innerHTML = msg("err", `Import fehlgeschlagen: ${esc(err.message)}`);
@@ -2824,8 +2952,8 @@
   /** Kreisfläche um einen Punkt als Brandfläche setzen (wie Kartenmodus „Zündpunkt + Radius“). */
   function setIgnitionPoint(lat, lon, logText) {
     const r = Number($("sel-radius").value);
-    const pr = Grid.makeProjection(lat, lon);
-    S.poly = Array.from({ length: 24 }, (_, k) => pr.toLatLng(Math.sin((k / 24) * 2 * Math.PI) * r, Math.cos((k / 24) * 2 * Math.PI) * r));
+    S.polyCircle = { lat, lon, r };
+    S.poly = circleLatLngs(lat, lon, r);
     setMode(null);
     savePoly(logText || `Zündpunkt mit Radius ${r} m gesetzt`);
     return r;
@@ -2973,7 +3101,11 @@
 
   // ---------------------------------------------------------------- Testhook (nur für automatisierte Tests)
   window.__wb = {
-    setPolygon(pts) { S.poly = pts; savePoly("Brandfläche per Testhook gesetzt"); map.fitBounds(L.latLngBounds(pts).pad(6)); },
+    // Testhook: setzt eine FREIE Fläche (keine erzeugte Kreisfläche, 0.9.2 C2 – sonst stünde auf
+    // einem von Hand gesetzten Vieleck ein Mittelpunktgriff).
+    setPolygon(pts) { S.poly = pts; S.polyCircle = null; savePoly("Brandfläche per Testhook gesetzt"); map.fitBounds(L.latLngBounds(pts).pad(6)); },
+    setIgnitionPoint(lat, lon, r) { if (r) $("sel-radius").value = String(r); return setIgnitionPoint(lat, lon); },
+    polyCircle() { return S.polyCircle; },
     useSampleWeather() { $("btn-wx-sample").click(); },
     injectOsm(json, label) { const b = domainBounds(); setOsm(json, b, label || "Testdaten (synthetisch)"); },
     domainBounds,

@@ -465,3 +465,53 @@ test("Animation: Position zwischen den Minutenwerten linear, vor Eintreffen ohne
   assert.equal(p10.state, "anfahrt");
   assert.ok(Math.abs(pm.lat - (p10.lat + p11.lat) / 2) < 1e-12);
 });
+
+// ------------------------------------------------------------------ 0.9.2 (C1/C3) Darstellung
+test("0.9.2 (C1): lineId/lineLabel gehen durch die Planung, ohne die Rechnung zu ändern", () => {
+  const W = params();
+  const mk = (extra) => Water.planSupply(base(W, {
+    consumers: [
+      { ...cons("a1", 0, 0, 20), ...(extra ? { lineId: "linie:way/1", lineLabel: "R1" } : {}) },
+      { ...cons("a2", 100, 0, 22), ...(extra ? { lineId: "linie:way/1", lineLabel: "R1" } : {}) },
+      { ...cons("a3", 400, 0, 25), ...(extra ? { lineId: "linie:way/2", lineLabel: "R2" } : {}) },
+      { ...cons("o1", 0, 400, 30, "Objektschutz") },
+    ],
+    sources: [hydrant("h", 0, -1500)],
+    vehicles: [veh("v1", "TLF 4000", 4000, 2000, 10), veh("v2", "TLF 3000", 3000, 1600, 12), veh("v3", "HLF 20", 2000, 2000, 14)],
+  }));
+  const mit = mk(true), ohne = mk(false);
+  // Durchgereicht
+  assert.deepEqual(mit.consumers.map((c) => c.lineId), ["linie:way/1", "linie:way/1", "linie:way/2", null]);
+  assert.deepEqual(mit.consumers.map((c) => c.lineLabel), ["R1", "R1", "R2", null]);
+  // Bedarf, Beckenzuordnung und Fahrzeugplanung unverändert: nur Darstellung
+  assert.deepEqual(mit.consumers.map((c) => c.demandLpm), ohne.consumers.map((c) => c.demandLpm));
+  assert.deepEqual(mit.consumers.map((c) => c.basinId), ohne.consumers.map((c) => c.basinId));
+  assert.equal(mit.basins.length, ohne.basins.length);
+  assert.deepEqual(mit.vehicles.map((v) => v.role), ohne.vehicles.map((v) => v.role));
+  // Bündelung je Linie: drei Abnehmer, zwei Linien -> zwei Riegelmarker + ein Objektschutzmarker
+  const keys = [...new Set(mit.consumers.map((c) => (c.kind === "Riegel" && c.lineId ? c.lineId : `einzeln:${c.id}`)))];
+  assert.equal(keys.length, 3);
+  // Summe des Linienbedarfs = Summe der Abschnitte (nichts verloren, nichts doppelt)
+  const r1 = mit.consumers.filter((c) => c.lineId === "linie:way/1");
+  assert.equal(r1.length, 2);
+  assert.equal(r1.reduce((s, c) => s + c.demandLpm, 0), r1[0].demandLpm + r1[1].demandLpm);
+});
+
+test("0.9.2 (C3): Becken startet leer (level 0) und wird erst ab readyMin bereit – Unterscheidung bleibt rechenbar", () => {
+  const W = params();
+  const plan = Water.planSupply(base(W, {
+    consumers: [cons("a1", 0, 0, 20)],
+    sources: [hydrant("h", 0, -1200)],
+    vehicles: [veh("v1", "TLF 4000", 4000, 2000, 10), veh("v2", "TLF 3000", 3000, 1600, 12)],
+  }));
+  const sim = Water.simulate(plan);
+  const b = sim.basins[0];
+  assert.equal(b.level[0], 0, "Faltbehälter wird leer aufgebaut");
+  assert.ok(b.readyMin > 0, "vor readyMin ist das Becken noch nicht aufgebaut");
+  // „noch nicht aufgebaut“ (t < readyMin) und „leer obwohl bereit“ (t >= readyMin und level < 1)
+  // sind zwei verschiedene Zustände; die Anzeige in js/water-ui.js unterscheidet sie an readyMin.
+  const kReady = Math.round(b.readyMin / sim.dt);
+  assert.ok(kReady >= 1);
+  assert.equal(b.level[0] < 1 && 0 < b.readyMin, true);
+  assert.ok(Math.max(...b.level) > 0, "Becken füllt sich nach dem Aufbau");
+});

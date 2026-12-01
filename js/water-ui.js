@@ -393,8 +393,11 @@
     // ---------------------------------------------------------------- Karte: statische Ebenen
     function basinMarker(b, sim) {
       const r = sim.basins.find((x) => x.id === b.id) || null;
-      const html = `<div class="wbasin${b.manual ? " manual" : ""}${b.reserve ? " reserve" : ""}" data-basin="${esc(b.id)}">
-          <div class="tank"><div class="fill" style="height:0%"></div><span class="pct">0%</span></div>
+      // Startzustand (Zeitpunkt 0): 0.9.2 Punkt C3 – „Aufbau“ statt „0 %“, siehe paintTime().
+      const nie = !r || !Number.isFinite(r.readyMin);
+      const html = `<div class="wbasin pending${b.manual ? " manual" : ""}${b.reserve ? " reserve" : ""}" data-basin="${esc(b.id)}"
+            title="Becken ${esc(b.id)}: ${nie ? "keine Versorgung geplant, wird im Prognosezeitraum nicht aufgebaut." : `noch nicht aufgebaut (bereit ab ${fmtTime(r.readyMin)}).`}">
+          <div class="tank"><div class="fill" style="height:0%"></div><span class="pct">${nie ? "ohne" : "Aufbau"}</span></div>
           <div class="lbl">${esc(b.id)}</div></div>`;
       const icon = L.divIcon({ className: "", html, iconSize: [38, 50], iconAnchor: [19, 46] });
       const m = L.marker([b.lat, b.lon], { icon, draggable: true, keyboard: false, zIndexOffset: 300, autoPan: true });
@@ -476,23 +479,62 @@
       for (const r of routesFromSim(plan, sim)) {
         L.polyline([[r.source.lat, r.source.lon], [r.basin.lat, r.basin.lon]], {
           className: "w-route", color: css("--w-route", "#0b4f8a"), weight: 3, opacity: 0.85, dashArray: "10 8",
-        }).bindTooltip(`Pendelroute ${r.source.id} → ${r.basin.id}: ${r.trips} Fahrten, ${r.vehicles.size} Fahrzeug(e) (Luftlinie, kein Routing)`).addTo(layers.routes);
+          // Sicherheitsbefund 01.12.2026: Leaflet legt Tooltip-Zeichenketten als HTML in die Seite.
+          // `source.id` stammt aus der Overpass-Antwort (js/osm.js: `${el.type}/${el.id}`) und ist
+          // damit FREMDDATEN – deshalb esc(), wie an allen übrigen Stellen des Moduls.
+        }).bindTooltip(`Pendelroute ${esc(r.source.id)} → ${esc(r.basin.id)}: ${r.trips} Fahrten, ${r.vehicles.size} Fahrzeug(e) (Luftlinie, kein Routing)`).addTo(layers.routes);
       }
 
       // Abnehmer – Kurzwort statt Buchstabe (0.9.1, Festlegung Auftraggeber 29.11.2026);
       // Farbgebung (--accent) bleibt, siehe Begründung an den Pumpen oben.
+      /*
+       * BÜNDELUNG JE RIEGELLINIE (0.9.2, Festlegung Auftraggeber 01.12.2026, Punkt C1).
+       * Bis 0.9.1 trug JEDER Abnehmer ein eigenes Feld, und jeder Riegelabschnitt ist ein eigener
+       * Abnehmer – bei zwölf Abschnitten standen zwölf Felder nebeneinander. Jetzt ein Marker je
+       * Linie („Riegel R1 – 3 Abschnitte“), Wasserbedarf summiert, Aufschlüsselung im Tooltip.
+       * POSITION: Mittel der Abschnittspositionen. Die Abschnitte liegen gleichmäßig über die Linie
+       * verteilt (js/suggest.js: pointAt((q+0.5)/n)), ihr Mittel ist deshalb die Linienmitte – und
+       * nicht der erste Abschnitt, der am Linienende liegt.
+       * OBJEKTSCHUTZ bleibt einzeln: geprüft an js/suggest.js (threatenedObjects) – jeder
+       * Objektschutz-Abnehmer gehört zu einer ANDEREN Gebäudegruppe mit eigener Lage und eigener
+       * Bedrohungszeit. Ein gemeinsamer Marker läge zwischen den Gebäuden, also nirgends; und der
+       * summierte Bedarf wäre keine Größe, die irgendwo gemeinsam gefördert wird.
+       * Abnehmer ohne Linienzuordnung (Flanke, von Hand gesetzt) bleiben ebenfalls einzeln.
+       */
+      const consGroups = [];
+      const byLine = new Map();
       for (const c of plan.consumers) {
-        const rolle = c.kind === "Objektschutz" ? "Objekt" : "Riegel";
-        const icon = L.divIcon({ className: "", html: `<div class="wcons">${esc(rolle)}</div>`, iconSize: null, iconAnchor: [0, 12] });
-        // Becken, aus dem dieser Abnehmer versorgt wird, mit Entfernung (Luftlinie × Umwegfaktor).
-        const b = plan.basins.find((x) => (x.consumerIds || []).includes(c.id));
-        const zulauf = b && b.supply && b.supply.hose ? `${nf(b.supply.hose.flowLpm)} l/min über die Förderstrecke` : b ? "nur Pendelverkehr" : "kein Becken zugeordnet";
-        L.marker([c.lat, c.lon], { icon, keyboard: false })
-          .bindTooltip(`<b>${esc(rolle)}</b> – ${esc(c.kind === "Objektschutz" ? "Objektschutzstelle" : "Riegelstellung")}: ${esc(c.label)}<br>`
-            + `Bedarf: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}<br>`
-            + `Zulauf: ${esc(zulauf)}<br>`
-            + `Entfernung: ${b ? `${nf(Water.distM(c, b) * W.schlauch.umwegFaktor)} m zum Pufferbecken ${esc(b.id)}` : "–"}`)
-          .addTo(layers.sources);
+        const key = c.kind === "Riegel" && c.lineId ? String(c.lineId) : null;
+        if (!key) { consGroups.push({ items: [c], lineLabel: null }); continue; }
+        if (!byLine.has(key)) { const g = { items: [], lineLabel: c.lineLabel || null }; byLine.set(key, g); consGroups.push(g); }
+        byLine.get(key).items.push(c);
+      }
+      for (const g of consGroups) {
+        const first = g.items[0];
+        const rolle = first.kind === "Objektschutz" ? "Objekt" : "Riegel";
+        const n = g.items.length;
+        const gebuendelt = n > 1;
+        const lat = g.items.reduce((s, c) => s + c.lat, 0) / n;
+        const lon = g.items.reduce((s, c) => s + c.lon, 0) / n;
+        const demand = g.items.reduce((s, c) => s + c.demandLpm, 0);
+        const ab = Math.min(...g.items.map((c) => c.readyMin));
+        const text = gebuendelt
+          ? `${rolle} ${g.lineLabel || ""} – ${n} Abschnitte`.replace(/\s+/g, " ").trim()
+          : rolle;
+        const icon = L.divIcon({ className: "", html: `<div class="wcons">${esc(text)}</div>`, iconSize: null, iconAnchor: [0, 12] });
+        // Becken je Abschnitt (kann abschnittsweise verschieden sein) mit Entfernung (Luftlinie × Umwegfaktor).
+        const zeile = (c) => {
+          const b = plan.basins.find((x) => (x.consumerIds || []).includes(c.id));
+          const zulauf = b && b.supply && b.supply.hose ? `${nf(b.supply.hose.flowLpm)} l/min über die Förderstrecke` : b ? "nur Pendelverkehr" : "kein Becken zugeordnet";
+          return `${esc(c.label)}: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}, ${esc(zulauf)}`
+            + `, ${b ? `${nf(Water.distM(c, b) * W.schlauch.umwegFaktor)} m zum Pufferbecken ${esc(b.id)}` : "kein Becken"}`;
+        };
+        const tip = gebuendelt
+          ? `<b>${esc(text)}</b> – Riegelstellung ${esc(g.lineLabel || "")}, ${n} Abschnitte<br>`
+            + `Bedarf der Linie: ${nf(demand)} l/min (Summe), erster Abschnitt bereit ab ${fmtTime(ab)}<br>`
+            + `<span class="w-small">Je Abschnitt:<br>${g.items.map((c) => "· " + zeile(c)).join("<br>")}</span>`
+          : `<b>${esc(rolle)}</b> – ${esc(first.kind === "Objektschutz" ? "Objektschutzstelle" : "Riegelstellung")}<br>${zeile(first)}`;
+        L.marker([lat, lon], { icon, keyboard: false }).bindTooltip(tip).addTo(layers.sources);
       }
 
       // Becken
@@ -508,7 +550,9 @@
         if (p.role === "reserve") return;
         const icon = L.divIcon({ className: "", html: `<div class="wveh s-reserve"><span class="t">${esc(shortType(p))}</span><span class="bar"><i style="width:0%"></i></span></div>`, iconSize: [40, 26], iconAnchor: [-6, -2] });
         const m = L.marker([p.origin ? p.origin.lat : plan.basins[0] ? plan.basins[0].lat : 0, p.origin ? p.origin.lon : plan.basins[0] ? plan.basins[0].lon : 0], { icon, keyboard: false, zIndexOffset: 500 });
-        m.bindTooltip(`${p.label} (${p.id})`, { direction: "top" });
+        // Sicherheitsbefund 01.12.2026: `p.label` ist `bezeichnung || typ || id` aus data/fahrzeuge.json
+        // ODER aus einer vom Anwender importierten Fahrzeugdatei – Fremddaten, deshalb esc().
+        m.bindTooltip(`${esc(p.label)} (${esc(p.id)})`, { direction: "top" });
         m.addTo(layers.vehicles);
         S.vehMarkers.set(p.id, { m, p, v });
       });
@@ -554,7 +598,10 @@
           <p class="w-legend"><span class="k k-level"></span>Füllstand (l)
              <span class="k k-in"></span>Zufluss (l/min)
              <span class="k k-out"></span>Verbrauch (l/min)</p>
-          <p class="w-small">${r && r.firstEmptyMin !== null ? `<b class="w-warn">erstes Leerlaufen ${fmtTime(r.firstEmptyMin)}</b> · ` : ""}bereit ab ${fmtTime(r.readyMin)} · Warten der Pendelfahrzeuge am Becken ${nf(r.waitMin)} min (Summe aller Fahrzeuge)</p>`;
+          <p class="w-small">${r && r.firstEmptyMin !== null ? `<b class="w-warn">erstes Leerlaufen ${fmtTime(r.firstEmptyMin)}</b> · ` : ""}bereit ab ${fmtTime(r.readyMin)} · Warten der Pendelfahrzeuge am Becken ${nf(r.waitMin)} min (Summe aller Fahrzeuge)</p>
+          <p class="w-small">${Number.isFinite(r.readyMin)
+            ? `Bis ${fmtTime(r.readyMin)} <b>noch nicht aufgebaut</b> (Faltbehälter wird leer aufgebaut, kein Mangel); „leer obwohl bereit“ ist der Mangelfall und wird am Marker rot gemeldet.`
+            : "<b>Keine Versorgung geplant</b>: dieses Becken wird im Prognosezeitraum nicht aufgebaut (Marker „ohne“)."}</p>`;
         host.appendChild(box);
         const ch = makeChart(box.querySelector("canvas"));
         const dt = sim.dt;
@@ -645,9 +692,33 @@
         const pct = Math.max(0, Math.min(100, (100 * lvl) / W.becken.volumenL));
         const fill = el.querySelector(".fill"), txt = el.querySelector(".pct");
         if (fill) fill.style.height = pct.toFixed(0) + "%";
-        if (txt) txt.textContent = Math.round(pct) + "%";
+        /*
+         * „NOCH NICHT AUFGEBAUT“ STATT „0 %“ (0.9.2, Festlegung Auftraggeber 01.12.2026, Punkt C3).
+         * js/water.js startet jedes Becken mit level = 0 – ein Faltbehälter wird leer aufgebaut. Das
+         * ist richtig, aber „0 %“ liest sich wie ein Mangel. Vor `readyMin` steht deshalb die
+         * Kurzform „Aufbau“ (der Beckenmarker ist 38 px breit), die Langform im Titel des Markers
+         * und in der Beckenliste.
+         * Die Unterscheidung zum eigentlichen Mangelfall bleibt erhalten: Die Klasse `empty`
+         * („leer obwohl bereit“) wird unverändert erst AB `readyMin` gesetzt – daran ändert sich
+         * nichts, sie ist der Warnfall.
+         */
+        // Becken ohne Versorgung (Reservestandort) erreicht `readyMin` nie – „ohne“ statt „Aufbau“,
+        // damit nicht der Eindruck entsteht, es werde noch aufgebaut.
+        const nieAufgebaut = !Number.isFinite(r.readyMin);
+        const vorAufbau = S.t < r.readyMin;
+        if (txt) txt.textContent = nieAufgebaut ? "ohne" : vorAufbau ? "Aufbau" : Math.round(pct) + "%";
         const box = el.querySelector(".wbasin");
-        if (box) box.classList.toggle("empty", S.t >= r.readyMin && lvl < 1);
+        if (box) {
+          box.classList.toggle("pending", vorAufbau);
+          box.classList.toggle("empty", S.t >= r.readyMin && lvl < 1);
+          box.title = nieAufgebaut
+            ? `Becken ${b.id}: keine Versorgung geplant, wird im Prognosezeitraum nicht aufgebaut.`
+            : vorAufbau
+              ? `Becken ${b.id}: noch nicht aufgebaut (bereit ab ${fmtTime(r.readyMin)}). Ein Faltbehälter wird leer aufgebaut – das ist kein Mangel.`
+              : lvl < 1
+                ? `Becken ${b.id}: leer obwohl bereit (seit ${fmtTime(r.readyMin)}) – Zulauf prüfen.`
+                : `Becken ${b.id}: Füllstand ${Math.round(pct)} % (${nf(lvl)} l von ${nf(W.becken.volumenL)} l), bereit seit ${fmtTime(r.readyMin)}.`;
+        }
       }
       // Fahrzeuge
       for (const [, o] of S.vehMarkers) {

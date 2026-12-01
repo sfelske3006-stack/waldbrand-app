@@ -132,6 +132,68 @@ try {
     (await page.locator("#lg-note").innerText()).includes("geglättete Darstellung des 25-m-Rasters"));
   const sug1 = await page.locator("#suggestions").innerText();
   check("Vorschläge ohne OSM (geometrisch) erscheinen", sug1.includes("Abwehrlinie") && /Riegel|Bereitstellung/.test(sug1));
+
+  // ---- 0.9.2 (B): Rückzugswarnung nur noch am Fahrzeugmarker (kein Schild .sa-warnbadge mehr).
+  // Dieser Lauf hat KEINE OSM-Daten: als Rückzugsfläche ist nur die abgebrannte Fläche bekannt.
+  // Wird sie verworfen, bleibt KEIN Fluchtziel – genau die Lage, in der bis 0.9.1 ein rotes Schild
+  // je Standort die Karte zudeckte. Der Zustand wird danach wieder aufgenommen.
+  const bDismiss = await page.evaluate(async () => {
+    const b = document.querySelector("#sa-panel [data-sa-dismiss]");
+    if (!b) return null;
+    const id = b.getAttribute("data-sa-dismiss");
+    b.click();
+    await new Promise((r) => setTimeout(r, 400));
+    return id;
+  });
+  await page.waitForTimeout(400);
+  const b092 = await page.evaluate(() => {
+    const sa = window.__wb.safearea();
+    const markers = [...document.querySelectorAll("#map .veh-marker:not(.st-marker), #map .veh-group")];
+    return {
+      schilder: document.querySelectorAll("#map .sa-warnbadge").length,
+      krit: sa.warnings.filter((w) => w.status === "kritisch").length,
+      knapp: sa.warnings.filter((w) => w.status === "knapp").length,
+      warnungen: sa.warnings.length,
+      markerKrit: markers.filter((e) => e.classList.contains("sa-krit")).length,
+      markerKnapp: markers.filter((e) => e.classList.contains("sa-knapp")).length,
+      symKrit: markers.filter((e) => e.classList.contains("sa-krit") && /▲/.test(e.textContent)).length,
+      symKnapp: markers.filter((e) => e.classList.contains("sa-knapp") && /△/.test(e.textContent)).length,
+      marker: markers.length,
+      osmHinweis: (document.getElementById("sa-noosm")?.innerText || ""),
+      seitenleiste: document.querySelector("#sa-panel")?.innerText || "",
+      metaOsm: sa.meta.osm,
+    };
+  });
+  check("0.9.2 (B): kein Warnschild mehr auf der Karte, Status stattdessen am Fahrzeugmarker (Rand + Symbol)",
+    b092.schilder === 0 && b092.krit >= 1 && b092.markerKrit + b092.markerKnapp === b092.marker
+    && b092.symKrit === b092.markerKrit && b092.symKnapp === b092.markerKnapp,
+    `${b092.schilder} Schilder; ${b092.krit} kritisch / ${b092.knapp} knapp von ${b092.warnungen} Standorten; Marker ${b092.markerKrit} kritisch (${b092.symKrit} mit ▲) / ${b092.markerKnapp} knapp (${b092.symKnapp} mit △) von ${b092.marker}`);
+  const tipB = await page.evaluate(async () => {
+    const mk = [...document.querySelectorAll("#map .veh-marker.sa-krit, #map .veh-marker.sa-knapp, #map .veh-group.sa-krit, #map .veh-group.sa-knapp")][0];
+    if (!mk) return "";
+    const el = mk.closest(".leaflet-marker-icon");
+    const m = window.__wb.map;
+    let found = "";
+    m.eachLayer((l) => { if (l.getElement && l.getElement() === el && l.getTooltip) found = l.getTooltip().getContent(); });
+    return found;
+  });
+  check("0.9.2 (B): Tooltip am Marker trägt den Rechenweg (Rolle, Status, Front, Puffer, Reserve)",
+    /Rolle/.test(tipB) && /Rückzug/.test(tipB) && /Rechenweg/.test(tipB) && /Front/.test(tipB) && /Puffer/.test(tipB) && /Reserve/.test(tipB),
+    tipB.replace(/<br>/g, " / ").slice(0, 200));
+  check("0.9.2 (B): ohne OSM-Daten nennt die Warnung den Grund (Datenproblem), nicht nur die Notizen",
+    b092.metaOsm === false && /keine OSM-Daten geladen/.test(b092.osmHinweis) && /DATENPROBLEM/.test(b092.osmHinweis) && /keine OSM-Daten geladen/.test(tipB),
+    b092.osmHinweis.slice(0, 160));
+  check("0.9.2 (B): Seitenleiste führt alle betroffenen Standorte einzeln mit Begründung auf",
+    (await page.locator("#sa-panel .sa-msg.bad li, #sa-panel .sa-msg.cond li").count()) === b092.krit + b092.knapp,
+    `${await page.locator("#sa-panel .sa-msg.bad li, #sa-panel .sa-msg.cond li").count()} Einträge gegen ${b092.krit + b092.knapp} betroffene Standorte`);
+  // Verworfene Fläche wieder aufnehmen: der Rest des Ablaufs rechnet mit dem ursprünglichen Zustand.
+  if (bDismiss) {
+    await page.evaluate(async (id) => { document.querySelector(`#sa-panel [data-sa-dismiss="${id}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); }, bDismiss);
+    await page.waitForTimeout(400);
+  }
+  check("0.9.2 (B): Zustand nach dem Aufnehmen der Fläche wieder wie vorher (keine Warnmarker)",
+    (await page.locator("#map .veh-marker.sa-krit, #map .veh-group.sa-krit").count()) === 0
+    && (await page.evaluate(() => window.__wb.state.saState.dismissed.length)) === 0);
   check("Geländewind im Ergebnis angegeben (aktiv)", res1.includes("Geländewind: aktiv"), (res1.match(/Geländewind:[^\n]*/) || [""])[0].slice(0, 120));
   check("Anfahrt je Fahrzeug in den Vorschlägen (geschätzt bzw. Vorgabe), Pflichtfahrzeuge, Grundschutz", /Anfahrt:/.test(sug1) && /Pflichtfahrzeug/.test(sug1) && /Grundschutz/.test(sug1) && /(geschätzt, kein Routing|Vorgabe)/.test(sug1));
   const protoTw = await page.evaluate(() => JSON.stringify(Protocol.all().filter((e) => e.typ === "prognose").pop().daten.gelaendewind));
@@ -567,7 +629,9 @@ try {
     return { n: s.poly.length, lat, lon, status: document.getElementById("poly-status").innerText, proto: Protocol.all().some((e) => e.typ === "brandflaeche" && /Suchtreffer „Zum Wirbel 12a“/.test(e.daten.text || "")) };
   });
   check("Suche: „Als Zündpunkt setzen“ erzeugt Brandfläche am Treffer und wird protokolliert",
-    ign.n === 24 && Math.abs(ign.lat - 50.848274) < 0.0006 && Math.abs(ign.lon - 7.400211) < 0.0008 && /24 Punkten/.test(ign.status) && ign.proto, JSON.stringify(ign).slice(0, 200));
+    ign.n === 24 && Math.abs(ign.lat - 50.848274) < 0.0006 && Math.abs(ign.lon - 7.400211) < 0.0008
+    // 0.9.2 (C2): erzeugte Kreisflaeche – die Statuszeile nennt jetzt Kreis und Radius statt der 24 Punkte
+    && /Kreisfläche/.test(ign.status) && /50 m/.test(ign.status) && ign.proto, JSON.stringify(ign).slice(0, 200));
 
   // Ortsteil
   await pg.fill("#sx-input", "Hermerath");
@@ -958,6 +1022,108 @@ try {
   check("Wasser: Kartenebenen und Diagramme (Becken, Entnahmestellen, Abnehmer, Fahrzeuge, Pendelrouten)",
     w1.markers.basin === w1.basins && w1.markers.src >= 1 && w1.markers.cons >= 1 && w1.markers.veh >= 1 && w1.charts === w1.basins,
     JSON.stringify(w1.markers) + `, ${w1.charts} Diagramme`);
+  // ---- 0.9.2 (C1): Riegel-Schilder je Linie gebündelt (vorher ein Feld je Abschnitt)
+  const c1 = await pg.evaluate(() => {
+    const r = window.__wb.water().result;
+    const cons = r.plan.consumers;
+    const riegel = cons.filter((c) => c.kind === "Riegel" && c.lineId);
+    const linien = [...new Set(riegel.map((c) => c.lineId))];
+    const objekt = cons.filter((c) => c.kind === "Objektschutz");
+    const felder = [...document.querySelectorAll("#map .wcons")];
+    const texte = felder.map((e) => e.textContent.trim());
+    // Überlagerungen der Abnehmerfelder untereinander zählen (vorher/nachher messbar)
+    const boxen = felder.map((e) => e.getBoundingClientRect());
+    let ueber = 0;
+    for (let i = 0; i < boxen.length; i++) for (let j = i + 1; j < boxen.length; j++) {
+      const a = boxen[i], b = boxen[j];
+      if (a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top) ueber++;
+    }
+    // Summe des Linienbedarfs muss der Summe der Abschnitte entsprechen
+    const summe = {};
+    for (const c of riegel) summe[c.lineId] = (summe[c.lineId] || 0) + c.demandLpm;
+    const einzeln = cons.filter((c) => c.kind !== "Objektschutz" && !c.lineId);
+    return { abschnitte: riegel.length, linien: linien.length, objekt: objekt.length, einzeln: einzeln.length, felder: felder.length, texte, ueber, summe };
+  });
+  check("0.9.2 (C1): ein Riegelfeld je Linie statt je Abschnitt, Objektschutz weiter einzeln, keine Überlagerung der Felder",
+    c1.felder === c1.linien + c1.objekt + c1.einzeln && c1.abschnitte > c1.linien && c1.ueber === 0
+    && c1.texte.some((t) => /Riegel R\d+ – \d+ Abschnitte/.test(t)),
+    `${c1.abschnitte} Riegelabschnitte auf ${c1.linien} Linie(n) + ${c1.objekt} Objektschutz + ${c1.einzeln} ohne Linie (Flanke) = ${c1.felder} Felder (vorher ${c1.abschnitte + c1.objekt + c1.einzeln}); Überlagerungen ${c1.ueber}; Beschriftungen: ${c1.texte.join(" | ")}`);
+  const c1t = await pg.evaluate(() => {
+    const m = window.__wb.map;
+    let tip = "";
+    m.eachLayer((l) => { if (!tip && l.getTooltip && l.getTooltip() && /Abschnitte/.test(String(l.getTooltip().getContent()))) tip = String(l.getTooltip().getContent()); });
+    return tip;
+  });
+  check("0.9.2 (C1): Tooltip des gebündelten Riegelfelds summiert den Bedarf der Linie und schlüsselt nach Abschnitten auf",
+    /Bedarf der Linie/.test(c1t) && /Summe/.test(c1t) && /Je Abschnitt/.test(c1t) && (c1t.match(/·\s/g) || []).length >= 2,
+    c1t.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 220));
+
+  // ---- 0.9.2 (C3): Becken bei Zeitpunkt 0 „noch nicht aufgebaut“ statt „0 %“
+  await pg.evaluate(() => window.__wb.water().setTime(0));
+  await pg.waitForTimeout(300);
+  const c3a = await pg.evaluate(() => ({
+    pct: [...document.querySelectorAll("#map .wbasin .pct")].map((e) => e.textContent.trim()),
+    pending: document.querySelectorAll("#map .wbasin.pending").length,
+    empty: document.querySelectorAll("#map .wbasin.empty").length,
+    titel: [...document.querySelectorAll("#map .wbasin")].map((e) => e.getAttribute("title") || ""),
+    liste: document.getElementById("w-basinlist").innerText,
+    ready: window.__wb.water().result.sim.basins.map((b) => b.readyMin),
+  }));
+  const c3aAufbau = c3a.pct.filter((t) => t === "Aufbau").length;
+  const c3aOhne = c3a.pct.filter((t) => t === "ohne").length;
+  check("0.9.2 (C3): bei Zeitpunkt 0 steht „Aufbau“ statt „0 %“, Langform im Tooltip und in der Beckenliste",
+    c3aAufbau >= 1 && c3aAufbau + c3aOhne === c3a.pct.length && !c3a.pct.some((t) => /^\d+%$/.test(t))
+    && c3a.empty === 0 && c3a.titel.every((t) => /noch nicht aufgebaut|keine Versorgung geplant/.test(t))
+    && /noch nicht aufgebaut/.test(c3a.liste),
+    `Marker: ${c3a.pct.join("/")}; bereit ab ${c3a.ready.map((m) => (Number.isFinite(m) ? Math.round(m) : "nie")).join("/")} min; Tooltip: ${c3a.titel[0].slice(0, 90)}`);
+  // Ab readyMin wieder Prozent; „leer obwohl bereit“ bleibt als eigener Warnfall erhalten
+  const c3b = await pg.evaluate(async () => {
+    const ui = window.__wb.water(), sim = ui.result.sim;
+    // Becken ohne Versorgung haben readyMin = Infinity; sie werden im Prognosezeitraum nie
+    // aufgebaut und tragen deshalb dauerhaft „ohne“ (0.9.2 C3). Für die Prozentprobe zählen nur
+    // die Becken mit endlicher Bereitschaft.
+    const endlich = sim.basins.filter((b) => Number.isFinite(b.readyMin));
+    const ohne = sim.basins.length - endlich.length;
+    const ready = Math.max(...endlich.map((b) => b.readyMin));
+    ui.setTime(Math.ceil(ready) + 1);
+    await new Promise((r) => setTimeout(r, 300));
+    const txt = [...document.querySelectorAll("#map .wbasin .pct")].map((e) => e.textContent.trim());
+    const nachAufbau = {
+      pct: txt.filter((t) => t !== "ohne"),
+      ohneText: txt.filter((t) => t === "ohne").length,
+      pending: document.querySelectorAll("#map .wbasin.pending").length,
+    };
+    // Zeitpunkt mit tatsächlich leerem Becken nach dem Aufbau suchen (Mangelfall)
+    let leer = null;
+    for (const b of sim.basins) {
+      if (!Number.isFinite(b.readyMin)) continue;
+      for (let k = Math.ceil(b.readyMin / sim.dt); k <= sim.N; k++) {
+        if (b.level[k] < 1) { leer = k * sim.dt; break; }
+      }
+      if (leer !== null) break;
+    }
+    let mangel = null;
+    if (leer !== null) {
+      ui.setTime(leer);
+      await new Promise((r) => setTimeout(r, 300));
+      mangel = {
+        empty: document.querySelectorAll("#map .wbasin.empty").length,
+        // Kein Becken darf gleichzeitig „noch nicht aufgebaut“ und „leer obwohl bereit“ sein –
+        // das ist die Unterscheidung, die 0.9.2 (C3) nicht verlieren darf.
+        beides: document.querySelectorAll("#map .wbasin.empty.pending").length,
+        titel: [...document.querySelectorAll("#map .wbasin.empty")].map((e) => e.getAttribute("title") || ""),
+      };
+    }
+    return { ready, ohne, nachAufbau, leer, mangel };
+  });
+  check("0.9.2 (C3): ab Bereitschaft wieder Prozentanzeige; „leer obwohl bereit“ bleibt als eigene Warnung erhalten",
+    c3b.nachAufbau.pct.length >= 1 && c3b.nachAufbau.pending === c3b.ohne && c3b.nachAufbau.ohneText === c3b.ohne
+    && c3b.nachAufbau.pct.every((t) => /%$/.test(t))
+    && (c3b.leer === null || (c3b.mangel.empty >= 1 && c3b.mangel.beides === 0 && c3b.mangel.titel.every((t) => /leer obwohl bereit/.test(t)))),
+    `nach Aufbau (${Math.round(c3b.ready)} min): ${c3b.nachAufbau.pct.join("/")}; ${c3b.ohne} Becken ohne Versorgung; `
+    + (c3b.leer === null ? "in dieser Lage läuft kein Becken nach dem Aufbau leer" : `Mangelfall bei ${Math.round(c3b.leer)} min: ${c3b.mangel.empty} Becken rot, davon ${c3b.mangel.beides} gleichzeitig „im Aufbau“ (muss 0 sein)`));
+  await pg.evaluate(() => window.__wb.water().setTime(0));
+
   check("Wasser: ungeprüfte Entnahmestellen (OSM) gekennzeichnet",
     w1.unverified >= 1 && (await pg.locator("#map .wsrc.unverified").count()) >= 1 && /ungeprüft/.test(await pg.locator("#w-srctable").innerText()),
     `${w1.unverified} von ${w1.sources} ungeprüft`);
@@ -1989,6 +2155,63 @@ try {
     radius.werte.join(",") === "10,25,50,100,200" && /25 m/.test(radius.hinweis) && /Rasterzelle/.test(radius.hinweis) && radius.beschrieben === "radius-hint",
     `${radius.werte.join("/")} m; Hinweis: ${radius.hinweis.replace(/\s+/g, " ").slice(0, 90)}`);
 
+  // ---- 0.9.2 (C2): erzeugte Kreisfläche trägt EINEN Mittelpunktgriff statt 24 Eckpunktgriffen
+  for (const rTest of [10, 200]) {
+    await pg.evaluate(([la, lo, r]) => window.__wb.setIgnitionPoint(la, lo, r), [50.8045, 7.3405, rTest]);
+    await pg.waitForTimeout(400);
+    const c2 = await pg.evaluate(() => ({
+      punkte: window.__wb.state.poly.length,
+      kreis: window.__wb.polyCircle(),
+      griffe: document.querySelectorAll("#map .vx-marker").length,
+      mitte: document.querySelectorAll("#map .vx-marker.center").length,
+      radiusText: (document.querySelector("#map .vx-marker.center .r") || {}).textContent || "",
+      status: (document.getElementById("poly-status") || {}).innerText || "",
+      umwandeln: !!document.getElementById("btn-poly-vertices"),
+    }));
+    check(`0.9.2 (C2): erzeugte Kreisfläche bei ${rTest} m Radius – ein Mittelpunktgriff mit Radiusanzeige, keine Eckpunktgriffe`,
+      c2.punkte === 24 && c2.griffe === 1 && c2.mitte === 1 && c2.kreis && c2.kreis.r === rTest
+      && c2.radiusText.includes(String(rTest)) && /Kreisfläche/.test(c2.status) && c2.umwandeln,
+      `${c2.punkte} Eckpunkte, ${c2.griffe} Griff(e) (${c2.mitte} Mittelpunkt), Anzeige „${c2.radiusText}“`);
+  }
+  // Radius über die Auswahl ändern: Fläche und Anzeige folgen, Griffanzahl bleibt 1
+  await pg.selectOption("#sel-radius", "100");
+  await pg.waitForTimeout(400);
+  const c2r = await pg.evaluate(() => ({
+    r: window.__wb.polyCircle() ? window.__wb.polyCircle().r : null,
+    griffe: document.querySelectorAll("#map .vx-marker").length,
+    radiusText: (document.querySelector("#map .vx-marker.center .r") || {}).textContent || "",
+    protokoll: Protocol.all().filter((e) => e.typ === "brandflaeche").pop().daten.text,
+    kette: Protocol.verify().ok,
+  }));
+  check("0.9.2 (C2): Radius der erzeugten Kreisfläche über die Auswahl änderbar, Änderung protokolliert",
+    c2r.r === 100 && c2r.griffe === 1 && c2r.radiusText.includes("100") && /Radius der erzeugten Kreisfläche auf 100 m/.test(c2r.protokoll) && c2r.kette,
+    `${c2r.r} m, Anzeige „${c2r.radiusText}“, Protokoll: ${String(c2r.protokoll).slice(0, 80)}`);
+  // Umwandlung in eine handgezeichnete Fläche: 24 Eckpunktgriffe, Radiusauswahl wirkt nicht mehr
+  await pg.click("#btn-poly-vertices");
+  await pg.waitForTimeout(400);
+  const c2v = await pg.evaluate(async () => {
+    const vorher = window.__wb.state.poly.map((p) => p.slice());
+    document.getElementById("sel-radius").value = "25";
+    document.getElementById("sel-radius").dispatchEvent(new Event("change"));
+    await new Promise((r) => setTimeout(r, 300));
+    return {
+      kreis: window.__wb.polyCircle(),
+      griffe: document.querySelectorAll("#map .vx-marker").length,
+      mitte: document.querySelectorAll("#map .vx-marker.center").length,
+      unveraendert: JSON.stringify(vorher) === JSON.stringify(window.__wb.state.poly),
+      status: (document.getElementById("poly-status") || {}).innerText || "",
+    };
+  });
+  check("0.9.2 (C2): „Eckpunkte bearbeiten“ macht aus der Kreisfläche eine handgezeichnete Fläche (24 Griffe), Radiusauswahl wirkt darauf nicht mehr",
+    c2v.kreis === null && c2v.griffe === 24 && c2v.mitte === 0 && c2v.unveraendert && /24 Punkten/.test(c2v.status),
+    `${c2v.griffe} Griffe, Kreismerkmal ${c2v.kreis === null ? "entfernt" : "noch da"}, Fläche ${c2v.unveraendert ? "unverändert" : "GEÄNDERT"}`);
+  // Handgezeichnete Flächen behalten ihre Eckpunkte (Gegenprobe)
+  await pg.evaluate((p) => window.__wb.setPolygon(p), [[50.8045, 7.3405], [50.8055, 7.3415], [50.8035, 7.3425]]);
+  await pg.waitForTimeout(400);
+  check("0.9.2 (C2): handgezeichnete Fläche behält ihre Eckpunktgriffe, kein Mittelpunktgriff",
+    (await pg.locator("#map .vx-marker").count()) === 3 && (await pg.locator("#map .vx-marker.center").count()) === 0
+    && (await pg.evaluate(() => window.__wb.polyCircle())) === null);
+
   // Lage aufbauen (synthetische OSM-Daten, Beispielwetter)
   const lat0 = 50.8045, lon0 = 7.3405, rr = 60;
   const pts = Array.from({ length: 12 }, (_, k) => [lat0 + (rr / 111195) * Math.cos((k / 12) * 2 * Math.PI), lon0 + (rr / (111195 * Math.cos((lat0 * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
@@ -2574,6 +2797,101 @@ try {
   await c3.close();
 } catch (e) {
   check("Testablauf 0.9.1 Kartenbedienung", false, e.message);
+}
+
+// ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)
+// 1) Fremddaten in Tooltips: ein bösartiger Name in einer IMPORTIERTEN Fahrzeugdatei und eine
+//    bösartige id in einer SYNTHETISCHEN Overpass-Antwort dürfen kein Element erzeugen.
+// 2) Overpass-Bounding-Box nur noch auf 3 Dezimalstellen.
+try {
+  const pgS = await newPage();
+  await ack(pgS);
+  await pgS.evaluate(() => window.__wb.demReady());
+  const BOES = '<img src=x onerror="window.__xss=1">';
+
+  // --- Importfilter: Zeile mit spitzen Klammern wird abgelehnt, Liste bleibt unverändert
+  await pgS.click("#tab-fahrzeuge");
+  await pgS.waitForTimeout(300);
+  const vorher = await pgS.evaluate(() => window.__wb.state.vehicles.length);
+  const boeseDatei = JSON.stringify({ fahrzeuge: [
+    { id: "t1", typ: "HLF 20", bezeichnung: BOES, wache: "w1", lat: 50.85, lon: 7.33 },
+    { id: "t2", typ: "LF 20", bezeichnung: "harmlos", wache: "w1", lat: 50.86, lon: 7.34 },
+  ], wachen: [{ id: "w1", name: "Testwache", lat: 50.85, lon: 7.33 }] });
+  await pgS.setInputFiles("#file-veh", { name: "boese.json", mimeType: "application/json", buffer: Buffer.from(boeseDatei, "utf8") });
+  await pgS.waitForTimeout(500);
+  const imp = await pgS.evaluate(() => ({
+    fehler: document.getElementById("veh-errors").innerText,
+    anzahl: window.__wb.state.vehicles.length,
+    xss: !!window.__xss,
+    img: document.querySelectorAll("#veh-errors img").length,
+  }));
+  check("0.9.2 (Sicherheit 1): Fahrzeugimport lehnt Freitext mit spitzen Klammern ab, Liste bleibt unverändert, kein Element entsteht",
+    /Import abgelehnt/.test(imp.fehler) && /spitze Klammern/.test(imp.fehler) && imp.anzahl === vorher && !imp.xss && imp.img === 0,
+    imp.fehler.replace(/\s+/g, " ").slice(0, 170));
+
+  // --- gültiger Import mit überlangem Feld: angenommen und gekürzt, nicht verworfen
+  const langDatei = JSON.stringify({ fahrzeuge: [
+    { id: "t1", typ: "HLF 20", bezeichnung: "A".repeat(500), wache: "w1", lat: 50.85, lon: 7.33, tank_l: 2000 },
+  ], wachen: [{ id: "w1", name: "Testwache", lat: 50.85, lon: 7.33 }] });
+  await pgS.setInputFiles("#file-veh", { name: "lang.json", mimeType: "application/json", buffer: Buffer.from(langDatei, "utf8") });
+  await pgS.waitForTimeout(500);
+  const lang = await pgS.evaluate(() => ({
+    text: document.getElementById("veh-errors").innerText,
+    len: ((window.__wb.state.vehicles[0] || {}).bezeichnung || "").length,
+    anzahl: window.__wb.state.vehicles.length,
+  }));
+  check("0.9.2 (Sicherheit 1): überlanges Freitextfeld wird gekürzt und gemeldet, nicht verworfen",
+    lang.anzahl === 1 && lang.len === 300 && /importiert/.test(lang.text) && /gekürzt/.test(lang.text),
+    `${lang.anzahl} Fahrzeug(e), Bezeichnung auf ${lang.len} Zeichen gekürzt`);
+  await pgS.evaluate(() => document.getElementById("btn-veh-reset").click());
+  await pgS.waitForTimeout(600);
+  await pgS.click("#tab-lage");
+  await pgS.waitForTimeout(300);
+
+  // --- bösartige Overpass-Antwort: id mit HTML. Text muss Text bleiben.
+  const latS = 50.8045, lonS = 7.3405, rS = 60;
+  const ptsS = Array.from({ length: 12 }, (_, k) => [latS + (rS / 111195) * Math.cos((k / 12) * 2 * Math.PI), lonS + (rS / (111195 * Math.cos((latS * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  await pgS.evaluate((p) => window.__wb.setPolygon(p), ptsS);
+  const boeseOsm = synthOsm(latS, lonS);
+  for (const el of boeseOsm.elements) if (el.tags && el.tags.emergency) el.id = `9${BOES}`;
+  await pgS.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), boeseOsm);
+  await pgS.click("#btn-wx-sample");
+  await pgS.click("#btn-run");
+  await pgS.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  await pgS.click("#tab-wasser");
+  await pgS.waitForTimeout(1500);
+  const osmX = await pgS.evaluate(() => {
+    const m = window.__wb.map;
+    const tips = [];
+    m.eachLayer((l) => { if (l.getTooltip && l.getTooltip()) tips.push(String(l.getTooltip().getContent())); });
+    // Tooltips einmal wirklich anzeigen lassen, damit Leaflet sie in die Seite schreibt
+    m.eachLayer((l) => { if (l.openTooltip) try { l.openTooltip(); } catch { /* ohne Position */ } });
+    return {
+      xss: !!window.__xss,
+      img: document.querySelectorAll('#map img[src="x"]').length,
+      roh: tips.filter((t) => /&lt;img/.test(t)).length,
+      ungeschuetzt: tips.filter((t) => /<img/.test(t)).length,
+      srcIds: ((window.__wb.water() || {}).result || { plan: { sources: [] } }).plan.sources.map((x) => x.id).filter((x) => /img/.test(String(x))).length,
+      // Gegenprobe: die bösartige id muss überhaupt angekommen sein, sonst prüft der Test nichts
+      osmIds: ((window.__wb.state.run || {}).osmApplied || { waterPoints: [] }).waterPoints.map((x) => String(x.id)).filter((x) => /img/.test(x)).length,
+    };
+  });
+  check("0.9.2 (Sicherheit 1): bösartige Overpass-id erscheint als Text, erzeugt kein Element",
+    !osmX.xss && osmX.img === 0 && osmX.ungeschuetzt === 0,
+    `${osmX.osmIds} OSM-Punkt(e) / ${osmX.srcIds} Entnahmestelle(n) mit bösartiger id, ${osmX.roh} Tooltips mit escaptem Text, ${osmX.ungeschuetzt} ungeschützt, erzeugte Elemente ${osmX.img}`);
+
+  // --- Overpass-Abfrage: nur noch 3 Dezimalstellen
+  const bbox = await pgS.evaluate(() => {
+    const b = window.__wb.domainBounds();
+    const q = window.Osm.buildQuery(b);
+    const s0 = window.Osm.snapBounds(b);
+    return { q: q.slice(0, 400), genau: /\d+\.\d{4,}/.test(q), aussen: s0.south <= b.south && s0.north >= b.north && s0.west <= b.west && s0.east >= b.east };
+  });
+  check("0.9.2 (Sicherheit 2): Overpass-Abfrage enthält die Lage nur auf 3 Dezimalstellen (ca. 100 m), Box nach außen gerundet",
+    !bbox.genau && bbox.aussen, bbox.q.split("\n").find((l) => /landuse/.test(l)) || bbox.q.slice(0, 120));
+  await pgS.context().close();
+} catch (e) {
+  check("0.9.2 Sicherheitsbefunde", false, e.message);
 }
 
 const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR/.test(t));

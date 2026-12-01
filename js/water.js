@@ -468,6 +468,9 @@
     const consumers = (input.consumers || []).map((c, i) => ({
       id: String(c.id ?? `A${i + 1}`), label: c.label || String(c.id), lat: Number(c.lat), lon: Number(c.lon), kind: c.kind || "Riegel", mode: c.mode || null,
       readyMin: Math.max(0, num(c.readyMin) ?? 0), tankL: Math.max(0, num(c.tankL) ?? 0), demandLpm: consumerDemand(c, W),
+      // 0.9.2 (C1): Zuordnung zur Riegellinie, nur für die Bündelung der Kartenmarker. Geht NICHT in
+      // die Rechnung ein – jeder Abschnitt bleibt ein eigener Abnehmer mit eigenem Bedarf.
+      lineId: c.lineId ?? null, lineLabel: c.lineLabel ?? null,
     }));
     // Entnahmestellen
     const allSources = (input.sources || []).filter((p) => !p.deleted).map((p) => classifySource(p, W));

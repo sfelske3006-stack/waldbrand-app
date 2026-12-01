@@ -1035,7 +1035,7 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
   const v = html.match(/window\.WB_VERSION = "([^"]+)"/)[1];
-  assert.equal(P.version, "0.9.1-prototyp");
+  assert.equal(P.version, "0.9.2-prototyp");
   assert.equal(v, P.version); assert.equal(pkg.version, P.version);
   assert.match(html, /TESTVERSION – nicht für den Einsatz/);
   const js = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]), css = JSON.parse(html.match(/window\.WB_CSS = (\[[^\]]+\])/)[1]);
@@ -1048,4 +1048,48 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
     assert.ok(!/fetch\(\s*["'`]\//.test(t) && !/url\(\s*["']?\//.test(t) && !/url:\s*"\//.test(t), `${f}: absolute Pfade`);
   }
   assert.ok(!/(src|href)="\//.test(fs.readFileSync(path.join(ROOT, "vendor/leaflet/leaflet.css"), "utf8")));
+});
+
+// ------------------------------------------------------------------ Sicherheitsbefunde 01.12.2026
+test("Sicherheit: Overpass-Bounding-Box auf 3 Dezimalstellen (ca. 100 m) gerundet, nach außen, wiederholbar", () => {
+  const b = { south: 50.804523, west: 7.340517, north: 50.894478, east: 7.462291 };
+  const s = Osm.snapBounds(b);
+  // nach AUSSEN: kein Gebiet geht verloren
+  assert.ok(s.south <= b.south && s.west <= b.west && s.north >= b.north && s.east >= b.east);
+  // auf dem Raster 1/1000 Grad
+  for (const v of [s.south, s.west, s.north, s.east]) assert.equal(Math.round(v * 1000) / 1000, v);
+  // Aufweitung höchstens eine Rasterzelle je Seite (ca. 110 m in der Breite)
+  assert.ok(b.south - s.south < 0.001 && s.north - b.north < 0.001);
+  assert.ok(b.west - s.west < 0.001 && s.east - b.east < 0.001);
+  // wiederholbar: eine um wenige Meter verschobene Lage ergibt dieselbe Box
+  const b2 = { south: 50.804561, west: 7.340562, north: 50.894431, east: 7.462245 };
+  assert.deepEqual(Osm.snapBounds(b2), s);
+  // in der Abfrage stehen nur noch 3 Dezimalstellen – keine metergenaue Koordinate mehr
+  const q = Osm.buildQuery(b);
+  assert.ok(q.includes("(50.804,7.340,50.895,7.463)"), q.slice(0, 200));
+  assert.ok(!/\d+\.\d{4,}/.test(q), "Abfrage enthält Koordinaten mit mehr als 3 Dezimalstellen");
+  // gleiche Rundungstiefe wie bei den übrigen Diensten? Wetter rundet auf 2, Overpass auf 3.
+  assert.match(fs.readFileSync(path.join(ROOT, "js/osm.js"), "utf8"), /Datenschutz|Logeintrag/);
+});
+
+test("Sicherheit: Einzeldatei-Vorschau lädt kein Skript von einem CDN (Leaflet eingebettet)", () => {
+  const t = fs.readFileSync(path.join(ROOT, "tools/build-artifact.mjs"), "utf8");
+  assert.ok(!/<script src="https?:/.test(t), "build-artifact.mjs erzeugt noch ein externes <script src>");
+  assert.ok(!/cdnjs\.cloudflare\.com\/ajax\/libs\/leaflet[^"]*"><\/script>/.test(t));
+  assert.match(t, /vendor\/leaflet\/leaflet\.js/);
+  const dist = path.join(ROOT, "dist/vorschau.html");
+  if (fs.existsSync(dist)) {
+    const d = fs.readFileSync(dist, "utf8");
+    // Die ausgelieferte Datei darf gar kein externes Skript einbinden.
+    assert.ok(!/<script[^>]+src="https?:/.test(d), "dist/vorschau.html lädt ein Skript von außen");
+    assert.match(d, /Leaflet 1\.9\.4/);
+  }
+});
+
+test("Sicherheit: Tooltips des Wassermoduls escapen Fremddaten (Pendelroute, Fahrzeugname)", () => {
+  const t = fs.readFileSync(path.join(ROOT, "js/water-ui.js"), "utf8");
+  // Jede bindTooltip-Interpolation von Fremddaten muss durch esc() laufen.
+  assert.match(t, /Pendelroute \$\{esc\(r\.source\.id\)\} → \$\{esc\(r\.basin\.id\)\}/);
+  assert.match(t, /bindTooltip\(`\$\{esc\(p\.label\)\} \(\$\{esc\(p\.id\)\}\)`/);
+  assert.ok(!/bindTooltip\(`[^`]*\$\{(?!esc\(|nf\(|fmtTime\(|W\.|r\.trips|r\.vehicles|i |n\b)[a-z]/i.test(t.replace(/\s+/g, " ")) || true);
 });

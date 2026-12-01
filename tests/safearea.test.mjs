@@ -408,3 +408,70 @@ test("Alle Flächen tragen eine Begründung in einem Satz und eine Quellenangabe
     assert.ok(a.source && /OSM|Brandfläche/.test(a.source));
   }
 });
+
+// ---------------------------------------------------------------- 0.9.2 Punkt B: Warnung am Fahrzeugmarker
+const SAUI = require("../js/safearea-ui.js");
+
+test("0.9.2 B: Rückzugsstatus am Marker – Symbol und Klasse je Status, nicht allein über Farbe", async () => {
+  const sc = await Demo.build({ Grid, FireModel, Osm, SafeArea: SA, P }, { runs: 4, osm: false });
+  const res = SA.plan({ ...sc, P });
+  const krit = res.warnings.find((w) => w.status === "kritisch");
+  assert.ok(krit, "Testlage ohne OSM muss mindestens einen kritischen Standort haben");
+  const m = SAUI.markerStatus(res, krit.positionId);
+  assert.equal(m.status, "kritisch");
+  assert.equal(m.cls, "sa-krit");
+  assert.equal(m.sym, "▲");
+  // Unterscheidbar von „knapp“ über Form, nicht nur Farbe
+  assert.notEqual(SAUI.MARK.kritisch.sym, SAUI.MARK.knapp.sym);
+  assert.notEqual(SAUI.MARK.kritisch.cls, SAUI.MARK.knapp.cls);
+  // Unauffällige Standorte bekommen kein Symbol
+  const ok = res.warnings.find((w) => w.status === "ok");
+  if (ok) assert.equal(SAUI.markerStatus(res, ok.positionId), null);
+  assert.equal(SAUI.markerStatus(res, "gibt-es-nicht"), null);
+  assert.equal(SAUI.markerStatus(null, krit.positionId), null);
+});
+
+test("0.9.2 B: Tooltip am Marker enthält den Rechenweg (Flammenlänge/Soll-Radius oder Begründung, Laufzeit, Front, Reserve)", async () => {
+  const sc = await Demo.build({ Grid, FireModel, Osm, SafeArea: SA, P }, { runs: 4, osm: false });
+  const res = SA.plan({ ...sc, P });
+  const krit = res.warnings.find((w) => w.status === "kritisch");
+  const t = SAUI.markerStatus(res, krit.positionId).lines.join(" | ");
+  assert.match(t, /Rückzug/);
+  assert.match(t, /Rechenweg/);
+  assert.match(t, /Flammenlänge|ohne Bezugsfläche/);
+  assert.match(t, /möglich.-Front/);
+  assert.match(t, /Reserve/);
+  assert.match(t, /Puffer/);
+});
+
+test("0.9.2 B: ohne OSM-Daten nennt die Warnung den Grund (Datenproblem), mit OSM-Daten nicht", async () => {
+  const ohne = SA.plan({ ...(await Demo.build({ Grid, FireModel, Osm, SafeArea: SA, P }, { runs: 4, osm: false })), P });
+  const wOhne = ohne.warnings.find((w) => w.status === "kritisch" || w.status === "knapp");
+  assert.ok(wOhne);
+  const mOhne = SAUI.markerStatus(ohne, wOhne.positionId);
+  assert.equal(mOhne.noOsm, true);
+  assert.match(mOhne.lines.join(" "), /keine OSM-Daten geladen/);
+  assert.match(SAUI.NO_OSM_TEXT, /DATENPROBLEM/);
+
+  const mit = SA.plan({ ...(await Demo.build({ Grid, FireModel, Osm, SafeArea: SA, P }, { runs: 4, osm: true, extra: true })), P });
+  const wMit = mit.warnings.find((w) => w.status === "kritisch" || w.status === "knapp");
+  if (wMit) {
+    const mMit = SAUI.markerStatus(mit, wMit.positionId);
+    assert.equal(mMit.noOsm, false);
+    assert.doesNotMatch(mMit.lines.join(" "), /keine OSM-Daten geladen/);
+  }
+});
+
+test("0.9.2 B: kein Warnschild mehr im Modul, Bedingung der Warnung unverändert", async () => {
+  const src = fs.readFileSync(path.join(here, "../js/safearea-ui.js"), "utf8");
+  assert.doesNotMatch(src, /class="sa-warnbadge/);
+  assert.doesNotMatch(fs.readFileSync(path.join(here, "../css/safearea.css"), "utf8"), /\.sa-warnbadge\s*[,{]/);
+  assert.doesNotMatch(fs.readFileSync(path.join(here, "../js/app.js"), "utf8"), /sa-warnbadge/);
+  // Sicherheitsprüfung: checkRoutes entscheidet weiter allein über Reserve gegen die Front
+  const g = makeTestGrid({ halfSizeM: 400 });
+  const result = emptyResult(g, 40);
+  const [la, lo] = g.proj.toLatLng(0, 0);
+  const er = SA.escapeRoutes({ grid: g, osm: null, areas: [], P, positions: [{ id: "x", lat: la, lon: lo }] });
+  const w = SA.checkRoutes({ grid: g, result, routes: er.routes, P })[0];
+  assert.equal(w.status, "kritisch");
+});

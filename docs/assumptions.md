@@ -1074,3 +1074,321 @@ mehr Rechenzeit**. *Nutzen:* Er beschränkt sich auf die erste Viertelstunde und
 unter einer Zellweite; nach 1 h liegt der Unterschied zwischen 10 m und 25 m schon unter 10 %.
 **Empfehlung: nicht umsetzen, solange die Zellweite 25 m beträgt** – eine feinere Zellweite (10 m)
 im Nahbereich brächte mehr und wäre ehrlicher.
+
+# Neu in 0.9.2: Entscheidungen des Auftraggebers vom 01.12.2026
+
+Alle Punkte dieses Abschnitts sind **Entscheidungen des Auftraggebers vom 01.12.2026** nach Vorlage
+von Messwerten, keine Annahmen der Entwicklung. Punkt A ist ein reiner **Untersuchungsauftrag**: am
+Code und an den Taktikparametern wurde dafuer nichts geaendert.
+
+## A (Untersuchung, NICHTS geaendert): Warum kommt die Auffanglinie der zweiten Stufe nicht?
+
+**Ausgangsbefund 0.9.1:** Die Umstellung der Aufbauzeit von 45 auf 20 min kostete in der damaligen
+Testlage 1 zwei Fahrzeuge an der Front (7 -> 5). Der Vorgaenger schloss aus **einer** Lage, die
+Ursache sei der Mindestabstand `lineMinSeparationM` = 200 m zur ersten Linie. Der Auftraggeber hat
+entschieden, die Ursache erst breiter zu pruefen.
+
+### Messaufbau (wiederholbar)
+
+`node mess-a.mjs` (Scratchpad; kein Repo-Code geaendert). Je Lage: Gitter 5.000 m Halbkante,
+25 m Zelle, 12 Ensemble-Laeufe, Geländemodell **DGM1 NRW** geladen, Fahrzeugliste
+`data/fahrzeuge.json` (150 Fahrzeuge), Wetter konstant 27 °C / 30 % rH / kein Regen, 7 Stunden.
+OSM-Daten, wo verwendet, sind die **synthetischen** Testdaten `hillOsm()` aus `tests/synth-osm.mjs`
+(echte Overpass-Daten sind in der Testumgebung nicht abrufbar; das ist eine Grenze der Messung und
+in der Beurteilung beruecksichtigt). Variiert wurde nur `suggestions.setupMin` (45 gegen 20) und im
+zweiten Schritt `suggestions.lineMinSeparationM` (0/50/100/150/200 m) – beides in **tiefen Kopien**
+der Parameter.
+
+| Lage | Koordinate | Hoehe | Gemeindeteil | Brennstoff | Wind | OSM |
+|---|---|---|---|---|---|---|
+| 1 | 50,8045 / 7,3405 | 97 m | Seelscheid | Nadelwald | 12 km/h aus 225° | synthetisch |
+| 2 | 50,8705 / 7,3120 | 160 m | Neunkirchen | Mischwald | 25 km/h aus 225° | synthetisch |
+| 3 | 50,8100 / 7,2800 | 141 m | Seelscheid | Gruenland (Feldrand) | 18 km/h aus 270° | synthetisch |
+| 4 | 50,8650 / 7,3300 | 192 m | Neunkirchen | Mischwald (Ortsrand) | 10 km/h aus 45° | synthetisch |
+| 5 | 50,8300 / 7,3600 | 135 m | Seelscheid | Nadelwald (Hanglage) | 20 km/h aus 180° | synthetisch |
+| 6 | 50,8705 / 7,3120 | 160 m | Neunkirchen | Mischwald | 25 km/h aus 225° | **keine** |
+| 7 | 50,8045 / 7,3405 | 97 m | Seelscheid | Nadelwald | 12 km/h aus 225° | **keine** |
+| 8 | 50,7900 / 7,3200 | 122 m | Seelscheid | Laubwald (Gemeinderand) | 30 km/h aus 90° | **keine** |
+
+### Messwerte
+
+| Lage | Front 45 min | Front 20 min | Diff | Linien 45/20 | 2. Stufe 45 | 2. Stufe 20 | Linienabstand 45/20 | Ursache bei 20 min |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 18 | 18 | 0 | 3 / 3 | nein | nein | 999 m / 999 m | nicht versucht |
+| 2 | 10 | 22 | **+12** | 3 / 3 | nein | nein | 1.148 m / 1.148 m | nicht versucht |
+| 3 | 14 | 21 | **+7** | 2 / 2 | nein | nein | 561 m / 561 m | nicht versucht |
+| 4 | 0 | 0 | 0 | 0 / 0 | nein | nein | – | nicht versucht (keine Linie) |
+| 5 | 15 | 15 | 0 | 2 / 2 | nein | nein | 368 m / 368 m | nicht versucht |
+| 6 | 7 | 8 | **+1** | 2 / 2 | ja | ja | 1.100 m / 625 m | – |
+| 7 | 7 | **5** | **-2** | 2 / 1 | ja | **nein** | 325 m / – | **Mindestabstand** |
+| 8 | 7 | 12 | **+5** | 2 / 2 | ja | ja | 825 m / 450 m | – |
+
+Bereitschaft der ersten Stufe: in allen acht Lagen 25 min (Vorgabe eigener Gemeindeteil). Zweite
+Stufe: 40 min bei 45 min Aufbau, 31 bis 36 min bei 20 min Aufbau.
+
+### BEFUND 1 – Der Mindestabstand ist NICHT die allgemeine Ursache
+
+In **einer von acht** Lagen (Lage 7) verhindert der Mindestabstand die zweite Linie. In **fuenf von
+acht** Lagen wird eine zweite Stufe **gar nicht versucht**, in einer scheitert sie an einem anderen
+Kriterium. Die Umstellung 45 -> 20 min kostet nur in Lage 7 Fahrzeuge an der Front (-2); in vier
+Lagen bringt sie Fahrzeuge (+1 bis +12), in drei aendert sie nichts. **Der Befund des Vorgaengers
+beschreibt einen Sonderfall, nicht die Regel.** Lage 7 ist dieselbe Koordinate und dasselbe Wetter
+wie die damalige Testlage 1 – der Vorgaenger hat richtig gemessen, aber zu weit verallgemeinert.
+
+Warum die zweite Stufe meist nicht einmal versucht wird, steht in `js/suggest.js` (Block
+`tooLateForFirst` / `ctx2`): Sie wird nur gesucht, wenn es wasserfuehrende Fahrzeuge gibt, die fuer
+die **erste** Linie zu spaet sind (`rdy.ready + lineMinLeadMin > allLines[0].minArrivalMin`). Mit
+20 min Aufbau sinkt die Bereitschaft aller Fahrzeuge ohne Bereitschaftsvorgabe um 25 min, und damit
+sind sie fuer die erste Linie **rechtzeitig** – die zweite Stufe ist dann schlicht nicht noetig. In
+Lage 2 ist das direkt ablesbar: bei 45 min Aufbau wird sie versucht (und scheitert am Linienkriterium
+zum spaeteren Pruefzeitpunkt), bei 20 min Aufbau entfaellt der Anlass, und die Front steigt von 10
+auf 22 Fahrzeuge.
+
+### BEFUND 2 – Was in Lage 7 wirklich begrenzt: die Bereitschaftsluecke, nicht der Abstand
+
+Ohne OSM-Daten erzeugt `lineSuggestions()` **genau eine** geometrische Linie und gibt sie sofort
+zurueck (`js/suggest.js`, Zweig „Ohne OSM“, `return` in der Schleife). Dieser Zweig prueft das
+Argument `excluded` **nicht** – die Linie der zweiten Stufe ist deshalb keine andere Lage, sondern
+dieselbe Konstruktion, nur zum **spaeteren** Pruefzeitpunkt gerechnet. Ihr Abstand zur ersten Linie
+ist damit nichts anderes als der Weg, den die „moeglich“-Front in der Zeit zwischen den beiden
+Bereitschaftsstufen zurueckgelegt hat:
+
+| Lage | Luecke 2. minus 1. Stufe | gemessener Linienabstand | Ausbreitung an der Linie |
+|---|---|---|---|
+| 6 (45 min) | 15 min | 1.100 m | 73,3 m/min |
+| 6 (20 min) | 8 min | 625 m | 78,1 m/min |
+| 7 (45 min) | 15 min | 325 m | 21,7 m/min |
+| 7 (20 min) | 6 min | 125 m (nur im Sweep sichtbar) | 20,8 m/min |
+| 8 (45 min) | 15 min | 825 m | 55,0 m/min |
+| 8 (20 min) | 8 min | 450 m | 56,3 m/min |
+
+Der Abstand ist also **Ausbreitungsgeschwindigkeit × Bereitschaftsluecke**. Lage 7 ist die langsame
+Lage (12 km/h Wind, Nadelwald, rund 21 m/min); 200 m Abstand verlangen dort eine Luecke von
+**mindestens 9,5 min**. Mit 45 min Aufbau betraegt sie 15 min (Abstand 325 m, Linie wird gefunden),
+mit 20 min Aufbau nur 6 min (125 m, Linie faellt durch). In den schnellen Lagen 6 und 8 reichen
+dieselben 6 bis 8 min fuer 450 bis 625 m – dort wirkt der Mindestabstand nie.
+
+**Der feste Meterwert vergleicht also Dinge, die nicht vergleichbar sind:** eine Laenge gegen ein
+Produkt aus Geschwindigkeit und Zeit. Er trifft systematisch die **langsamen** Lagen, in denen zwei
+Linien taktisch am wenigsten schaedlich waeren, und nie die schnellen.
+
+### BEFUND 3 – Bei welchem Wert kaemen die Fahrzeuge zum Einsatz (Sweep)
+
+| `lineMinSeparationM` | 0 m | 50 m | 100 m | 150 m | 200 m |
+|---|---|---|---|---|---|
+| Lage 7: Fahrzeuge an der Front | 7 | 7 | **7** | 5 | 5 |
+| Lage 7: Linienabstand | 125 m | 125 m | **125 m** | – | – |
+| Lagen 1–6, 8 | unveraendert | unveraendert | unveraendert | unveraendert | unveraendert |
+
+Die Schwelle liegt zwischen **100 und 150 m**. Bei 100 m kommen die beiden Fahrzeuge des Loeschzugs
+Neunkirchen an die Front, und die beiden Linien liegen dann **125 m** auseinander. Keine andere der
+acht Lagen reagiert auf den Wert – in sechs wird die zweite Stufe nicht versucht, in Lage 6 und 8
+liegt der Abstand mit 450 bis 625 m weit ueber jedem der gesweepten Werte.
+
+**Fachliche Folge von 125 m Abstand:** Bei 21 m/min erreicht dieselbe Front die zweite Linie
+**6 Minuten** nach der ersten. Die Sicherheitspruefung je Fahrzeug bleibt erfuellt (jede Linie wird
+einzeln gegen die „moeglich“-Zone zu ihrem Pruefzeitpunkt geprueft, Mindest-Wirkzeit 30 min), aber
+die **Auffangfunktion** der zweiten Linie ist dahin: Sie ist kein Rueckfall, sondern eine zweite
+Stellung im selben Brandabschnitt, 6 min spaeter. Beide Besatzungen stehen praktisch gleichzeitig
+unter der Front, in Rauch und Waerme derselben Flankenentwicklung, und ein Rueckzug der vorderen
+Linie fuehrt durch die hintere. Das ist keine Verstaerkung in der Tiefe, sondern eine Verdichtung –
+fuer die es in `js/suggest.js` schon einen eigenen, sauberen Weg gibt (`Verstaerkung` je Linie,
+`maxVehiclesPerLine`).
+
+### Entscheidungsvorlage – drei Wege
+
+**Weg 1: Nichts aendern (Stand 0.9.1).** Vorteil: Keine Aenderung an einer Sicherheitsregel; zwei
+Linien liegen immer mindestens 200 m auseinander, die hintere ist in jeder Lage ein echter
+Rueckfall. Nachteil: In langsamen Lagen verlieren bis zu zwei Fahrzeuge ihre Aufgabe und erscheinen
+als „nicht benoetigt“, obwohl sie einsatzbereit sind. Gemessene Haeufigkeit: 1 von 8 Lagen, dort
+-2 Fahrzeuge an der Front.
+
+**Weg 2: Statt der Meterzahl eine ZEITdifferenz fordern** (z. B. „die Front muss die hintere Linie
+mindestens 20 min nach der vorderen erreichen“, also `l2.minArrivalMin - l1.minArrivalMin >= X`).
+Vorteil: Das ist die Groesse, auf die es fachlich ankommt – Zeit zum Zurueckgehen, Umbauen und
+Wiederaufbauen. Sie wirkt in schnellen und langsamen Lagen gleich und ist mit der schon vorhandenen
+`lineMinLeadMin` = 30 min begruendbar. In Lage 7 wuerde sie die zweite Linie bei 6 min Luecke
+**weiterhin** ablehnen – das Fahrzeugproblem bliebe, aber mit einer Begruendung, die im Einsatz
+nachvollziehbar ist. Nachteil: Aenderung an einer Sicherheitsregel, muss mit der Feuerwehr
+abgestimmt und neu durchgemessen werden; der Zahlenwert X ist zunaechst eine Annahme.
+
+**Weg 3: Die zu spaeten Fahrzeuge nicht auf eine zweite Linie, sondern als Verstaerkung auf die
+erste.** Vorteil: Kein Eingriff in die Liniengeometrie und in keine Sicherheitspruefung; der
+Mechanismus ist vorhanden (`Verstaerkung`, bis `maxVehiclesPerLine`), und bei 100 m Abschnitt je
+Fahrzeug ist die erste Linie in allen acht Lagen **nicht** durchgehend besetzt – Platz ist also da.
+Die Fahrzeuge kommen an die Front, ohne dass zwei Stellungen 125 m voneinander entstehen. Nachteil:
+Keine Tiefe in der Abwehr; faellt die Linie, faellt sie ganz. Und es ist eine Taktikentscheidung,
+nicht nur eine Parameteraenderung.
+
+**Hinweis zur Belastbarkeit:** Alle Lagen mit OSM nutzen **synthetische** OSM-Daten. Dass die zweite
+Stufe in den OSM-Lagen nie am Mindestabstand scheitert, haengt daran, dass dort mehrere
+Wegekandidaten mit grossem Abstand zur Verfuegung stehen. Mit echten Overpass-Daten kann das Bild
+anders aussehen; die Messung sollte vor einer endgueltigen Entscheidung mit echten OSM-Daten fuer
+mindestens drei Lagen wiederholt werden. **Der Auftraggeber entscheidet.**
+
+## B: Rueckzugswarnung nur noch am Fahrzeugmarker
+
+**Entscheidung:** Kein eigenes Schild `sa-warnbadge` mehr auf der Karte; roter Rand und Symbol
+direkt am Fahrzeugmarker. Grund: Ohne OSM-Daten findet die App nur **eine** Rueckzugsflaeche (die
+abgebrannte Flaeche selbst), und fast jeder Standort wird `kritisch`. Gemessen im E2E-Lauf ohne
+OSM-Daten und ohne diese eine Flaeche: **12 von 12 Standorten kritisch** – bis 0.9.1 waren das 12
+rote Schilder auf der Karte. Die Warnung ist fachlich richtig, die Darstellung skalierte nicht.
+
+Umgesetzt (`js/safearea-ui.js`, `js/app.js`, `css/safearea.css`):
+
+- `SafeAreaUI.markerStatus(res, positionId)` liest **nur** das vorhandene Ergebnis von
+  `SafeArea.plan()`. **Die Bedingung der Warnung ist unveraendert** – `SafeArea.checkRoutes()`
+  entscheidet weiter allein ueber Reserve gegen die Front (Test „Bedingung der Warnung unveraendert“
+  in `tests/safearea.test.mjs`).
+- Nicht allein ueber Farbe: `kritisch` = gefuelltes Dreieck **▲** und durchgezogener roter Ring,
+  `knapp` = hohles Dreieck **△** und gestrichelter gelber Ring, unauffaellig = kein Symbol. Drei
+  Stufen sind damit an **Form** und an **Randart** unterscheidbar, nicht nur an der Farbe.
+- Tooltip am Marker traegt den Rechenweg, der bis 0.9.1 am Schild hing: Rolle, Status, Flammenlaenge,
+  Soll-Radius und freier Radius der naechsten Flaeche, Laufzeit und Weglaenge, Ankunft der
+  „moeglich“-Front, Puffer, Reserve.
+- **Der Grund gehoert dazu.** Ohne OSM-Daten steht an der Warnung selbst: „Rueckzug nicht gesichert –
+  keine OSM-Daten geladen: als Rueckzugsflaeche ist nur die bereits abgebrannte Flaeche bekannt. Das
+  ist ein DATENPROBLEM, kein taktisches Ergebnis.“ Untergebracht an **zwei** Stellen, bewusst
+  doppelt: im Marker-Tooltip (dort schaut man bei einem roten Marker zuerst hin) und als
+  Sammelhinweis `#sa-noosm` oben in der Seitenleiste, mit der Zahl der betroffenen Standorte und dem
+  Hinweis, OSM-Daten zu laden. Ein Schild je Standort gibt es gerade nicht mehr – deshalb braucht es
+  den Sammelhinweis, sonst stuende der Grund nur unter „Hinweise und Grenzen“.
+- Die Seitenleiste fuehrt weiterhin **alle** betroffenen Standorte einzeln mit Begruendung auf
+  (gemessen: 12 Eintraege bei 12 betroffenen Standorten) und nennt dort auch das Symbol, das am
+  Marker zu suchen ist.
+- `LABEL_SEL` in `js/app.js` traegt `.sa-warnbadge` nicht mehr; `.sa-sw.warn` in `css/safearea.css`
+  ist entfallen, die Legende nennt stattdessen die beiden Markerzustaende.
+- Mehrere Fahrzeuge an einem Sammelmarker: der **schaerfste** Status der Gruppe bestimmt Rand und
+  Symbol; im Tooltip steht je Fahrzeug Rolle, Aufgabe und sein eigener Status.
+
+**Geprueftes Risiko (Auftrag): Faellt ein roter Rand bei EINEM kritischen Standort unter zwanzig
+noch auf?** Siehe eigener Abschnitt „B: Auffaelligkeit“ weiter unten.
+
+## C1: Riegel-Schilder je Linie gebuendelt
+
+Bis 0.9.1 trug **jeder Abnehmer** ein eigenes Feld `.wcons`, und jeder Riegelabschnitt ist ein
+eigener Abnehmer. Gemessen in der E2E-Lage: **15 Riegelabschnitte auf 2 Linien plus 1 Objektschutz
+plus 2 Flankenstellen = 18 Felder**; nach der Buendelung **5 Felder** (2 Linien + 1 Objektschutz +
+2 Flanke). Ueberlagerungen der Abnehmerfelder untereinander: **0 vorher, 0 nachher** – die Felder
+lagen schon vorher auseinander, aber zwoelf Felder entlang einer Linie verdecken die Linie selbst
+und die Fahrzeugbeschriftungen; das ist der eigentliche Gewinn.
+
+- Beschriftung „Riegel R1 – 12 Abschnitte“; Wasserbedarf der Linie **summiert**, im Tooltip nach
+  Abschnitten aufgeschluesselt (je Abschnitt Bedarf, Bereitschaft, Zulauf, Entfernung zum Becken).
+- **Position:** Mittel der Abschnittspositionen. Begruendung: Die Abschnitte liegen nach
+  `js/suggest.js` (`pointAt((q + 0.5) / n)`) gleichmaessig ueber die Linie verteilt; ihr Mittel ist
+  die **Linienmitte**. Der erste Abschnitt liegt am Linienende – ein Marker dort haette auf die
+  falsche Stelle gezeigt.
+- **Objektschutz bleibt einzeln** – geprueft an `js/suggest.js` (`threatenedObjects`): Die
+  Objektschutz-Abnehmer entstehen aus **getrennten** Gebaeudegruppen (`objectClusterGapM` = 100 m)
+  mit eigener Lage und eigener Bedrohungszeit. Ein gemeinsamer Marker laege zwischen den Gebaeuden,
+  also nirgends, und ein summierter Bedarf waere keine Groesse, die irgendwo gemeinsam gefoerdert
+  wird. Die Begruendung des Auftrags stimmt also.
+- Abnehmer **ohne** Linienzuordnung (Flankensicherung, von Hand gesetzt) bleiben ebenfalls einzeln.
+- Die Rechnung ist unveraendert: `lineId`/`lineLabel` gehen durch `planSupply()` durch, ohne Bedarf,
+  Beckenzuordnung oder Fahrzeugrollen zu beruehren (Test in `tests/water.test.mjs`).
+
+## C2: Mittelpunktgriff statt 24 Eckpunktgriffen bei der erzeugten Kreisflaeche
+
+„Zuendpunkt + Radius“ erzeugt ein Vieleck mit 24 Eckpunkten; bis 0.9.1 setzte `drawPoly()` an jeden
+einen Ziehgriff `.vx-marker` (34 × 34 px). Bei 50 m Radius liegen die Punkte 13 m auseinander, bei
+10 m nur 2,6 m – die Griffe ueberdeckten sich vollstaendig und verdeckten die Brandflaeche.
+
+- Erzeugte Kreisflaeche: **ein** Griff in der Mitte, mit dem Radius als Zahl daneben. Gemessen bei
+  10 m und bei 200 m Radius: 1 Griff statt 24.
+- **Griff ziehen = Kreis verschieben.** Das ist die Bedeutung eines Mittelpunktgriffs; ein Griff fuer
+  zwei Dinge (verschieben und Radius) waere nicht bedienbar.
+- **Radius ueber die vorhandene Auswahl „Startradius Zuendpunkt“**, die jetzt auch auf eine bereits
+  erzeugte Kreisflaeche wirkt. Begruendung: Der Radius ist eine Zahl aus einer kurzen Liste
+  (10–200 m) – eine Auswahl trifft man am Tablet mit Handschuh zuverlaessiger als eine Ziehbewegung,
+  und die gewaehlte Zahl steht hinterher schwarz auf weiss. Jede Aenderung wird protokolliert.
+- **Handgezeichnete Flaechen behalten ihre Eckpunkte** (dort sind sie die einzige Bearbeitungsart).
+- **Von Hand veraendern:** Ein Knopf „Eckpunkte bearbeiten“ in der Statuszeile macht aus der
+  erzeugten Kreisflaeche eine handgezeichnete Flaeche mit 24 Eckpunktgriffen; die Radiusauswahl wirkt
+  darauf dann nicht mehr. Das ist **nicht umkehrbar** – die Flaeche ist danach kein Kreis mehr, ein
+  „Radius“ waere nicht definiert. Umgekehrt setzt jeder neue Zuendpunkt wieder eine erzeugte
+  Kreisflaeche. Der Zustand „erzeugter Kreis“ gehoert zur Flaeche und ueberlebt das Neuladen
+  (`wb_poly_circle`), sonst stuenden nach dem Oeffnen der Seite wieder 24 Griffe auf einem Kreis.
+
+## C3: Becken „noch nicht aufgebaut“ statt „0 %“ bei Zeitpunkt 0
+
+`js/water.js` startet jedes Becken mit `level: 0` – ein Faltbehaelter wird leer aufgebaut. Das ist
+korrekt, aber „0 %“ liest sich wie ein Mangel.
+
+- Bei `t < readyMin`: Kurzform **„Aufbau“** auf dem Marker (der Beckenmarker ist 38 px breit;
+  Schrift dafuer auf 9 px, Rand gepunktet), Langform im `title` des Markers und in der Beckenliste
+  („Bis 0:30 h noch nicht aufgebaut (Faltbehaelter wird leer aufgebaut, kein Mangel)“).
+- Ab `readyMin` wieder die Prozentanzeige. **Die Unterscheidung bleibt:** Die Klasse `empty`
+  („leer obwohl bereit“, roter blinkender Rand) wird unveraendert **erst ab** `readyMin` gesetzt.
+  Der E2E-Test prueft, dass kein Becken gleichzeitig `pending` und `empty` traegt.
+- Zusaetzlicher Fall, bei der Messung aufgefallen: Becken **ohne** Versorgung (Reservestandorte)
+  erreichen `readyMin` nie (`Infinity`). Dauerhaft „Aufbau“ waere dort irrefuehrend – sie zeigen
+  **„ohne“** und im `title` „keine Versorgung geplant, wird im Prognosezeitraum nicht aufgebaut“.
+  Bis 0.9.1 zeigten sie dauerhaft „0 %“, was denselben falschen Mangel-Eindruck erzeugte.
+
+## Sicherheitsbefunde vom 01.12.2026 (behoben in 0.9.2)
+
+### S1: Zwei Tooltips schrieben Fremddaten ungeprueft in die Seite
+
+Leaflet legt Tooltip-Zeichenketten als **HTML** in die Seite. Zwei Stellen in `js/water-ui.js`
+entgingen dem sonst durchgehenden `esc()`:
+
+- Pendelrouten-Tooltip mit `r.source.id`. Diese Id stammt aus der Overpass-Antwort (`js/osm.js`
+  bildet sie als `${el.type}/${el.id}`) – also **Fremddaten**.
+- Fahrzeug-Tooltip mit `p.label` (= `bezeichnung || typ || id`) und `p.id`. Diese stammen aus
+  `data/fahrzeuge.json` **oder aus einer vom Anwender importierten Fahrzeugdatei**.
+
+Tragweite: Eingeschleuster Code laeuft im Origin der App und kann den gesamten `localStorage` lesen
+und aendern – also auch das Protokoll mit Brandflaeche und Fahrzeugpositionen, unbemerkt, weil die
+Hash-Kette danach neu gerechnet werden kann.
+
+Behoben: `esc()` um alle vier Interpolationen. **Zusaetzlich zweite Sicherung an der Datenquelle:**
+Der Fahrzeugimport prueft jetzt die Freitextfelder (`id`, `typ`, `bezeichnung`, `wache`, `kommune`,
+`quelle`, `tank_quelle`, `pumpe_quelle`, `koordinate_status`, `hinweis`).
+
+Der Zeichenvorrat wurde **an den echten Daten gemessen**, nicht geschaetzt. Ein erster Entwurf
+sperrte zusaetzlich `" ' ` & \ { }` – die Messung an `data/fahrzeuge.json` (150 Fahrzeuge) ergab
+sofort **vier Fehlablehnungen**: echte Quellen-URLs enthalten `&` (`…?cHash=…&id=…`). Verboten sind
+deshalb nur die spitzen Klammern `< >` und Steuer-/unsichtbare Zeichen – das ist, womit sich
+ueberhaupt ein Element erzeugen laesst. Eine Zeile mit solchen Zeichen wird **nicht uebernommen**.
+Die Laengengrenze liegt bei **300 Zeichen**: gemessen sind 129 Felder der echten Liste laenger als
+120 Zeichen (Normangaben bis 214 Zeichen, z. B. „DIN 14530-11: Loeschwasserbehaelter ≥2.000 l;
+FPN 10-…“); ein Deckel von 120 haette sie stillschweigend gekuerzt. Zu lange Werte werden gekuerzt
+**und gemeldet**, nicht verworfen – der Import soll nicht an einem ueberlangen Namen scheitern.
+
+E2E-Pruefung: ein boesartiger Name in einer importierten Fahrzeugdatei und eine boesartige `id` in
+einer synthetischen Overpass-Antwort. Der Text erscheint als Text, es entsteht kein Element, und
+`window.__xss` bleibt ungesetzt.
+
+### S2: Overpass bekam den Brandort metergenau
+
+`js/osm.js` baute die Bounding-Box mit `toFixed(5)` – rund **1 m** genau – und ihr Mittelpunkt ist
+der Schwerpunkt der Brandflaeche. Jeder „OSM laden“-Klick hinterliess beim Dienstbetreiber einen
+Logeintrag „diese IP fragt genau dieses Waldstueck ab“, mit Zeitstempel. Bei Open-Meteo ist dieselbe
+Frage in `js/weather.js` seit langem geloest (2 Dezimalstellen, Kommentar „Datenschutz“), bei der
+Vorgeschichte ebenso – bei Overpass fehlte es.
+
+Behoben: `Osm.snapBounds()` rundet auf **3 Dezimalstellen** (ca. 110 m in der Breite, ca. 70 m in der
+Laenge auf dieser Breite) und weitet dabei **nach aussen** auf ein festes Raster auf (`floor` fuer
+Sued/West, `ceil` fuer Nord/Ost). Damit geht kein Gebiet verloren, und wiederholte Abrufe derselben
+Lage ergeben **dieselbe** Box; der Mittelpunkt der Box ist dann nicht mehr der Brandschwerpunkt,
+sondern eine Rasterzelle. Am Ergebnis aendert das nichts: das Rechenraster ist 25 m, die Box ca.
+10 km. Gemessen: aus `50.804523 / 7.340517 / 50.894478 / 7.462291` wird
+`50.804 / 7.340 / 50.895 / 7.463`; eine um wenige Meter verschobene Lage ergibt dieselbe Box.
+
+### S3: `dist/vorschau.html` lud Leaflet vom CDN ohne Integritaetspruefung
+
+`tools/build-artifact.mjs` erzeugte `<script src="https://cdnjs.cloudflare.com/…/leaflet.js">` ohne
+`integrity`. Die normale App ist nicht betroffen (sie laedt `vendor/leaflet/leaflet.js` lokal), aber
+die Vorschaudatei wird ueber GitHub Pages mitveroeffentlicht.
+
+**Entscheidung: Leaflet wird eingebettet, das CDN entfaellt ganz – kein `integrity`-Hash.**
+Begruendung gegen den Hash: Er waere nur richtig, wenn die Datei bei cdnjs Byte fuer Byte der
+lokalen `vendor/leaflet/leaflet.js` (Leaflet 1.9.4) entspricht. Das ist hier **nicht pruefbar**, weil
+externe Hosts in dieser Umgebung gesperrt sind; ein geratener Hash macht die Vorschau unbenutzbar –
+der Browser verwirft das Skript, und die Karte fehlt ganz. Begruendung fuer das Einbetten: Die
+Vorschau ist eine **Einzeldatei**; CSS, Fahrzeugliste, Gemeindeteile und auf Wunsch das
+Gelaendemodell stehen schon inline. Ein einzelner externer Abruf widerspricht diesem Zweck und ist
+zugleich die einzige Stelle, ueber die fremder Code hineinkommen kann. Kosten: **1.344 KB statt
+1.187 KB (+157 KB, +13 %)**. Ein Test haelt fest, dass `dist/vorschau.html` kein Skript von aussen
+mehr einbindet.

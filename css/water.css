@@ -135,6 +135,11 @@
 }
 .wbasin .lbl { text-align: center; font: 700 11px/14px var(--font); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; }
 .wbasin.manual .tank { border-style: double; border-width: 5px; }
+/* 0.9.2 (C3): vor `readyMin` steht „Aufbau“ statt „0 %“. Der Marker ist 38 px breit, deshalb
+   kleinere Schrift für die Kurzform; die Langform steht im title und in der Beckenliste.
+   Gepunkteter Rand = noch nicht aufgebaut, deutlich unterscheidbar von `empty` (rot, blinkend). */
+.wbasin.pending .tank { border-style: dotted; }
+.wbasin.pending .pct { font: 700 9px/1 var(--font); color: var(--muted); }
 .wbasin.empty .tank { border-color: var(--alert); animation: w-blink 1.4s steps(2, start) infinite; }
 @keyframes w-blink { 50% { background: var(--alert); } }
 @media (prefers-reduced-motion: reduce) { .wbasin.empty .tank { animation: none; } .wbasin .fill { transition: none; } }

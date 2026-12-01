@@ -27,13 +27,48 @@
   const num = (v, d = 0) => (Number.isFinite(v) ? Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
   const mins = (v) => (Number.isFinite(v) ? `${Math.round(v)} min` : "–");
 
+  /** Symbol und Klasse je Status am Fahrzeugmarker (0.9.2, Punkt B). Nicht allein über Farbe:
+   *  gefülltes Dreieck = kritisch, hohles Dreieck = knapp, kein Symbol = unauffällig. */
+  const MARK = {
+    kritisch: { cls: "sa-krit", sym: "▲", symLabel: "gefülltes Dreieck", short: "Rückzug nicht gesichert" },
+    knapp: { cls: "sa-knapp", sym: "△", symLabel: "hohles Dreieck", short: "Rückzug knapp" },
+  };
+  const NO_OSM_TEXT = "Rückzug nicht gesichert – keine OSM-Daten geladen: als Rückzugsfläche ist nur die bereits abgebrannte Fläche bekannt. Das ist ein DATENPROBLEM, kein taktisches Ergebnis.";
+
+  /**
+   * Status, Symbol und Tooltip-Text für den Fahrzeugmarker eines Standorts (0.9.2, Punkt B).
+   * Reine Anzeige: liest nur das vorhandene Ergebnis von SafeArea.plan(), rechnet nichts nach.
+   * @param res Ergebnis von SafeArea.plan() (oder null)
+   * @param positionId Id des Standorts (= v.id der Fahrzeugvorschläge)
+   * @returns {null|{status, cls, sym, symLabel, short, lines: string[], noOsm: boolean}}
+   */
+  function markerStatus(res, positionId) {
+    if (!res) return null;
+    const w = (res.warnings || []).find((x) => x.positionId === positionId);
+    if (!w || !MARK[w.status]) return null;
+    const m = MARK[w.status];
+    const area = w.areaId ? (res.areas || []).find((a) => a.id === w.areaId) : null;
+    const route = (res.routes || []).find((r) => r.positionId === positionId);
+    const best = route && (route.fahrzeug || route.fuss);
+    const noOsm = !(res.meta && res.meta.osm);
+    const lines = [`Rückzug: ${m.short} (${w.status})`];
+    lines.push(area
+      ? `Rechenweg: Flammenlänge ${num(area.flameM, 1)} m, Soll-Radius ${num(area.requiredRM)} m (freier Radius ${num(area.inscribedRM)} m), nächste Fläche ${area.typLabel} ${num(area.areaHa, 1)} ha`
+      : `Rechenweg: keine erreichbare Rückzugsfläche – Flammenlänge und Soll-Radius ohne Bezugsfläche`);
+    lines.push(`Laufzeit ${best ? (best.atArea ? "0 min (Standort liegt in der Fläche)" : `${mins(best.timeMin)} ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"}, ${num(best.lengthM)} m`) : "kein Weg gefunden"}`
+      + `; „möglich“-Front ${mins(w.frontMin)}; Puffer ${w.bufferMin} min; Reserve ${Number.isFinite(w.reserveMin) ? `${Math.round(w.reserveMin)} min` : "–"}`);
+    if (noOsm) lines.push(NO_OSM_TEXT);
+    return { status: w.status, cls: m.cls, sym: m.sym, symLabel: m.symLabel, short: m.short, lines, noOsm };
+  }
+
   /**
    * Erzeugt die Kartenebenen und die Seitenleisten-Ausgabe.
    * @param opt {map, L, layerControl?, panelEl?, legendEl?, onDismiss?, onFocus?, declutter?}
    *   declutter: Funktion des Wirts, die überlappende Kartenbeschriftungen entzerrt. In der App ist
    *   das scheduleDeclutter() aus js/app.js (declutterLabels); dieses Modul bringt BEWUSST keine
    *   zweite Lösung mit, sondern meldet sich nach jedem Zeichnen bei der vorhandenen an.
-   *   Dazu müssen in app.js die Auswahl-Klassen ".sa-label,.sa-warnbadge" in LABEL_SEL ergänzt werden.
+   *   Dazu muss in app.js die Auswahl-Klasse ".sa-label" in LABEL_SEL stehen. (Bis 0.9.1 stand dort
+   *   zusätzlich ".sa-warnbadge"; das Warnschild ist seit 0.9.2 entfallen, siehe markerStatus().)
    * @returns {render(res, grid), layers, destroy()}
    */
   function create(opt) {
@@ -58,7 +93,8 @@
         <div class="sa-lg-row"><span class="sa-sw circ"></span><span>Sicherheitskreis (Soll-Radius)</span></div>
         <div class="sa-lg-row"><span class="sa-sw route"></span><span>Fluchtweg Fahrzeug (Pfeil = Richtung)</span></div>
         <div class="sa-lg-row"><span class="sa-sw routefoot"></span><span>Fluchtweg zu Fuß</span></div>
-        <div class="sa-lg-row"><span class="sa-sw warn"></span><span>Standort mit zu knapper Fluchtzeit</span></div>
+        <div class="sa-lg-row"><span class="sa-sw mk krit">▲</span><span>Fahrzeugmarker: Rückzug nicht gesichert (kritisch)</span></div>
+        <div class="sa-lg-row"><span class="sa-sw mk knapp">△</span><span>Fahrzeugmarker: Rückzug knapp</span></div>
         <div class="sa-lg-note">Flammenlänge nach Byram (1959), Soll-Radius nach Butler &amp; Cohen (1998) mit Hang-/Windzuschlag (Annahme). Vorschlag, keine Anordnung.</div>
       </div>`;
     }
@@ -132,15 +168,11 @@
           }).bindTooltip(`${esc(r.label || r.positionId)}: Fluchtweg ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"} ${mins(best.timeMin)}, ${num(best.lengthM)} m`, { sticky: true }).addTo(routeLayer);
           for (const m of arrows(best.latlngs, color)) m.addTo(routeLayer);
         }
-        if (crit) {
-          L.marker([r.lat, r.lon], {
-            interactive: false, keyboard: false,
-            icon: L.divIcon({
-              className: "", iconSize: null, iconAnchor: [18, 34],
-              html: `<span class="sa-warnbadge ${WARN[w.status].cls}">${w.status === "kritisch" ? "Rückzug!" : "knapp"}</span>`,
-            }),
-          }).addTo(routeLayer);
-        }
+        // 0.9.2 (Festlegung Auftraggeber 01.12.2026, Punkt B): KEIN eigenes Warnschild mehr auf der
+        // Karte. Der Status hängt jetzt am Fahrzeugmarker selbst (roter Rand + Symbol, siehe
+        // markerStatus() und css/safearea.css). Grund: ohne OSM-Daten findet die App nur EINE
+        // Rückzugsfläche (die abgebrannte Fläche) und fast jeder Standort wird „kritisch“ –
+        // dreizehn Schilder deckten die Karte zu. Die Rechnung ist unverändert.
       }
 
       if (opt.panelEl) renderPanel(res);
@@ -151,12 +183,22 @@
       const h = [];
       const crit = res.warnings.filter((w) => w.status === "kritisch");
       const tight = res.warnings.filter((w) => w.status === "knapp");
+      // 0.9.2 Punkt B: Sammelhinweis statt dreizehn Kartenschilder. Der GRUND steht hier und am
+      // Marker-Tooltip, nicht nur unter „Hinweise und Grenzen“: ohne OSM-Daten ist eine Häufung
+      // kritischer Standorte ein Datenproblem, kein taktisches Ergebnis.
+      if ((crit.length || tight.length) && !(res.meta && res.meta.osm)) {
+        h.push(`<div class="sa-msg bad" role="alert" id="sa-noosm"><b>${esc(NO_OSM_TEXT)}</b>
+          Deshalb sind ${crit.length + tight.length} von ${res.warnings.length} Standorten als kritisch oder knapp gekennzeichnet.
+          OSM-Daten im Reiter „Lage“ laden; danach neu bewerten.</div>`);
+      }
       if (crit.length) {
-        h.push(`<div class="sa-msg bad" role="alert"><b>Rückzug nicht gesichert bei ${crit.length} Standort(en).</b><ul>${
+        h.push(`<div class="sa-msg bad" role="alert"><b>Rückzug nicht gesichert bei ${crit.length} Standort(en).</b>
+          Am Fahrzeugmarker: roter Rand und gefülltes Dreieck ▲.<ul>${
           crit.map((w) => `<li>${esc(w.label || w.positionId)}: ${esc(w.text)}</li>`).join("")}</ul></div>`);
       }
       if (tight.length) {
-        h.push(`<div class="sa-msg cond"><b>Knapp bei ${tight.length} Standort(en).</b><ul>${
+        h.push(`<div class="sa-msg cond"><b>Knapp bei ${tight.length} Standort(en).</b>
+          Am Fahrzeugmarker: gestrichelter Rand und hohles Dreieck △.<ul>${
           tight.map((w) => `<li>${esc(w.label || w.positionId)}: ${esc(w.text)}</li>`).join("")}</ul></div>`);
       }
 
@@ -227,7 +269,7 @@
     };
   }
 
-  const SafeAreaUI = { create, STATUS, WARN };
+  const SafeAreaUI = { create, STATUS, WARN, MARK, markerStatus, NO_OSM_TEXT };
   root.SafeAreaUI = SafeAreaUI;
   if (typeof module !== "undefined" && module.exports) module.exports = SafeAreaUI;
 })(typeof globalThis !== "undefined" ? globalThis : this);
