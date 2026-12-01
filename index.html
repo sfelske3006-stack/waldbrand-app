@@ -23,6 +23,7 @@
     <span class="hdr-version" id="hdr-version">Version <script>document.write(window.WB_VERSION)</script></span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
+    <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
   </header>
 
   <main class="layout">
@@ -105,7 +106,7 @@
         <button role="tab" class="tab" data-tab="fahrzeuge" aria-selected="false" id="tab-fahrzeuge">Fahrzeuge</button>
         <button role="tab" class="tab" data-tab="wasser" aria-selected="false" id="tab-wasser">Wasser</button>
         <button role="tab" class="tab" data-tab="protokoll" aria-selected="false" id="tab-protokoll">Protokoll</button>
-        <button role="tab" class="tab" data-tab="info" aria-selected="false" id="tab-info">Grenzen &amp; Quellen</button>
+        <button role="tab" class="tab" data-tab="info" aria-selected="false" id="tab-info">Grenzen</button>
       </nav>
 
       <div class="tabpanel" id="panel-lage">
@@ -227,7 +228,7 @@
           <h2><span class="step">6</span> Rückzugsflächen und Fluchtwege</h2>
           <p class="muted small">Automatische Vorschläge aus Landnutzung und Gelände. Vorschläge sind keine
             Anordnung; jede Fläche lässt sich verwerfen. Sicherheitsabstand nach Butler &amp; Cohen (1998)
-            mit Hang-/Windzuschlag (Annahme), siehe „Grenzen &amp; Quellen“.</p>
+            mit Hang-/Windzuschlag (Annahme), siehe „Grenzen“.</p>
           <div id="sa-panel"></div>
         </section>
       </div>
@@ -299,6 +300,13 @@
         <section class="card">
           <h2>Datenquellen</h2>
           <div id="sources-text"></div>
+        </section>
+        <!-- 0.9.2 (Festlegung Auftraggeber 01.12.2026): offenlegen, was auf dem Gerät bleibt, und
+             was ohne Netz noch geht. Inhalt aus js/app.js (GERAET_HTML), damit die Aufzählung der
+             Speicherschlüssel an einer Stelle gepflegt wird. -->
+        <section class="card" id="sec-geraet">
+          <h2>Daten auf diesem Gerät und Betrieb ohne Netz</h2>
+          <div id="geraet-text"></div>
         </section>
         <section class="card" id="sec-suche-quellen">
           <h2>Suche: Quellen und Lizenzen</h2>

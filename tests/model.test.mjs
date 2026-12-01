@@ -1093,3 +1093,39 @@ test("Sicherheit: Tooltips des Wassermoduls escapen Fremddaten (Pendelroute, Fah
   assert.match(t, /bindTooltip\(`\$\{esc\(p\.label\)\} \(\$\{esc\(p\.id\)\}\)`/);
   assert.ok(!/bindTooltip\(`[^`]*\$\{(?!esc\(|nf\(|fmtTime\(|W\.|r\.trips|r\.vehicles|i |n\b)[a-z]/i.test(t.replace(/\s+/g, " ")) || true);
 });
+
+test("0.9.2 (D): Reiterleiste hat fünf Spalten für fünf Reiter und kurze Beschriftungen", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const css = fs.readFileSync(path.join(ROOT, "css/app.css"), "utf8");
+  const tabs = [...html.matchAll(/<button role="tab"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1].trim());
+  assert.equal(tabs.length, 5, `fünf Reiter erwartet: ${tabs.join(", ")}`);
+  // Ursache des Umbruchs war repeat(4, 1fr) bei fünf Reitern – nicht die Länge der Namen.
+  assert.match(css, /\.tabs \{[^}]*grid-template-columns: repeat\(5, 1fr\)/);
+  // Kein Name darf wieder so lang werden, dass er in der 88-px-Zelle umbricht.
+  // Grenze konservativ über die Zeichenzahl (gemessen: "Fahrzeuge" = 9 Zeichen = 80 px).
+  for (const t of tabs) assert.ok(t.length <= 10, `Reitername zu lang für eine Zeile: „${t}“`);
+  assert.deepEqual(tabs, ["Lage", "Fahrzeuge", "Wasser", "Protokoll", "Grenzen"]);
+  // Die Umbenennung muss überall mitgezogen sein (kein Verweis auf den alten Namen im Code)
+  for (const f of ["index.html", "js/app.js", "js/fuelhistory-ui.js", "tests/e2e.mjs"]) {
+    assert.ok(!/Grenzen (&|&amp;) Quellen/.test(fs.readFileSync(path.join(ROOT, f), "utf8")), `${f} nennt noch „Grenzen & Quellen“`);
+  }
+});
+
+test("0.9.2 (4): Hinweis auf lokale Speicherung und Betrieb ohne Netz vorhanden und verlinkt", () => {
+  const app = fs.readFileSync(path.join(ROOT, "js/app.js"), "utf8");
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  assert.match(html, /id="geraet-text"/);
+  assert.match(html, /id="hdr-offline"/);
+  // Modellgrenzen-Dialog (LIMITS_HTML) nennt beide Punkte
+  assert.match(app, /Einsatzdaten bleiben auf diesem Gerät gespeichert/);
+  assert.match(app, /Ohne Netz arbeitet die App nur eingeschränkt/);
+  // Der ausführliche Abschnitt nennt Protokoll, Löschwege und die Trennung online/offline
+  const g = app.match(/const GERAET_HTML = `([\s\S]*?)`;/)[1];
+  for (const t of ["wb_protokoll_v1", "Fläche löschen", "Protokoll leeren", "Mitgelieferte Liste laden",
+    "Kaltstart ohne Netz", "Bleibt nutzbar", "Fällt aus", "zurückgestellt"]) {
+    assert.ok(g.includes(t), `Abschnitt „Daten auf diesem Gerät“ ohne „${t}“`);
+  }
+  // Keine Anzeige „online“ – nur der Ausfall wird gemeldet (navigator.onLine ist nur negativ verlässlich)
+  assert.match(app, /navigator\.onLine === false/);
+  assert.ok(!/offlineBar\.textContent = "ONLINE/.test(app));
+});

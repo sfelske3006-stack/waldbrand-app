@@ -718,13 +718,13 @@ try {
   const off = await pg.evaluate(() => ({ m: document.querySelectorAll(".sx-rp-marker").length, attr: document.querySelector(".leaflet-control-attribution").textContent }));
   check("Rettungspunkt-Ebene: unter Zoom 13 ausgeblendet, Ebene abschaltbar (Marker und Attribution verschwinden)", z12 === 0 && off.m === 0 && !/KWF-Rettungspunkte/.test(off.attr), `Zoom 12: ${z12}, aus: ${off.m}`);
 
-  // Pflicht-Attribution im Reiter „Grenzen & Quellen“
+  // Pflicht-Attribution im Reiter „Grenzen“
   await pg.click("#tab-info");
   const src = await pg.evaluate(() => {
     const el = document.getElementById("search-sources");
     return { text: el.innerText, links: [...el.querySelectorAll("a")].map((a) => a.textContent.trim() + " -> " + a.getAttribute("href")), sichtbar: !document.getElementById("panel-info").hidden };
   });
-  check("Reiter „Grenzen & Quellen“: Pflicht-Attribution KWF (Links, CC BY-ND 4.0, unverändert, v2.21, Stand 10/2026) und Geobasis NRW",
+  check("Reiter „Grenzen“: Pflicht-Attribution KWF (Links, CC BY-ND 4.0, unverändert, v2.21, Stand 10/2026) und Geobasis NRW",
     src.sichtbar && /© KWF-Rettungspunkte v2\.21, Datenurheber, www\.rettungspunkte-forst\.de/.test(src.text.replace(/\s+/g, " "))
     && src.links.includes("www.rettungspunkte-forst.de -> https://rettungspunkte-forst.de")
     && src.links.includes("Datenurheber -> https://docs.rettungspunkte-forst.de/Metadaten_KWF_Rettungspunkte.pdf")
@@ -2797,6 +2797,71 @@ try {
   await c3.close();
 } catch (e) {
   check("Testablauf 0.9.1 Kartenbedienung", false, e.message);
+}
+
+// ------------------------------------------------------------------ 0.9.2 (D) Reiterleiste, (4) Daten auf dem Geraet, (5) Betrieb ohne Netz
+try {
+  for (const [vw, vh, label] of [[1280, 800, "1280 x 800 (Auftraggeber)"], [820, 1180, "820 x 1180 (Tablet hoch)"], [600, 900, "600 x 900"], [2200, 1200, "2200 x 1200"]]) {
+    const cD = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1 });
+    const pgD = await cD.newPage();
+    pgD.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+    pgD.on("pageerror", (e) => consoleErrors.push("PAGEERROR " + e.message));
+    await pgD.route("**/*", (route) => { const u = new URL(route.request().url()); if (u.hostname === "localhost") return route.continue(); blocked.add(u.hostname); return route.abort("blockedbyclient"); });
+    await ack(pgD);
+    const d = await pgD.evaluate(() => {
+      const nav = document.querySelector(".tabs");
+      const tabs = [...nav.querySelectorAll(".tab")];
+      const zeilen = new Set(tabs.map((t) => Math.round(t.getBoundingClientRect().top))).size;
+      const textzeilen = tabs.map((t) => { const r = document.createRange(); r.selectNodeContents(t); return r.getClientRects().length; });
+      return {
+        breite: Math.round(nav.getBoundingClientRect().width),
+        hoehe: Math.round(nav.getBoundingClientRect().height),
+        spalten: getComputedStyle(nav).gridTemplateColumns.split(" ").length,
+        zeilen, textzeilen, texte: tabs.map((t) => t.textContent.trim()),
+        zelle: Math.round(nav.getBoundingClientRect().width / tabs.length),
+      };
+    });
+    check(`0.9.2 (D): Reiterleiste einzeilig bei ${label}`,
+      d.zeilen === 1 && d.spalten === 5 && d.textzeilen.every((n) => n === 1) && d.hoehe <= 60
+      && d.texte.join(",") === "Lage,Fahrzeuge,Wasser,Protokoll,Grenzen",
+      `${d.breite} px Leiste, ${d.spalten} Spalten à ${d.zelle} px, ${d.zeilen} Zeile(n), Leistenhöhe ${d.hoehe} px, Textzeilen je Reiter ${d.textzeilen.join("/")}`);
+    if (vw === 1280) {
+      // 0.9.2 (4) + (5): Hinweise im Reiter „Grenzen“ und im Modellgrenzen-Dialog
+      await pgD.click("#tab-info");
+      await pgD.waitForTimeout(300);
+      const g = await pgD.evaluate(() => ({
+        sichtbar: !!document.getElementById("sec-geraet") && !document.getElementById("panel-info").hidden,
+        text: document.getElementById("geraet-text").innerText,
+        limits: document.getElementById("limits-text").innerText,
+        offlineSichtbar: !document.getElementById("hdr-offline").hidden,
+      }));
+      check("0.9.2 (4): Reiter „Grenzen“ legt offen, was auf dem Gerät gespeichert bleibt, und nennt die Löschwege",
+        g.sichtbar && /auf diesem Gerät/.test(g.text) && /wb_protokoll_v1/.test(g.text)
+        && /Fläche löschen/.test(g.text) && /Protokoll leeren/.test(g.text) && /Mitgelieferte Liste laden/.test(g.text)
+        && /zurückgestellt/.test(g.text) && /Einsatzdaten bleiben auf diesem Gerät/.test(g.limits),
+        g.text.replace(/\s+/g, " ").slice(0, 150));
+      check("0.9.2 (5): Trennung „geht ohne Netz“ / „geht nicht“ steht im Reiter „Grenzen“ und im Modellgrenzen-Dialog",
+        /Kaltstart ohne Netz/.test(g.text) && /Bleibt nutzbar/.test(g.text) && /Fällt aus/.test(g.text)
+        && /Geländemodell/.test(g.text) && /Ohne Netz arbeitet die App nur eingeschränkt/.test(g.limits)
+        && !g.offlineSichtbar,
+        `Ausfallanzeige im Normalfall ${g.offlineSichtbar ? "SICHTBAR (falsch)" : "verborgen"}`);
+      // Offline simulieren: die Anzeige erscheint und nennt, was ausfällt und was weiterläuft
+      await pgD.context().setOffline(true);
+      await pgD.evaluate(() => window.dispatchEvent(new Event("offline")));
+      await pgD.waitForTimeout(300);
+      const off = await pgD.evaluate(() => ({ sichtbar: !document.getElementById("hdr-offline").hidden, text: document.getElementById("hdr-offline").textContent }));
+      await pgD.context().setOffline(false);
+      await pgD.evaluate(() => window.dispatchEvent(new Event("online")));
+      await pgD.waitForTimeout(300);
+      const on = await pgD.evaluate(() => !document.getElementById("hdr-offline").hidden);
+      check("0.9.2 (5): Ausfallanzeige erscheint bei „kein Netz“ und verschwindet wieder; es wird nie „online“ behauptet",
+        off.sichtbar && /KEIN NETZ/.test(off.text) && /Prognose/.test(off.text) && !on,
+        off.text.slice(0, 140));
+    }
+    await cD.close();
+  }
+} catch (e) {
+  check("0.9.2 (D) Reiterleiste und Hinweise", false, e.message);
 }
 
 // ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)

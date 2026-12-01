@@ -331,7 +331,7 @@
       tb.innerHTML = rowsHtml.join("");
       $("fh-kpi-note").innerHTML = `FWI-System nach Van Wagner (1987), Mittagswerte 12 Uhr Lokalzeit, Tageslängenfaktoren für ${nf(FP.fwi.lat, 1)}° N, `
         + `Startwerte FFMC ${FP.fwi.startFFMC} / DMC ${FP.fwi.startDMC} / DC ${FP.fwi.startDC} vor ${nf(st.pastDaysGenutzt, 0)} Tagen Vorlauf. `
-        + `Gegen <code>xclim</code> geprüft. Feuchtemodell und Kopplung sind Annahmen (siehe Grenzen &amp; Quellen).`;
+        + `Gegen <code>xclim</code> geprüft. Feuchtemodell und Kopplung sind Annahmen (siehe Reiter „Grenzen“).`;
     }
 
     // ---------------------------------------------------------------- Ampel, Quelle, Meldungen

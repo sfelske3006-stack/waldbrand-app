@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.0-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.2-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -65,6 +65,84 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.2
+
+Eine **Untersuchung** (ohne Codeeingriff), drei **Darstellungsentscheidungen**, drei
+**Sicherheitsbefunde** und zwei **Offenlegungen** – alle Festlegungen vom **01.12.2026**. Zahlen,
+Messaufbau und Begründungen stehen in [docs/assumptions.md](docs/assumptions.md), Abschnitt
+„Neu in 0.9.2“.
+
+**A – Auffanglinie der zweiten Bereitschaftsstufe: untersucht, nichts geändert**
+
+Acht realistische Lagen im Gemeindegebiet durchgemessen (verschiedene Zündpunkte, Windrichtungen
+und -stärken, mit und ohne OSM-Daten, Geländemodell geladen). Ergebnis: Der Mindestabstand
+`lineMinSeparationM` = 200 m ist **nicht** die allgemeine Ursache – er verhindert die zweite Linie
+in **einer von acht** Lagen. In fünf Lagen wird eine zweite Stufe gar nicht erst versucht, weil mit
+20 min Aufbauzeit kein Fahrzeug mehr für die erste Linie zu spät ist. Die Umstellung 45 → 20 min
+kostet nur in dieser einen Lage Fahrzeuge (−2) und bringt in vier Lagen welche (+1 bis +12).
+Der Linienabstand ist rechnerisch **Ausbreitungsgeschwindigkeit × Bereitschaftslücke**; ein fester
+Meterwert trifft deshalb systematisch die langsamen Lagen. Drei Wege mit Vor- und Nachteilen liegen
+dem Auftraggeber vor. **An Code und Parametern wurde dafür nichts geändert.**
+
+**B – Rückzugswarnung nur noch am Fahrzeugmarker**
+
+Das eigene Warnschild auf der Karte entfällt. Der Status hängt jetzt am Fahrzeugmarker: roter Ring
+und gefülltes Dreieck ▲ für „kritisch“, gestrichelter Ring und hohles Dreieck △ für „knapp“ –
+unterscheidbar an Form und Randart, nicht nur an der Farbe. Der Rechenweg (Flammenlänge,
+Soll-Radius, nächste Fläche, Laufzeit, Front, Puffer, Reserve) steht im Tooltip. **Ohne OSM-Daten
+steht der Grund an der Warnung**: Dass fast jeder Standort „kritisch“ wird, ist dann ein
+Datenproblem und kein taktisches Ergebnis. Die Seitenleiste führt weiterhin alle betroffenen
+Standorte einzeln auf. **Die Bedingung der Warnung ist unverändert.**
+
+**C – Drei Darstellungskorrekturen**
+
+- **Riegel-Schilder je Linie gebündelt**: ein Marker je Riegellinie („Riegel R1 – 12 Abschnitte“)
+  statt einem je Abschnitt; gemessen 18 → 5 Felder. Bedarf je Linie summiert, Tooltip nach
+  Abschnitten aufgeschlüsselt. Objektschutz bleibt einzeln (getrennte Gebäudegruppen).
+- **Erzeugte Kreisfläche**: ein Mittelpunktgriff mit Radiusanzeige statt 24 Eckpunktgriffen. Der
+  Radius wird über die Auswahl „Startradius Zündpunkt“ geändert, der Griff verschiebt den Kreis.
+  Handgezeichnete Flächen behalten ihre Eckpunkte; „Eckpunkte bearbeiten“ wandelt einen erzeugten
+  Kreis in eine handgezeichnete Fläche um.
+- **Becken bei Zeitpunkt 0**: „Aufbau“ statt „0 %“ (ein Faltbehälter wird leer aufgebaut, das ist
+  kein Mangel). „leer obwohl bereit“ bleibt als eigene Warnung erhalten. Becken ohne Versorgung
+  zeigen „ohne“.
+
+**D – Reiterleiste einzeilig**
+
+Gemessen und dabei die Ursache korrigiert: Es fehlten nie 110 px – die fünf Reiter brauchen 382 px
+und die Leiste hat 439 px. Umgebrochen wurde, weil die Leiste als Raster mit **vier** Spalten für
+**fünf** Reiter angelegt war. Jetzt fünf Spalten **und** ein kürzerer Name: „Grenzen & Quellen“ →
+**„Grenzen“** (134 → 66 px, 68 px gespart), damit der Reiter in der 88 px breiten Zelle einzeilig
+bleibt. Ergebnis bei 1.280 × 800, 820 × 1.180, 600 × 900 und 2.200 × 1.200: **eine Zeile,
+Leistenhöhe 54 statt 107 px**.
+
+**Sicherheitsbefunde (01.12.2026)**
+
+- **Fremddaten in Tooltips**: Zwei Tooltips im Wassermodul schrieben Overpass-Ids und
+  Fahrzeugnamen ungeprüft in die Seite (Leaflet legt Tooltips als HTML an). Behoben; zusätzlich
+  prüft der Fahrzeugimport jetzt die Freitextfelder (spitze Klammern und Steuerzeichen werden
+  abgelehnt, Werte über 300 Zeichen gekürzt und gemeldet).
+- **Overpass-Abfrage**: Die Bounding-Box ging auf rund 1 m genau an den Dienst. Sie wird jetzt auf
+  3 Dezimalstellen (ca. 100 m) **nach außen** auf ein festes Raster gerundet – wie es Open-Meteo in
+  `js/weather.js` längst tut. Am Ergebnis ändert das nichts (Rechenraster 25 m, Box ca. 10 km).
+- **Einzeldatei-Vorschau**: `dist/vorschau.html` lud Leaflet vom CDN ohne Integritätsprüfung.
+  Leaflet wird jetzt eingebettet, das CDN entfällt ganz (+157 KB). Begründung gegen einen
+  `integrity`-Hash: Er ließe sich hier nicht gegen die ausgelieferte CDN-Datei prüfen, und ein
+  falscher Hash macht die Vorschau unbenutzbar.
+
+**Offenlegungen (Entscheidungen vom 01.12.2026)**
+
+- **Was auf dem Gerät bleibt**: Brandfläche, Fahrzeugpositionen, Wetterwerte, Vorgeschichte und das
+  vollständige Protokoll liegen im Browser dieses Geräts, ohne Verfallsfrist. Neue Karte im Reiter
+  „Grenzen“ mit der Liste der Speicherschlüssel und den Löschwegen, dazu ein Punkt in den
+  Modellgrenzen. Löschknopf, Verfallsfrist und Verschlüsselung sind bewusst zurückgestellt.
+- **Betrieb ohne Netz**: Kaltstart ohne Netz schlägt fehl; bei laufender Seite fallen
+  Kartenhintergrund, OSM, Live-Wetter und Vorgeschichte aus, während Geländemodell, Suche,
+  Rettungspunkte, Fahrzeugliste und das Rechenmodell weiterarbeiten. In der Kopfzeile erscheint ein
+  Hinweis, **wenn** der Browser „kein Netz“ meldet; eine Anzeige „online“ gibt es bewusst nicht,
+  weil `navigator.onLine` nur in der negativen Richtung verlässlich ist. Offline-Fähigkeit ist
+  bewusst zurückgestellt.
 
 ## Änderungen in Version 0.9.1
 
@@ -163,7 +241,7 @@ auf die Reaktionsintensität (höchstens × 1,20), die Ensemble-Spannweite der F
 Die Feuchtekorrektur nach Exposition aus 0.4.0 wirkt unverändert **danach** – keine doppelte Austrocknung.
 Neuer Protokolltyp `trockenheit` (Indexwerte, Vortage, Datenalter, Kopplungsfaktoren, Begrenzungen); GeoJSON um
 `fwi`, `dc`, `bui`, `trockenheit_*` an Brandfläche und Prognoseflächen erweitert; neue Karte „Trockenheit und
-Vorgeschichte: Quellenlage und Grenzen“ im Reiter „Grenzen & Quellen“.
+Vorgeschichte: Quellenlage und Grenzen“ im Reiter „Grenzen“.
 Neu: `js/fuelhistory.js`, `js/fuelhistory-ui.js`, `js/fuelhistory-params.js`, `css/fuelhistory.css`,
 `tests/fuelhistory.test.mjs`, `tests/fuelhistory-scenarios.cjs`, `tests/fixtures/fwi_xclim.json`.
 **Gemessene Wirkung** (synthetische Szenarien, gleiches Einsatztagwetter): 60 trockene gegen 60 nasse Vortage
@@ -254,7 +332,7 @@ abschaltbar. Neu: `js/search.js`, `js/search-ui.js`, `css/search.css`, `data/suc
   Nummern, die andere Kartenbeschriftungen überdecken würden, werden ausgeblendet (Marker bleibt antippbar).
 - **Online-Suche**: Nur wenn offline kein Treffer gefunden wurde, erscheint eine eigene Zeile „Online suchen“. Erst beim
   Antippen geht eine Anfrage an Nominatim (kein Autocomplete, höchstens 1 Anfrage/s, auf das Gebiet begrenzt, Ergebnis mit
-  „© OpenStreetMap“ gekennzeichnet). Abschaltbar im Reiter „Grenzen & Quellen“ (Häkchen) oder dauerhaft über
+  „© OpenStreetMap“ gekennzeichnet). Abschaltbar im Reiter „Grenzen“ (Häkchen) oder dauerhaft über
   `searchOnline: false` in `config.js`.
 
 ### Datenquellen und Lizenzen
@@ -267,7 +345,7 @@ abschaltbar. Neu: `js/search.js`, `js/search-ui.js`, `css/search.css`, `data/suc
 | Rettungspunkte | KWF-Rettungspunkte, Gesamtdatensatz (Shapefile `KWF_RP.shp`), Kuratorium für Waldarbeit und Forsttechnik e. V. | **CC BY-ND 4.0** | 655 von 71.621 Punkten (Gebietsausschnitt) |
 | Online-Ergänzung | OpenStreetMap / Nominatim | ODbL | nur auf Knopfdruck |
 
-**Pflicht-Quellenvermerk Rettungspunkte** (in der App im Reiter „Grenzen & Quellen“, in der Kartenattribution, in der
+**Pflicht-Quellenvermerk Rettungspunkte** (in der App im Reiter „Grenzen“, in der Kartenattribution, in der
 Ergebniskarte und im Popup):
 `© KWF-Rettungspunkte v2.21, Datenurheber, www.rettungspunkte-forst.de` – „Datenurheber“ verweist auf
 <https://docs.rettungspunkte-forst.de/Metadaten_KWF_Rettungspunkte.pdf>, „www.rettungspunkte-forst.de“ auf
@@ -276,7 +354,7 @@ Koordinaten wie geliefert; Bearbeitung nur räumlicher Ausschnitt und Formatwand
 Stand 10/2026** (veröffentlicht 07.10.2026). Angaben ohne Gewähr
 (<https://kwf2020.kwf-online.de/rettungspunkte-download/>). Das KWF exportiert etwa zweimal jährlich und verlangt, veraltete
 Versionen zu löschen und durch die aktuelle zu ersetzen: Die App **warnt sichtbar**, sobald die Veröffentlichung mehr als
-7 Monate zurückliegt (Reiter „Grenzen & Quellen“, Statuszeile der Suche und Kopfzeile). Dann `data/rettungspunkte-kwf.json`
+7 Monate zurückliegt (Reiter „Grenzen“, Statuszeile der Suche und Kopfzeile). Dann `data/rettungspunkte-kwf.json`
 mit `tools/build-rettungspunkte.py` neu erzeugen.
 
 ### Indizes neu erzeugen
@@ -853,7 +931,7 @@ Die Grenze der früheren Gemeinden Neunkirchen und Seelscheid (Zusammenschluss 1
 
 ## Offene Fragen an den Auftraggeber
 
-1. Rechtliche Freigabe, Haftung und Wortlaut der Warnhinweise (Platzhalter in „Grenzen & Quellen“).
+1. Rechtliche Freigabe, Haftung und Wortlaut der Warnhinweise (Platzhalter in „Grenzen“).
 2. Brennstoffzuordnung: Wer von Forst/Feuerwehr prüft sie (Wald und Holz NRW)? Gibt es Baumarten-/Bestandsdaten?
 3. Fahrzeugliste: Bestätigung der von ffnkse.de übernommenen Daten, echte Tankvolumen/Pumpenleistungen, Funkrufnamen, Maße, Gewichte, Geländegängigkeit, Wachenkoordinaten.
 4. Feuerwehrinterne Sicherheitsabstände und Rückzugsregeln. **Festlegungen des Auftraggebers vom 29.11.2026** (keine Annahmen mehr): Aufbau Riegel 20 min (überholt: 45 min), 100 m Linienabschnitt je Fahrzeug (überholt: 300 m), Mindest-Wirkzeit 30 min (am 29.11.2026 ausdrücklich bestätigt), Sicherheitsabstand der Rückzugsflächen 6 × Flammenlänge (überholt: 4 ×). **Weiterhin Annahmen:** Anfahrt fremder Kommunen geschätzt (Umweg 1,4, 50 km/h, 7 min Ausrücken), Fahrzeugpuffer 60 min, Abstände 50/100 m, Obergrenze 12 Fahrzeuge je Linie (abgeleitet, nicht festgelegt – Personalbedarf zu klären).

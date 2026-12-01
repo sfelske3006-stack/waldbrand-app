@@ -1392,3 +1392,103 @@ Gelaendemodell stehen schon inline. Ein einzelner externer Abruf widerspricht di
 zugleich die einzige Stelle, ueber die fremder Code hineinkommen kann. Kosten: **1.344 KB statt
 1.187 KB (+157 KB, +13 %)**. Ein Test haelt fest, dass `dist/vorschau.html` kein Skript von aussen
 mehr einbindet.
+
+## D: Reiterleiste einzeilig – gemessen, mit einem Befund gegen die Auftragsannahme
+
+**Die Annahme des Auftrags trifft nicht zu, und kuerzere Namen allein haetten nichts geholfen.**
+
+Gemessen (`node mess-d.mjs` im Scratchpad, Chromium, deviceScaleFactor 1, Modellgrenzen-Dialog
+bestaetigt; Eigenbreite je Reiter = Textbreite in der tatsaechlichen Schrift plus Innenabstand):
+
+| Reiter | Eigenbreite vorher | Eigenbreite nachher | Einsparung |
+|---|---|---|---|
+| Lage | 41 px | 41 px | 0 |
+| Fahrzeuge | 80 px | 80 px | 0 |
+| Wasser | 59 px | 59 px | 0 |
+| Protokoll | 68 px | 68 px | 0 |
+| **Grenzen & Quellen -> Grenzen** | **134 px** | **66 px** | **68 px** |
+| **Summe** | **382 px** | **314 px** | **68 px** |
+
+**Befund 1: Es fehlten nie 110 px.** Die Leiste ist 439 px breit, die fuenf Reiter brauchten
+zusammen **382 px** – sie passten also schon vorher. Die Angabe „549 px noetig, 110 px fehlen“ aus
+der Messung zu 0.9.1 ist mit diesen Beschriftungen nicht reproduzierbar.
+
+**Befund 2: Die Ursache war die Spaltenzahl, nicht die Breite.** `css/app.css` setzte
+`.tabs { grid-template-columns: repeat(4, 1fr) }` – **vier** Spalten fuer **fuenf** Reiter. Der
+fuenfte fiel deshalb bei **jeder** Fensterbreite in die zweite Zeile, auch bei 820 px und 2.200 px,
+wo mehr als doppelt so viel Platz da ist wie gebraucht. Das deckt sich genau mit der Beobachtung
+des Auftraggebers („bricht immer um, in der zweiten Zeile steht allein ‚Grenzen & Quellen‘“) – nur
+die Erklaerung war eine andere. **Mit kuerzeren Namen allein waere die Leiste zweizeilig
+geblieben**; das ist das „echte Hindernis“, das hier zu melden ist.
+
+**Umgesetzt: beides.** `repeat(5, 1fr)` **und** ein kuerzerer Name. Beides ist noetig: Mit fuenf
+Spalten stehen 439/5 = **88 px** je Reiter zur Verfuegung; „Grenzen & Quellen“ braucht 134 px und
+bricht dann **innerhalb** seiner Zelle auf zwei Textzeilen um (gemessen: Leistenhoehe 55 statt
+54 px, Textzeilen 1/1/1/1/**2**). Mit „Grenzen“ (66 px) bleibt jeder Reiter einzeilig.
+
+| Breite | vorher | nachher |
+|---|---|---|
+| 1.280 × 800 (Auftraggeber) | 2 Zeilen, Leiste 107 px hoch | **1 Zeile, 54 px** |
+| 820 × 1.180 (Tablet hoch) | 2 Zeilen, 106 px | **1 Zeile, 54 px** |
+| 600 × 900 | 2 Zeilen, 106 px | **1 Zeile, 54 px** |
+| 2.200 × 1.200 | 2 Zeilen, 107 px | **1 Zeile, 54 px** |
+
+Gewonnen werden **53 px Hoehe** in der Seitenleiste, bei jeder gemessenen Breite, auch im
+Tablet-Hochformat. Dort bricht nichts mehr um.
+
+**Zur Namenswahl „Grenzen“** (statt „Quellen“, „Grundlagen“, „Datenlage“ – alle gemessen und alle
+passend): Der Reiter enthaelt vier Karten – Modellgrenzen, Datenquellen, Quellen der Suche und neu
+„Daten auf diesem Geraet und Betrieb ohne Netz“. **Drei davon sind Grenzen**, eine sind Quellen.
+Das Wort steht ausserdem schon im Pflichtdialog beim Start („Modellgrenzen bestaetigen“), fuehrt
+den Anwender also mit demselben Begriff zurueck zur sicherheitsrelevanten Seite. **Abwaegung, die
+der Auftraggeber kennen sollte:** Wer die Pflicht-Attribution (KWF, Geobasis NRW, OpenStreetMap)
+sucht, sucht eher unter „Quellen“. Die Ueberschriften der Karten im Reiter heissen weiterhin
+„Modellgrenzen“, „Datenquellen“ und „Suche: Quellen und Lizenzen“, beides ist nach einem Tippen
+sichtbar. Wenn der Auftraggeber „Quellen“ vorzieht: 60 px statt 66 px, passt ebenso.
+
+**Mitgezogen** wurde der Name in `index.html`, `js/app.js` (vier Stellen, darunter die
+Modellgrenzen-Liste), `js/fuelhistory-ui.js`, `tests/e2e.mjs` und `README.md`. Ein Test haelt fest,
+dass kein Verweis auf den alten Namen stehen bleibt und dass kein Reitername wieder zu lang wird.
+
+## Punkt 4: Was auf dem Geraet gespeichert bleibt – offengelegt
+
+**Entscheidung des Auftraggebers vom 01.12.2026:** Die lokale Speicherung bleibt, **wie sie ist** –
+kein Knopf „alle lokalen Daten loeschen“, keine Verfallsfrist, keine Verschluesselung. Stattdessen
+legt die App offen, was sie speichert, und nennt die vorhandenen Loeschwege.
+
+Erhoben aus dem Quelltext (alle `wb_…`-Schluessel in `js/*.js`), nicht geschaetzt: Brandflaeche
+(`wb_poly`, seit 0.9.2 zusaetzlich `wb_poly_circle`), **das vollstaendige Protokoll mit
+Zeitstempeln und Pruefsummen** (`wb_protokoll_v1`), Fahrzeugliste und Wachen einschliesslich
+importierter (`wb_vehicles`), Wetterwerte mit Koordinate und manuelle Ueberschreibungen (`wb_wx`,
+`wb_overrides`), Wettervorgeschichte im Zwischenspeicher mit **Koordinate im Schluesselnamen**
+(`wb_fuelhistory…`), Bearbeitungen an Entnahmestellen (`wb_water_manual`, `wb_water_edits`),
+verworfene Rueckzugsflaechen (`wb_sa_dismissed`), gewaehlter Gemeindeteil (`wb_teil`) sowie
+Bedieneinstellungen ohne Einsatzbezug.
+
+Untergebracht an zwei Stellen: als Aufzaehlungspunkt in den **Modellgrenzen** (damit im
+Pflichtdialog beim Start **und** im Reiter) und als eigene Karte „Daten auf diesem Geraet und
+Betrieb ohne Netz“ im Reiter **„Grenzen“**, mit der Liste der Schluessel und den Loeschwegen:
+„Flaeche loeschen“, „Protokoll leeren“, „Mitgelieferte Liste laden“ und das Loeschen der
+Websitedaten im Browser. Der Hinweis nennt ausdruecklich, dass Loeschknopf, Verfallsfrist und
+Verschluesselung **bewusst zurueckgestellt** wurden.
+
+## Punkt 5: Betrieb ohne Netz – was geht und was nicht
+
+**Entscheidung des Auftraggebers vom 01.12.2026:** Offline-Faehigkeit wird **vorerst nicht**
+umgesetzt; stattdessen sagt die App, was ohne Netz geht und was nicht.
+
+- **Kaltstart ohne Netz schlaegt vollstaendig fehl** – die Seite selbst kommt von GitHub Pages.
+- **Faellt aus**, wenn das Netz waehrend des Betriebs wegbricht: Kartenhintergrund (Kacheldienste),
+  OSM-Daten (Overpass), Live-Wetter (Open-Meteo), Wettervorgeschichte, Online-Ortssuche (Nominatim).
+- **Bleibt nutzbar:** Gelaendemodell (DGM1 NRW), eigener Suchindex, Rettungspunkte, mitgelieferte
+  Fahrzeugliste, Gemeindeteile und das vollstaendige Rechenmodell. Prognose und Vorschlaege laufen
+  weiter – mit Beispielwetter oder von Hand eingetragenen Werten und mit dem Ersatzbrennstoff statt
+  der OSM-Brennstoffkarte. Jeder Rueckfall wird angezeigt; es wird nichts erfunden.
+
+**Ausfallanzeige: ja, aber nur in eine Richtung.** In der Kopfzeile erscheint ein Hinweis „KEIN
+NETZ …“, sobald der Browser `navigator.onLine === false` meldet (Ereignisse `online`/`offline`).
+Eine Anzeige „online“ gibt es **bewusst nicht**: `navigator.onLine === true` heisst nur, dass eine
+Netzwerkschnittstelle da ist – ein WLAN ohne Weg ins Netz meldet ebenfalls „online“. In der einen
+Richtung ist die Auskunft dagegen verlaesslich: Meldet der Browser „offline“, gibt es sicher keine
+Verbindung. Deshalb meldet die App **nur den Ausfall**. Dass ein **fehlender** Hinweis kein Beleg
+fuer eine nutzbare Verbindung ist, steht im Reiter „Grenzen“ ausdruecklich dabei.

@@ -69,11 +69,58 @@
     <li><b>Wetterdaten</b> sind Modell- oder Stationswerte, keine Messung am Brandort.</li>
     <li><b>Vereinfachtes Rothermel-Modell</b> (ohne Größenklassen-Gewichtung), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
     <li><b>Manuelle Eingriffe auf der Karte</b> (ab 0.8.0): Der Windpfeil unten links setzt den synoptischen 10-m-Wind; das ist ein <b>vom Bediener gesetzter Eingangswert, keine Messung und keine Vorhersage</b>. Jede Überschreibung ist gekennzeichnet („*“ in der Wettertabelle, Vermerk in Protokoll und Export) und mit „Zurück auf echtes Wetter“ aufhebbar. Von Hand gesetzte Fahrzeuge werden mit derselben Prüfung bewertet wie die Vorschläge; das Platzieren bleibt immer erlaubt, die Warnung geht ins Protokoll. Rückgängig gilt nur für die von Hand gesetzten Fahrzeuge, nicht für Windänderungen und Linienanpassungen. Alle Zahlen der Bedienung (Rastung, Zuordnungsradius, Verlängerung, Verschiebung) sind Annahmen.</li>
-    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen &amp; Quellen“.</li>
+    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen“.</li>
     <li><b>Rollen der Fahrzeuge sind getrennt</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug trägt genau <b>eine</b> Rolle. Fahrzeuge mit einer Aufgabe im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – werden <b>nicht zusätzlich</b> für die Wasserversorgung verplant; die Wasserversorgung bedient sich nur aus den Fahrzeugen, die danach übrig sind. Bis 0.9.0 erschien dasselbe Fahrzeug in beiden Reitern in zwei Rollen. Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung unterbesetzt“ mit Fahrzeugzahl – es wird <b>keine</b> schwächere Kette stillschweigend gerechnet.</li>
     <li><b>Taktikwerte der Feuerwehr</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026, keine Annahmen): wirksamer Linienabschnitt <b>100 m je Fahrzeug</b> (vorher 300 m), <b>Aufbauzeit 20 min</b> nach Ankunft (vorher 45 min), Mindest-Wirkzeit <b>30 min unverändert</b>. Daraus abgeleitet: höchstens <b>12 Fahrzeuge je Linie</b> (vorher 4), damit die bisher erreichbare Linienlänge von 1.200 m erhalten bleibt. Eine Linie, die damit <b>nicht durchgehend besetzt</b> ist, wird mit der Länge der Lücke gemeldet; die App behauptet keine Abdeckung, die es nicht gibt. Die Bereitschaftsvorgabe der eigenen Wehr (25/40 min, Vorgabe vom 22.11.2026) ist eine <b>Gesamtzeit und enthält den Aufbau bereits</b> – die 20 min werden dort nicht zusätzlich addiert.</li>
     <li><b>Vorschläge</b> berücksichtigen keine echten Fahrzeiten: Die Anfahrt wird aus der Luftlinie Wache–Einsatzstelle × Umwegfaktor ÷ Durchschnittsgeschwindigkeit + Ausrückzeit <b>geschätzt (kein Routing)</b>; Fahrzeuge ohne Wachenkoordinate werden nicht eingeplant. Rückzugswege und Rückzugsflächen werden ab 0.7.0 geprüft (eigener Abschnitt 6), feuerwehrinterne Sicherheitsregeln sind darüber hinaus nicht abgebildet. Riegel werden nur vorgeschlagen, wenn sie bei Einsatzbereitschaft außerhalb der „möglich“-Zone liegen; sonst erscheint „Keine geeignete Riegelstellung gefunden“.</li>
+    <li><b>Einsatzdaten bleiben auf diesem Gerät gespeichert</b> (Festlegung des Auftraggebers vom 01.12.2026): Brandfläche, von Hand gesetzte Fahrzeugpositionen, Wetterwerte mit Koordinate, Bearbeitungen an Entnahmestellen, die Fahrzeugliste, verworfene Rückzugsflächen, der Zwischenspeicher der Wettervorgeschichte und das <b>vollständige Protokoll mit Zeitstempeln</b> liegen im Speicher dieses Browsers. Sie werden <b>nicht</b> an einen Server übertragen, laufen aber auch <b>nicht ab</b> und erscheinen beim nächsten Öffnen der Seite wieder – auf einem geteilten Gerät sieht sie der nächste Nutzer. Löschen: „Fläche löschen“, „Protokoll leeren“ (Reiter „Protokoll“), „Mitgelieferte Liste laden“ (Reiter „Fahrzeuge“) oder die Websitedaten im Browser. Einzelheiten im Reiter „Quellen“.</li>
+    <li><b>Ohne Netz arbeitet die App nur eingeschränkt</b> (Festlegung des Auftraggebers vom 01.12.2026): Ein <b>Kaltstart ohne Netz schlägt fehl</b> – die Seite selbst wird aus dem Netz geladen. Ist sie geladen und fällt das Netz aus, fehlen <b>Kartenhintergrund, OSM-Daten, Live-Wetter und Wettervorgeschichte</b>. Weiter nutzbar bleiben <b>Geländemodell, Ortssuche, Rettungspunkte, Fahrzeugliste, Gemeindeteile und das Rechenmodell</b>: Prognose und Vorschläge laufen mit Beispielwetter oder von Hand eingetragenen Werten und mit dem Ersatzbrennstoff weiter, jeder Rückfall wird angezeigt. Offline-Fähigkeit (Zwischenspeicher der Seite) ist bewusst zurückgestellt.</li>
   </ul>`;
+
+  /*
+   * WAS AUF DEM GERÄT BLEIBT (0.9.2, Festlegung des Auftraggebers vom 01.12.2026).
+   * Der Auftraggeber hat entschieden, die lokale Speicherung SO ZU LASSEN – kein Löschknopf für
+   * alles, keine Verfallsfrist, keine Verschlüsselung. Stattdessen legt die App offen, was sie
+   * speichert, und nennt die vorhandenen Löschwege, damit der Hinweis handlungsfähig macht.
+   * Die Liste der Schlüssel ist aus dem Quelltext erhoben (js/*.js, `wb_…`), nicht geschätzt.
+   */
+  const GERAET_HTML = `
+  <p>Die App rechnet vollständig im Browser und überträgt <b>keine Einsatzdaten an einen Server</b>.
+     Dafür bleibt alles, was Sie eingeben, <b>auf diesem Gerät</b> – ohne Verfallsfrist, bis es
+     einzeln gelöscht wird. Beim nächsten Öffnen der Seite ist es wieder da. Auf einem geteilten
+     Gerät sieht es der nächste Nutzer.</p>
+  <h3>Was gespeichert wird</h3>
+  <ul>
+    <li><b>Brandfläche</b> und, bei „Zündpunkt + Radius“, Mittelpunkt und Radius (<code>wb_poly</code>, <code>wb_poly_circle</code>).</li>
+    <li><b>Protokoll</b> mit allen Einträgen, Zeitstempeln und Prüfsummen (<code>wb_protokoll_v1</code>) – darin stehen Brandfläche, Fahrzeugpositionen und Entscheidungen.</li>
+    <li><b>Fahrzeugliste und Wachen</b>, auch importierte (<code>wb_vehicles</code>), sowie von Hand gesetzte Fahrzeuge aus dem Protokoll.</li>
+    <li><b>Wetterwerte mit Koordinate</b> und manuelle Überschreibungen (<code>wb_wx</code>, <code>wb_overrides</code>).</li>
+    <li><b>Wettervorgeschichte</b> im Zwischenspeicher; der Schlüsselname enthält die Koordinate (<code>wb_fuelhistory…</code>).</li>
+    <li><b>Entnahmestellen</b>, die Sie gesetzt, bearbeitet oder verifiziert haben (<code>wb_water_manual</code>, <code>wb_water_edits</code>).</li>
+    <li><b>Verworfene Rückzugsflächen</b> (<code>wb_sa_dismissed</code>) und der gewählte Gemeindeteil (<code>wb_teil</code>).</li>
+    <li>Bedieneinstellungen ohne Einsatzbezug: Reiter, Darstellung, Farbschema, ein-/ausgeklappte Leisten.</li>
+  </ul>
+  <h3>Löschen</h3>
+  <ul>
+    <li><b>„Fläche löschen“</b> (Werkzeugleiste auf der Karte): entfernt Brandfläche, Prognose und Vorschläge.</li>
+    <li><b>„Protokoll leeren“</b> (Reiter „Protokoll“, zweimal tippen): entfernt alle Protokolleinträge.</li>
+    <li><b>„Mitgelieferte Liste laden“</b> (Reiter „Fahrzeuge“): verwirft eine importierte Fahrzeugliste.</li>
+    <li>Alles auf einmal: Websitedaten dieser Seite im Browser löschen.</li>
+  </ul>
+  <p class="muted small">Ein Knopf „alle lokalen Daten löschen“, eine Verfallsfrist und eine Verschlüsselung
+     wurden am 01.12.2026 <b>bewusst zurückgestellt</b> und sind dem Auftraggeber getrennt vorgelegt.</p>
+  <h3>Was ohne Netz noch geht</h3>
+  <p>Ein <b>Kaltstart ohne Netz schlägt fehl</b>: Die Seite selbst wird aus dem Netz geladen.
+     Ist sie bereits geladen und das Netz fällt aus, gilt:</p>
+  <ul>
+    <li><b>Fällt aus:</b> Kartenhintergrund (Luftbild/Karte, Kachel-Dienste), OSM-Daten über die Overpass API, Live-Wetter (Open-Meteo), Wettervorgeschichte, Online-Ortssuche (Nominatim).</li>
+    <li><b>Bleibt nutzbar:</b> Geländemodell (DGM1 NRW), eigener Suchindex, Rettungspunkte, mitgelieferte Fahrzeugliste, Gemeindeteile und das vollständige Rechenmodell. Prognose und Vorschläge laufen also weiter – mit Beispielwetter oder von Hand eingetragenen Werten und mit dem Ersatzbrennstoff statt der OSM-Brennstoffkarte. Jeder dieser Rückfälle wird angezeigt; es wird nichts erfunden.</li>
+  </ul>
+  <p class="muted small">Offline-Fähigkeit (Zwischenspeicher der Seite) ist am 01.12.2026
+     <b>bewusst zurückgestellt</b>. Meldet der Browser „kein Netz“, erscheint oben ein Hinweis.
+     <b>Umgekehrt gilt das nicht:</b> Ein fehlender Hinweis ist kein Beleg für eine nutzbare
+     Verbindung – der Browser meldet auch dann „online“, wenn nur das WLAN steht, aber kein Weg
+     ins Netz führt. Deshalb zeigt die App <b>nur den Ausfall</b> an und nie „online“.</p>`;
   const SAFEAREA_HTML = `
   <p class="muted small">Modul „Rückzugsflächen und Fluchtwege“ (0.7.0). Vorschläge sind keine Anordnung.</p>
   <h3>Festlegung des Auftraggebers</h3>
@@ -121,7 +168,7 @@
     <li>Die abgebrannte Fläche wird aus der <b>gezeichneten</b> Brandfläche abgeleitet, nicht aus einer Beobachtung; ob sie durchgebrannt und abgekühlt ist, weiß die App nicht.</li>
     <li><b>Ohne OSM-Daten werden keine Flächen erfunden:</b> dann bleibt nur die abgebrannte Fläche, zusammen mit einem Hinweis.</li>
   </ul>`;
-  // Quellenlage des Moduls Trockenheit / Vorgeschichte (0.9.0), Reiter „Grenzen & Quellen“.
+  // Quellenlage des Moduls Trockenheit / Vorgeschichte (0.9.0), Reiter „Grenzen“.
   const TROCKENHEIT_HTML = `
   <p class="muted small">Modul „Trockenheit / Vorgeschichte des Wetters“ (0.9.0). <b>Keine amtliche
     Waldbrandgefahrenstufe</b>: der DWD-Waldbrandgefahrenindex (WBI) ist nicht angebunden.</p>
@@ -830,7 +877,7 @@
       + `FWI ${fmtNum(f.fwi, 1)} (${esc(st.level.label)}, Ampel ${esc(st.level.ampel === "gruen" ? "grün" : st.level.ampel)}), FFMC ${fmtNum(f.ffmc, 1)} / DMC ${fmtNum(f.dmc, 0)} / DC ${fmtNum(f.dc, 0)} / BUI ${fmtNum(f.bui, 0)}; `
       + `Basisfeuchte 1 h/10 h/100 h ${fmtNum(m.d1, 1)} / ${fmtNum(m.d10, 1)} / ${fmtNum(m.d100, 1)} %, Lebendfeuchte Kraut ${fmtNum(st.live.lh, 0)} % (Annahme); `
       + `Faktor Reaktionsintensität ×${fmtNum(t.drought.irFaktor, 2)}, Spannweite Feuchte ×${fmtNum(t.drought.ensembleFaktor, 2)}. `
-      + `Keine amtliche Waldbrandgefahrenstufe; FWI für kanadische Nadelwälder kalibriert (siehe „Grenzen &amp; Quellen“).`;
+      + `Keine amtliche Waldbrandgefahrenstufe; FWI für kanadische Nadelwälder kalibriert (siehe „Grenzen“).`;
   }
 
   /** Kennzahlen der Trockenheit für Protokoll und GeoJSON-Export (flach, ohne Reihen). */
@@ -2959,7 +3006,7 @@
     return r;
   }
 
-  // Online-Suche: abschaltbar über config.js (searchOnline) und über den Schalter im Reiter „Grenzen & Quellen“
+  // Online-Suche: abschaltbar über config.js (searchOnline) und über den Schalter im Reiter „Grenzen“
   const onlineCfg = { enabled: CFG.searchOnline !== false && store.get("wb_search_online", true) };
   if (CFG.nominatimUrl) onlineCfg.url = CFG.nominatimUrl;
   Search.configure({ online: onlineCfg });
@@ -3055,6 +3102,22 @@
   }
   $("limits-text").innerHTML = limitsHtml();
   $("trockenheit-sources").innerHTML = TROCKENHEIT_HTML;
+  $("geraet-text").innerHTML = GERAET_HTML;
+  /*
+   * OFFLINE-ANZEIGE (0.9.2, Punkt 5). Nur der AUSFALL wird gemeldet, nie „online“:
+   * navigator.onLine === false heißt sicher „keine Verbindung“, true heißt nur „eine
+   * Netzwerkschnittstelle ist da“ – das kann ein WLAN ohne Weg ins Netz sein. Eine Anzeige
+   * „online“ wäre deshalb unzuverlässig und steht bewusst nicht da.
+   */
+  const offlineBar = $("hdr-offline");
+  function updateOffline() {
+    const off = navigator.onLine === false;
+    offlineBar.hidden = !off;
+    if (off) offlineBar.textContent = "KEIN NETZ: Kartenhintergrund, OSM-Daten, Live-Wetter und Vorgeschichte stehen nicht zur Verfügung. Prognose, Suche, Geländemodell und Fahrzeugliste arbeiten weiter (Reiter „Quellen“).";
+  }
+  window.addEventListener("online", updateOffline);
+  window.addEventListener("offline", updateOffline);
+  updateOffline();
   $("hdr-version").textContent = `Version ${P.version}`;
   if (window.WB_VERSION && window.WB_VERSION !== P.version) $("hdr-status").textContent = `Versionskonflikt: Seite ${window.WB_VERSION}, Parameter ${P.version} – Seite neu laden.`;
   syncTwControls();
