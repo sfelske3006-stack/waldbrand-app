@@ -2864,6 +2864,168 @@ try {
   check("0.9.2 (D) Reiterleiste und Hinweise", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.3 (A) Hover-Fenster am Fahrzeug
+// Nutzermeldung 05.12.2026: „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster,
+// dieses ist aber oft durch andere Fenster verdeckt.“
+// Gemessene Ursache: Das Fenster war ein Leaflet-Tooltip im Pane .leaflet-tooltip-pane (z-index 650).
+// Dieses Pane liegt in .leaflet-map-pane, das wegen seines transform einen eigenen Stapelkontext
+// bildet – nach außen tritt die ganze Karte mit z-index 400 auf und liegt damit unter Legende (700),
+// Werkzeugleiste (800, 1001 bei offener Trefferliste) und den Leaflet-Bedienelementen samt
+// Windfeld (1000). Dazu white-space: nowrap (Fenster über 900 px breit in 840 px Karte) und
+// Leaflets opacity 0.9. Jetzt eigenes Fenster .wb-hover direkt im Kartencontainer, z-index 1200.
+try {
+  const pgH = await newPage();
+  await ack(pgH);
+  await pgH.evaluate(() => window.__wb.demReady());
+  const latH = 50.8045, lonH = 7.3405, rH = 400;
+  const ptsH = Array.from({ length: 10 }, (_, k) => [latH + (rH / 111195) * Math.cos((k / 10) * 2 * Math.PI), lonH + (rH / (111195 * Math.cos((latH * Math.PI) / 180))) * Math.sin((k / 10) * 2 * Math.PI)]);
+  await pgH.evaluate((p) => window.__wb.setPolygon(p), ptsH);
+  await pgH.click("#btn-wx-sample");
+  await pgH.click("#btn-run");
+  await pgH.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  await pgH.waitForTimeout(800);
+
+  // gemessene Stapelfolge (für den Bericht und als Regressionsschranke)
+  const stapel = await pgH.evaluate(() => {
+    const z = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).zIndex : "(fehlt)"; };
+    return {
+      box: z("#map .wb-hover"), tooltipPane: z(".leaflet-tooltip-pane"), markerPane: z(".leaflet-marker-pane"),
+      mapPane: z(".leaflet-map-pane"), legende: z(".legend"), werkzeuge: z(".maptools"), control: z(".leaflet-bottom.leaflet-left"),
+      imMap: !!document.querySelector("#map > .wb-hover"),
+      pe: z("#map .wb-hover") && getComputedStyle(document.querySelector("#map .wb-hover")).pointerEvents,
+      deckend: getComputedStyle(document.querySelector("#map .wb-hover")).opacity,
+      umbruch: getComputedStyle(document.querySelector("#map .wb-hover")).whiteSpace,
+    };
+  });
+  check("0.9.3 (A): Hover-Fenster liegt als eigenes Element im Kartencontainer über allen Panes und Bedienfeldern",
+    stapel.imMap && Number(stapel.box) > Number(stapel.control) && Number(stapel.box) > Number(stapel.werkzeuge)
+    && Number(stapel.box) > Number(stapel.legende) && stapel.pe === "none" && stapel.deckend === "1" && stapel.umbruch !== "nowrap",
+    `Fenster ${stapel.box}; Tooltip-Pane ${stapel.tooltipPane} in Karten-Pane ${stapel.mapPane}; Marker-Pane ${stapel.markerPane}; Legende ${stapel.legende}; Werkzeugleiste ${stapel.werkzeuge}; Bedienelemente/Windfeld ${stapel.control}; pointer-events ${stapel.pe}, Deckkraft ${stapel.deckend}, Umbruch ${stapel.umbruch}`);
+
+  /** Einen Fahrzeugmarker durch Verschieben der Karte auf eine Zielstelle im Fenster bringen. */
+  const zielen = async (tx, ty) => {
+    let letzte = null;
+    for (let k = 0; k < 6; k++) {
+      letzte = await pgH.evaluate(([x0, y0]) => {
+        const m = window.__wb.map;
+        let mk = null;
+        m.eachLayer((l) => { if (!mk && l._icon && l._icon.querySelector && l._icon.querySelector(".veh-marker:not(.st-marker)") && l.getTooltip && l.getTooltip()) mk = l; });
+        if (!mk) return null;
+        const el = mk._icon.querySelector(".veh-marker");
+        const r = el.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const dx = Math.round(x - x0), dy = Math.round(y - y0);
+        if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) return { fertig: true, x, y, text: el.textContent.slice(0, 18) };
+        m.panBy([dx, dy], { animate: false });
+        return { fertig: false, x, y, text: el.textContent.slice(0, 18) };
+      }, [tx, ty]);
+      if (!letzte) return null;
+      await pgH.waitForTimeout(220);
+      if (letzte.fertig) break;
+    }
+    return letzte;
+  };
+
+  /*
+   * Prüfung (b) aus dem Auftrag: elementFromPoint auf den Mittelpunkt muss das Fenster liefern.
+   * Das Fenster trägt im Betrieb pointer-events: none (Auftragspunkt 5: es darf dem Zeiger nicht im
+   * Weg stehen). Solche Elemente nimmt die Trefferprüfung des Browsers GRUNDSÄTZLICH nicht auf –
+   * elementFromPoint würde immer das Element darunter liefern und die Prüfung wäre wertlos.
+   * Für die Messung wird die Trefferfläche deshalb kurz eingeschaltet und danach wieder entfernt:
+   * so wird genau das gemessen, worum es geht, nämlich die Zeichenreihenfolge.
+   */
+  const messen = async (name) => {
+    const r = await pgH.evaluate(() => {
+      const box = document.querySelector("#map .wb-hover");
+      if (!box || box.hidden) return { offen: false };
+      const b = box.getBoundingClientRect(), mb = document.getElementById("map").getBoundingClientRect();
+      const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+      const vorher = box.style.pointerEvents;
+      box.style.pointerEvents = "auto";
+      const mitte = document.elementFromPoint(cx, cy);
+      const ecken = [[b.left + 2, b.top + 2], [b.right - 2, b.top + 2], [b.left + 2, b.bottom - 2], [b.right - 2, b.bottom - 2]]
+        .map(([x, y]) => document.elementFromPoint(x, y));
+      // Schnittflächen mit Windfeld und Werkzeugleiste, soweit vorhanden
+      const schnitt = (sel) => {
+        const e = document.querySelector(sel); if (!e) return null;
+        const q = e.getBoundingClientRect();
+        const x0 = Math.max(b.left, q.left), y0 = Math.max(b.top, q.top), x1 = Math.min(b.right, q.right), y1 = Math.min(b.bottom, q.bottom);
+        if (!(x1 > x0 + 2 && y1 > y0 + 2)) return null;
+        const h = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
+        return h === box || box.contains(h);
+      };
+      const windFeld = schnitt(".wb-wind"), leiste = schnitt(".maptools"), legende = schnitt(".legend");
+      box.style.pointerEvents = vorher;
+      const unterZeiger = document.elementFromPoint(cx, cy);
+      return {
+        offen: true,
+        mitteIstFenster: mitte === box || box.contains(mitte),
+        mitte: mitte ? `${mitte.tagName}.${String(mitte.className).slice(0, 30)}` : "null",
+        eckenAlleFenster: ecken.every((e) => e === box || box.contains(e)),
+        imKartenfenster: b.left >= mb.left - 0.5 && b.right <= mb.right + 0.5 && b.top >= mb.top - 0.5 && b.bottom <= mb.bottom + 0.5,
+        zeigerFrei: !(unterZeiger === box || box.contains(unterZeiger)),
+        nichtsAbgeschnitten: box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1,
+        windFeld, leiste, legende,
+        breite: Math.round(b.width), hoehe: Math.round(b.height),
+        kasten: `${Math.round(b.left)},${Math.round(b.top)}–${Math.round(b.right)},${Math.round(b.bottom)}`,
+        karte: `${Math.round(mb.left)},${Math.round(mb.top)}–${Math.round(mb.right)},${Math.round(mb.bottom)}`,
+        text: box.innerText.replace(/\s+/g, " ").slice(0, 70),
+      };
+    });
+    check(`0.9.3 (A): Hover-Fenster ${name} – sichtbar, nichts darüber, vollständig im Kartenfenster`,
+      r.offen && r.mitteIstFenster && r.eckenAlleFenster && r.imKartenfenster && r.zeigerFrei && r.nichtsAbgeschnitten
+      && r.windFeld !== false && r.leiste !== false && r.legende !== false,
+      r.offen ? `${r.breite}x${r.hoehe} px, Kasten ${r.kasten} in Karte ${r.karte}; Mitte ${r.mitte}; über Windfeld ${r.windFeld === null ? "keine Überlappung" : r.windFeld}, über Werkzeugleiste ${r.leiste === null ? "keine Überlappung" : r.leiste}, über Legende ${r.legende === null ? "keine Überlappung" : r.legende}; „${r.text}“` : "Fenster nicht offen");
+    return r;
+  };
+
+  const ziele = await pgH.evaluate(() => {
+    const m = document.getElementById("map").getBoundingClientRect();
+    const w = document.querySelector(".wb-wind").getBoundingClientRect();
+    const t = document.querySelector(".maptools").getBoundingClientRect();
+    const lg = document.querySelector(".legend").getBoundingClientRect();
+    return [
+      // rechter Rand, in dem Streifen zwischen Werkzeugleiste und Legende: dort ist der Marker
+      // überhaupt erreichbar (hinter der Legende nimmt der Marker keine Mausereignisse an).
+      { name: "am rechten Rand", x: m.right - 45, y: Math.round((t.bottom + lg.top) / 2) },
+      { name: "am unteren Rand", x: Math.round(m.left + m.width / 2), y: m.bottom - 40 },
+      { name: "direkt neben dem Wind-Bedienfeld", x: Math.round(w.right + 30), y: Math.round(w.top + w.height / 2) },
+    ];
+  });
+  for (const z of ziele) {
+    const p = await zielen(z.x, z.y);
+    if (!p) { check(`0.9.3 (A): Fahrzeugmarker ${z.name} gefunden`, false, "kein Fahrzeugmarker"); continue; }
+    await pgH.mouse.move(Math.round(p.x) - 60, Math.round(p.y) - 60);
+    await pgH.mouse.move(Math.round(p.x), Math.round(p.y));
+    await pgH.waitForTimeout(320);
+    await messen(`${z.name} (Marker „${p.text.trim()}“)`);
+  }
+
+  // Leaflets eigenes Fenster bleibt die Quelle des Textes, wird aber nicht mehr angezeigt
+  const quelle = await pgH.evaluate(() => {
+    const tt = [...document.querySelectorAll(".leaflet-tooltip")].filter((e) => !e.classList.contains("sx-rp-label"));
+    const box = document.querySelector("#map .wb-hover");
+    return {
+      verborgen: tt.every((e) => getComputedStyle(e).display === "none"),
+      anzahl: tt.length,
+      gleich: tt.length ? tt[tt.length - 1].innerHTML === box.innerHTML : false,
+    };
+  });
+  check("0.9.3 (A): Leaflet-Tooltip bleibt Quelle des Textes (bindTooltip/getTooltip), wird aber nicht mehr angezeigt",
+    quelle.verborgen && quelle.anzahl >= 1 && quelle.gleich, `${quelle.anzahl} Tooltip(s) verborgen, Inhalt deckungsgleich: ${quelle.gleich}`);
+
+  // Zeiger weg -> Fenster schließt
+  await pgH.mouse.move(5, 760);
+  await pgH.waitForTimeout(300);
+  check("0.9.3 (A): Fenster schließt, wenn der Zeiger das Fahrzeug verlässt",
+    await pgH.evaluate(() => { const b = document.querySelector("#map .wb-hover"); return !!b && b.hidden; }));
+
+  // Dauerhafte Beschriftungen (Rettungspunkt-Nummern) bleiben unberührt
+  await pgH.context().close();
+} catch (e) {
+  check("0.9.3 (A) Hover-Fenster", false, e.message);
+}
+
 // ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)
 // 1) Fremddaten in Tooltips: ein bösartiger Name in einer IMPORTIERTEN Fahrzeugdatei und eine
 //    bösartige id in einer SYNTHETISCHEN Overpass-Antwort dürfen kein Element erzeugen.

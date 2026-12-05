@@ -256,6 +256,14 @@
 
   // ---------------------------------------------------------------- Karte
   const map = L.map("map", { zoomControl: false, tap: true }).setView(S.poly ? centroid(S.poly) : CENTER, 14);
+  /*
+   * Hover-Fenster der Karte (0.9.3, Punkt A). Übernimmt ALLE nicht-dauerhaften Leaflet-Tooltips
+   * (Fahrzeuge, Wasser, Rückzugsflächen, Horizontlabel) und zeigt sie in einem eigenen Fenster
+   * über allen Panes und Bedienfeldern, mit eigener Positionsrechnung gegen den Kartenrand.
+   * Die Tooltips selbst bleiben bestehen (bindTooltip/getTooltip, sticky) – nur die Anzeige wandert.
+   * Begründung und gemessene z-index-Werte: js/hover.js.
+   */
+  const hover = WbHover.create({ map });
   const baseLayers = {};
   // URLs/Layer per GetCapabilities geprüft (21.11.2026): nw_dop_rgb, nw_dtk_col, nw_dgm-schummerung_pan; EPSG:3857 unterstützt.
   const linkNRW = '<a href="https://www.bezreg-koeln.nrw.de/geobasis-nrw" target="_blank" rel="noopener">Geobasis NRW</a>';
@@ -3187,6 +3195,8 @@
     waterInput,
     waterTab(on) { onWaterTab(on !== false); },
     safearea() { return S.sa; },
+    /** Hover-Fenster der Karte (0.9.3 Punkt A) – für die Prüfung von Lage und Stapelfolge. */
+    hover() { return hover; },
     wind() { return S.windCtl; },
     windOverride() { return S.windOv; },
     setWindOverride(ov) { S.windOv = ov || Windrose.emptyOverride(); if (S.windCtl) S.windCtl.set(S.windOv); renderWx(); },
