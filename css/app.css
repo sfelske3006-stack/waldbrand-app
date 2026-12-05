@@ -300,6 +300,16 @@ td.num, th.num { text-align: right; }
 .vehfilter label.check { display: flex; }
 .anf { white-space: nowrap; }
 .flag.late { color: var(--alert); }
+/* 0.9.3 Punkt B: Kennwort „Nachrücker“ – Fahrzeug verstärkt die erste Linie, war aber nicht von
+   Anfang an eingeplant und trifft erst nach der Front an der Linie ein. */
+.flag.nachr { color: #8a4b00; background: #ffd84d; border-color: #1a1400; }
+:root[data-theme="dark"] .flag.nachr { color: #1a1400; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .flag.nachr { color: #1a1400; } }
+.nachr-mk {
+  display: inline-block; margin-left: 4px; background: #ffd84d; color: #1a1400;
+  border: 2px solid #1a1400; border-radius: 4px; padding: 0 4px; font-weight: 800; font-size: 11px;
+  letter-spacing: .01em; white-space: nowrap; vertical-align: baseline;
+}
 .st-coord { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .st-coord input { width: 120px; min-height: 44px; }
 .badge.gsb { background: #8a4b00; color: #fff; }

@@ -1716,7 +1716,7 @@
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
     return `<div class="${sub ? "sug-sub" : "sug"}${v.locked ? " locked" : ""}${v.moved ? " moved" : ""}" data-id="${esc(v.id)}">
-        <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
+        <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${v.spaet ? '<span class="flag nachr" title="Verstärkung: war für die Linie zu spät, eine zweite Linie kam nicht zustande. Trifft NACH der Front an der Linie ein.">Nachrücker</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
         ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
         <p>${esc(sub ? v.reason.replace(S.sug.stageInfo?.reason || "\u0000", "").trim() : v.reason)}</p>
@@ -1755,10 +1755,13 @@
       const worst = marks.find((m) => m && m.status === "kritisch") || marks.find((m) => m && m.status === "knapp") || null;
       const saCls = worst ? ` ${worst.cls}` : "";
       const saSym = worst ? `<span class="sa-mk" aria-hidden="true">${worst.sym}</span>` : "";
+      // 0.9.3 Punkt B: Kennwort „Nachrücker“ am Marker. Kurz, weil der Marker klein bleiben muss;
+      // der Rechenweg steht im Hover-Fenster und in der Fahrzeugkarte.
+      const nachrSym = '<span class="nachr-mk" title="Nachrücker: Verstärkung, trifft nach der Front an der Linie ein">Nachrücker</span>';
       if (gr.items.length === 1) {
         const v = gr.items[0];
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}</span>`, iconSize: null, iconAnchor: [30, 14] });
-        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
+        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}${v.spaet ? "<br><b>Nachrücker</b>: Verstärkung der ersten Linie, keine zweite Linie möglich; trifft nach der Front an der Linie ein" : ""}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
         icon = L.divIcon({ className: "", html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
@@ -1766,8 +1769,8 @@
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz</span>`, iconSize: null, iconAnchor: [18, 14] });
-        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")}): ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
+        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       }
       const mk = L.marker([gr.lat, gr.lon], { icon, draggable: true, keyboard: false }).addTo(vehLayer);

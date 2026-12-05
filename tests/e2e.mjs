@@ -2864,6 +2864,69 @@ try {
   check("0.9.2 (D) Reiterleiste und Hinweise", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.3 (B) Nachrücker: zu späte Fahrzeuge verstärken die erste Linie
+// Festlegung Auftraggeber 05.12.2026: „Zu späte Fahrzeuge auf die erste Linie.“ Hier wird nur die
+// OBERFLÄCHE geprüft (Kennwort am Marker und in der Fahrzeugliste, Begründungstext); die Logik und
+// die Sicherheitsregel stehen in tests/auffanglinie.test.mjs.
+// Lage ohne OSM-Daten mit SYNTHETISCHEN Fahrzeugen: zwei Wachen nah (rechtzeitig), sechs Fahrzeuge
+// an einer 60 km entfernten Wache (zu spät). Ohne OSM gibt es genau eine geometrische Linie je
+// Bereitschaftsstufe; die zweite scheitert am Mindestabstand.
+try {
+  const pgN = await newPage();
+  await ack(pgN);
+  await pgN.evaluate(() => window.__wb.demReady());
+  const latN = 50.8045, lonN = 7.3405, rN = 60;
+  const ptsN = Array.from({ length: 12 }, (_, k) => [latN + (rN / 111195) * Math.cos((k / 12) * 2 * Math.PI), lonN + (rN / (111195 * Math.cos((latN * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  await pgN.evaluate((p) => window.__wb.setPolygon(p), ptsN);
+  await pgN.evaluate(([la, lo]) => {
+    const kmLon = (km) => lo - km / (111.195 * Math.cos((la * Math.PI) / 180));
+    const hl = (id, wache) => ({ id, typ: "HLF 20", bezeichnung: `HLF ${id} (synthetisch)`, wache, loeschfahrzeug: true, tank_l: 1600, verfuegbar: true });
+    window.__wb.setVehicles({
+      wachen: [
+        { id: "wn", name: "Teststandort nah (synthetisch)", kommune: "Testkommune", lat: la - 0.018, lon: kmLon(2), typ: "FF" },
+        { id: "wf", name: "Teststandort fern (synthetisch)", kommune: "Testkommune", lat: la, lon: kmLon(60), typ: "FF" },
+      ],
+      fahrzeuge: [hl("n1", "wn"), hl("n2", "wn"), ...Array.from({ length: 6 }, (_, k) => hl(`f${k + 1}`, "wf"))],
+    });
+  }, [latN, lonN]);
+  // Anfahrtsgrenze hochsetzen (das Feld liegt im Reiter „Fahrzeuge“), sonst fliegen die
+  // 60 km entfernten Fahrzeuge schon an der Grenze von 45 min aus der Planung.
+  await pgN.click("#tab-fahrzeuge");
+  await pgN.fill("#inp-maxanf", "240");
+  await pgN.locator("#inp-maxanf").dispatchEvent("change");
+  await pgN.click("#tab-lage");
+  await pgN.click("#btn-wx-sample");
+  await pgN.click("#btn-run");
+  await pgN.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  await pgN.waitForTimeout(600);
+  const nb = await pgN.evaluate(() => {
+    const s = window.__wb.state.sug;
+    const nachr = s.vehicles.filter((v) => v.spaet);
+    return {
+      zahlen: s.nachrueck,
+      nachr: nachr.map((v) => ({ id: v.vehicleId, task: v.task, lineId: v.lineId, reason: v.reason })),
+      zweite: s.lines.some((l) => l.secondStage),
+      flags: [...document.querySelectorAll("#suggestions .flag.nachr")].map((e) => e.textContent),
+      marker: [...document.querySelectorAll("#map .veh-marker .nachr-mk, #map .veh-group .nachr-mk")].map((e) => e.textContent),
+      karten: [...document.querySelectorAll("#suggestions .sug")].filter((e) => /Nachrücker/.test(e.innerText)).length,
+      hinweis: (s.notes || []).find((t) => /Nachrücker \(Festlegung/.test(t)) || "",
+      luecke: (s.notes || []).find((t) => /NICHT durchgehend besetzt/.test(t)) || "",
+    };
+  });
+  check("0.9.3 (B): zu späte Fahrzeuge verstärken die erste Linie (Nachrücker), zweite Linie kam nicht zustande",
+    !nb.zweite && nb.nachr.length >= 1 && nb.nachr.every((v) => /Nachrücker/.test(v.task) && /NACHRÜCKER/.test(v.reason) && /nicht zustande gekommen/.test(v.reason)),
+    `${nb.nachr.length} Nachrücker (${JSON.stringify(nb.zahlen)}): ${nb.nachr.map((v) => v.id).join(", ")}`);
+  check("0.9.3 (B): Kennwort „Nachrücker“ am Kartenmarker UND in der Fahrzeugliste",
+    nb.marker.length >= 1 && nb.flags.length >= 1 && nb.flags.every((t) => t === "Nachrücker") && nb.marker.every((t) => t === "Nachrücker"),
+    `${nb.marker.length} Marker, ${nb.flags.length} Listeneinträge, ${nb.karten} Fahrzeugkarten mit dem Wort`);
+  check("0.9.3 (B): Lückenrechnung zählt die Nachrücker NICHT als rechtzeitig besetzt",
+    /Nachrücker stehen zusätzlich auf der Linie/.test(nb.luecke) && /schließen die Lücke nicht rechtzeitig/.test(nb.luecke),
+    nb.luecke.slice(0, 200));
+  await pgN.context().close();
+} catch (e) {
+  check("0.9.3 (B) Nachrücker in der Oberfläche", false, e.message);
+}
+
 // ------------------------------------------------------------------ 0.9.3 (A) Hover-Fenster am Fahrzeug
 // Nutzermeldung 05.12.2026: „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster,
 // dieses ist aber oft durch andere Fenster verdeckt.“

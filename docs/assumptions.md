@@ -1492,3 +1492,130 @@ Netzwerkschnittstelle da ist – ein WLAN ohne Weg ins Netz meldet ebenfalls „
 Richtung ist die Auskunft dagegen verlaesslich: Meldet der Browser „offline“, gibt es sicher keine
 Verbindung. Deshalb meldet die App **nur den Ausfall**. Dass ein **fehlender** Hinweis kein Beleg
 fuer eine nutzbare Verbindung ist, steht im Reiter „Grenzen“ ausdruecklich dabei.
+
+# Neu in 0.9.3: Festlegungen des Auftraggebers vom 05.12.2026
+
+## A: Hover-Fenster am Fahrzeug – Ursache gemessen und behoben
+
+**Nutzermeldung:** „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster, dieses ist
+aber oft durch andere Fenster verdeckt.“
+
+**Gemessene Ursache** (Chromium, Fenster 1280 × 800, Kartenfenster 840 × 704, Testlage mit 150
+Fahrzeugen). Das Hover-Fenster war ein **Leaflet-Tooltip** (`.leaflet-tooltip`) im Pane
+`.leaflet-tooltip-pane` mit **z-index 650**. Dieses Pane liegt in `.leaflet-map-pane`; Leaflet setzt
+dort dauerhaft ein `transform`, und ein `transform` erzeugt einen **eigenen Stapelkontext**. Die
+z-index-Werte aller Panes gelten deshalb nur **innerhalb** der Karte – nach aussen tritt die ganze
+Karte mit **z-index 400** auf.
+
+| Element | gemessener z-index | Verhaeltnis zum Hover-Fenster (vorher) |
+|---|---|---|
+| `.leaflet-tile-pane` | 200 (in der Karte) | darunter |
+| `.leaflet-marker-pane` (Fahrzeug- und Horizontlabel) | 600 (in der Karte) | darunter |
+| `.leaflet-tooltip-pane` (das Hover-Fenster) | 650 (in der Karte) | – |
+| `.leaflet-map-pane` (die ganze Karte nach aussen) | **400** | – |
+| `.legend` (Legende) | 700 | **darueber** |
+| `.maptools` (Werkzeugleiste) | 800, bei offener Trefferliste 1001 | **darueber** |
+| `.maphint`, `.mapoffview` | 800 | **darueber** |
+| `.leaflet-bottom/.leaflet-top` (Zoom, Massstab, Windfeld `.wb-wind`) | 1000 | **darueber** |
+| `.modal`, `.wb-drag-ghost` | 2000 | darueber (bleibt so) |
+
+Die Fahrzeug- und Horizontlabel (Marker-Pane 600) lagen also **nicht** ueber dem Fenster; verdeckt
+wurde es von Legende, Werkzeugleiste und dem Wind-Bedienfeld. Dazu zwei weitere gemessene Maengel:
+Leaflet setzt am Tooltip `opacity: 0.9` (daher „grau“ ueber dem Luftbild) und `white-space: nowrap` –
+gemessen ein Fenster von **939 px Breite** in einem **840 px** breiten Kartenfenster, Kasten von
+x = −497 bis x = 442, also **beidseitig ausserhalb**.
+
+**Umsetzung (`js/hover.js`, neu; `css/app.css`; `js/app.js`).** Ein eigener Leaflet-Pane haette
+nicht genuegt – er laege wieder in `.leaflet-map-pane`. Das Fenster haengt deshalb direkt im
+Kartencontainer (`#map`, z-index `auto`) und traegt **z-index 1200**: ueber allen Panes, ueber
+Legende, Werkzeugleiste und Windfeld, unter den modalen Dialogen. Die Leaflet-Tooltips bleiben die
+**einzige Quelle des Textes** (`bindTooltip`/`getTooltip`, `sticky`); nur die Anzeige wandert, das
+Modul faengt `tooltipopen`/`tooltipclose` ab. Dauerhafte Beschriftungen (`permanent: true`, z. B. die
+Rettungspunkt-Nummern) bleiben unberuehrt – sie sind Kartenbeschriftung und muessen mit der Karte
+wandern.
+
+Eigene Positionsrechnung gegen die Bounding-Box des Kartencontainers: vier Kandidaten (rechts,
+links, unten, oben vom Marker), jeder in die Karte hineingeschoben; genommen wird der erste, der
+weder Marker noch Mauszeiger ueberdeckt. Deckender Hintergrund (`--surface`) statt `opacity: 0.9`,
+2 px Rand in Textfarbe, Umbruch statt `nowrap`, `max-width` 420 px, `pointer-events: none`.
+
+**Gemessen nach der Aenderung** an drei Stellen (Fahrzeug am rechten Rand, am unteren Rand, direkt
+neben dem Wind-Bedienfeld): Fenster 420 × 528 px, **vollstaendig im Kartenfenster**,
+`elementFromPoint` liefert in der Mitte und an allen vier Ecken das Fenster selbst, auch dort, wo es
+Windfeld, Werkzeugleiste und Legende ueberlappt; nichts abgeschnitten; der Zeiger bleibt frei.
+
+**Grenze der Pruefung (offen):** `pointer-events: none` nimmt ein Element grundsaetzlich aus der
+Trefferpruefung des Browsers heraus – `elementFromPoint` liefert sonst immer das Element *darunter*.
+Der e2e-Test schaltet die Trefferflaeche fuer die Messung kurz ein und danach wieder aus; gemessen
+wird damit genau die Zeichenreihenfolge, nicht das Verhalten im Betrieb. Nicht geaendert wurde ein
+anderer, dabei aufgefallener Punkt: Ein Fahrzeugmarker, der **hinter** der Legende oder der
+Werkzeugleiste liegt, nimmt die Maus gar nicht erst an – dort erscheint also auch kein Hover-Fenster.
+
+## B: Zu spaete Fahrzeuge verstaerken die erste Linie („Nachruecker“)
+
+**Entscheidung des Auftraggebers vom 05.12.2026** auf die Entscheidungsvorlage unter „A: Warum kommt
+die Auffanglinie der zweiten Stufe nicht?“ (0.9.2): **Weg 3.** Wortlaut: „Statt einer zweiten Linie
+verstaerken sie die erste, die in allen acht Lagen nicht durchgehend besetzt ist. Der Mechanismus
+ist vorhanden. Preis: keine Tiefe in der Abwehr, nur eine Linie.“
+
+**Ist-Zustand vor der Aenderung** (`js/suggest.js`). Ein Fahrzeug, das fuer die erste Linie zu spaet
+einsatzbereit ist, wurde bei der Zuordnung uebersprungen (Gatter
+`ready + lineMinLeadMin > line.minArrivalMin`), in `dispatch.late` vermerkt und bekam eine
+Begruendung. Kam eine **Auffanglinie der zweiten Bereitschaftsstufe** zustande, bekam es dort eine
+Aufgabe. Kam keine zustande, fiel es weiter durch: Grundschutz am Geraetehaus (Vorgabe, hat Vorrang),
+sonst Flankensicherung (hoechstens `maxFlankVehicles` = 2, ohne Wirkzeit-Pruefung), sonst Reserve im
+Bereitstellungsraum (hoechstens `maxReserve`), sonst „nicht benoetigt“. **Gemessen** ueber die acht
+Lagen (gleiche Messanordnung wie 0.9.2, `mess-b.mjs` im Scratchpad, 12 Ensemble-Laeufe je Lage,
+DGM1, 150 Fahrzeuge aus `data/fahrzeuge.json`), Beispiel Lage 7: von 133 fuer die erste Linie zu
+spaeten wasserfuehrenden Fahrzeugen waren 83 „nicht benoetigt“, 42 ohne Aufgabe, 3 Reserve, 2 Flanke,
+2 Grundschutz, 1 Wasserversorgung – **keines an der Front**.
+
+**Umsetzung.** Kommt **keine** Linie der zweiten Stufe zustande – gleich aus welchem Grund –, duerfen
+die zu spaeten Fahrzeuge die **erste** Linie auffuellen, solange sie nicht durchgehend besetzt ist.
+Platzzahl wie ueberall: Linienlaenge / `sectionPerVehicleM` (100 m), gedeckelt auf
+`maxVehiclesPerLine` (12). Der Schritt laeuft **nach** der regulaeren Verstaerkung
+(`lineReinforceToMax`) und **vor** der Flankensicherung, der Grundschutz behaelt also seinen Vorrang.
+Neuer Parameter `suggestions.lateReinforceFirstLine` (Standard `true`).
+
+**Keine Sicherheitsregel wird aufgeweicht.** Aufgehoben ist genau **eine** Bedingung: die
+Mindest-Wirkzeit `lineMinLeadMin` – sie ist der Grund, warum das Fahrzeug ueberhaupt Nachruecker ist.
+Jede Zelle des Abschnitts geht durch **dieselbe** Funktion `lineCellsOk()` wie ueberall sonst, nur
+gerechnet zum **Zeitpunkt des Eintreffens dieses Fahrzeugs** (nicht Eintreffen + 30 min): liegt der
+Abschnitt dann in der „moeglich“-Zone oder haelt er die `lineClearanceM` = 50 m nicht ein, wird
+**nicht** zugeordnet. Der Standort selbst geht durch die unveraenderte Pruefung in `pickPosition()`
+(`safeCell` mit der Bereitschaft dieses Fahrzeugs, Mindestabstand zum 1-h-Bereich, Befahrbarkeit).
+
+**Kennzeichnung.** Kurzwort **„Nachruecker“** am Kartenmarker (`.nachr-mk`) und als Kennzeichen in
+der Fahrzeugkarte (`.flag.nachr`); der Begruendungstext nennt den Grund („zu spaet fuer die Linie,
+keine zweite Riegelstellung zustande gekommen, verstaerkt deshalb die erste“) und sagt ausdruecklich,
+dass das Fahrzeug **nach** der Front an der Linie eintrifft.
+
+**Die Lueckenrechnung zaehlt Nachruecker NICHT als rechtzeitig besetzt.** Sonst wuerde die App eine
+Abdeckung behaupten, die es zum massgeblichen Zeitpunkt nicht gibt. Der Hinweis „Linie NICHT
+durchgehend besetzt“ rechnet weiter nur mit den rechtzeitigen Fahrzeugen und nennt die Nachruecker
+getrennt.
+
+### Gemessene Wirkung ueber die acht Lagen (12 Laeufe je Lage, sonst unveraendert)
+
+| Lage | 2. Linie | 1. Linie | Plaetze | rechtzeitig besetzt | frei | zu spaet | **Nachruecker** | Front vorher → nachher |
+|---|---|---|---|---|---|---|---|---|
+| 1 | nein | 2.300 m | 12 | 12 | 0 | 0 | 0 | 18 → 18 |
+| 2 | nein | 700 m | 7 | 7 | 0 | 12 | 0 (Linie voll) | 22 → 22 |
+| 3 | nein | 1.650 m | 12 | 12 | 0 | 0 | 0 | 21 → 21 |
+| 4 | – (keine Linie) | – | 0 | 0 | 0 | 0 | 0 | 0 → 0 |
+| 5 | nein | 1.950 m | 12 | 12 | 0 | 0 | 0 | 15 → 15 |
+| 6 | **ja** | 6.300 m | 12 | 2 | 10 | 134 | 0 (zweite Linie da) | 8 → 8 |
+| 7 | nein | 4.800 m | 12 | 3 | 9 | 133 | **9** | **5 → 14** |
+| 8 | **ja** | 6.100 m | 12 | 3 | 9 | 133 | 0 (zweite Linie da) | 12 → 12 |
+
+**Befund:** Genau **eine von acht** Lagen aendert sich – dieselbe Lage 7, an der die Untersuchung in
+0.9.2 den Mindestabstand als Ursache gemessen hat. Dort kommen **9 Fahrzeuge** zusaetzlich an die
+Front (5 → 14), und die Zahl der Fahrzeuge ohne Aufgabe sinkt von 128 auf 119. In den Lagen 6 und 8
+kommt die Auffanglinie der zweiten Stufe zustande, die Regel greift also nicht. In Lage 2 gibt es
+zwar 12 zu spaete Fahrzeuge, die erste Linie ist aber mit 7 von 7 Plaetzen voll – es aendert sich
+nichts. In den Lagen 1, 3, 4 und 5 gibt es ueberhaupt keine zu spaeten Fahrzeuge.
+
+**Offen / Grenzen:** Die Lagen mit OSM nutzen weiterhin **synthetische** OSM-Daten (`hillOsm()`);
+mit echten Overpass-Daten kann das Bild anders aussehen. Der fachliche Preis der Entscheidung –
+keine Tiefe in der Abwehr, faellt die Linie, faellt sie ganz – ist vom Auftraggeber ausdruecklich in
+Kauf genommen und steht hier als Annahme, nicht als Beleg.

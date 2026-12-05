@@ -558,7 +558,14 @@ test("Ohne OSM: geometrische Linie nur, wenn außerhalb der Bereitschafts-Zone; 
     const onLine = s.vehicles.filter((v) => v.taskKind === "Riegel");
     const lateNotes = s.notes.filter((n) => /kein Fahrzeug rechtzeitig/.test(n)).length;
     assert.ok(onLine.length + lateNotes >= Math.min(5, Math.ceil(s.lines[0].lengthM / P.suggestions.sectionPerVehicleM), P.suggestions.maxVehiclesPerLine) - 1, `${onLine.length} Fahrzeuge + ${lateNotes} Hinweise an ${Math.round(s.lines[0].lengthM)} m`);
-    for (const v of onLine) assert.ok(v.readyMin + P.suggestions.lineMinLeadMin <= s.lines.find((l) => l.id === v.lineId).minArrivalMin + 1e-9, "Riegelfahrzeug rechtzeitig");
+    // 0.9.3 Punkt B: Nachrücker (v.spaet) sind die EINE Ausnahme von der Mindest-Wirkzeit – sie
+    // verstärken die erste Linie, weil keine zweite zustande kam. Alle übrigen bleiben rechtzeitig.
+    for (const v of onLine.filter((x) => !x.spaet)) assert.ok(v.readyMin + P.suggestions.lineMinLeadMin <= s.lines.find((l) => l.id === v.lineId).minArrivalMin + 1e-9, "Riegelfahrzeug rechtzeitig");
+    for (const v of onLine.filter((x) => x.spaet)) {
+      assert.equal(v.lineId, s.lines[0].id, "Nachrücker nur an der ersten Linie");
+      assert.ok(!s.lines.some((l) => l.secondStage), "Nachrücker nur ohne zweite Linie");
+      assert.match(v.reason, /NACHRÜCKER/);
+    }
   }
 });
 

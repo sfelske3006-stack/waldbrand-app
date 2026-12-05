@@ -213,7 +213,7 @@
       ok: bad === 0, bad,
       minClearanceM: minClear === Infinity ? 0 : minClear,
       minArrivalMin: minArrival,
-      reason: bad === 0 ? "" : `${bad} Rasterzelle(n) der geänderten Linie liegen in der „möglich“-Zone zum Prüfzeitpunkt (${Math.round(ctx.checkMin)} min) oder halten den Mindestabstand ${S.lineClearanceM} m nicht ein (geringster Abstand ${Math.round(minClear === Infinity ? 0 : minClear)} m).`,
+      reason: bad === 0 ? "" : `${bad} Rasterzelle(n) der geprüften Linie liegen in der „möglich“-Zone zum Prüfzeitpunkt (${Math.round(ctx.checkMin)} min) oder halten den Mindestabstand ${S.lineClearanceM} m nicht ein (geringster Abstand ${Math.round(minClear === Infinity ? 0 : minClear)} m).`,
     };
   }
 
@@ -657,6 +657,26 @@
     const used = [...locked.values()].filter((s) => s.type === "fahrzeug").map((s) => g.proj.toXY(s.lat, s.lon));
     if (!osm) notes.push("Ohne OSM-Daten sind Bebauung, Wege und Entnahmestellen unbekannt: kein Objektschutz-Vorschlag, Riegel nur als geometrische Orientierung, Standorte ohne Befahrbarkeitsprüfung.");
 
+    /*
+     * Prüfkontext zu einem ANDEREN Zeitpunkt (0.9.3, Punkt B). Nur die „möglich“-Maske und der
+     * Abstand dazu hängen vom Zeitpunkt ab; die Ankunftszeit je Zelle (ctx.tP) nicht. Gecacht je
+     * voller Minute, damit die Abstandstransformation nicht je Fahrzeug neu läuft.
+     * Das Ergebnis trägt genau die Felder, die lineCellOk()/lineCellsOk() lesen – es wird also
+     * dieselbe Regel geprüft, nur zu einem anderen Zeitpunkt.
+     */
+    const ctxCache = new Map();
+    const ctxZum = (min) => {
+      const key = Math.max(0, Math.round(min));
+      let c = ctxCache.get(key);
+      if (c) return c;
+      const n = g.nx * g.ny, mask = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (ctx.tP[i] <= key) mask[i] = 1;
+      for (const i of ignition) mask[i] = 1;
+      c = { readyMask: mask, distReady: distanceTo(g, mask), tP: ctx.tP, checkMin: key };
+      ctxCache.set(key, c);
+      return c;
+    };
+
     // ---------------- Bedarf (Aufgaben) in Prioritätsreihenfolge (Annahme)
     const dirDeg = mainDir ?? (result.refInfo?.[0]?.headDeg ?? 0);
     const dirU = [Math.sin((dirDeg * Math.PI) / 180), Math.cos((dirDeg * Math.PI) / 180)];
@@ -730,13 +750,31 @@
       let order = pool.map((v, q) => q);
       // Wasserversorgung: Großtanker (waterSupplyOnlyTypes) zuerst, dann größter Tank (Annahme)
       if (t.task === "Wasserversorgung") order.sort((a, b) => (supplyOnly(pool[b]) - supplyOnly(pool[a])) || (pool[b].tank_l || 0) - (pool[a].tank_l || 0) || a - b);
-      let chosen = -1, p = null, a = null, firstLate = null, noPos = null;
+      let chosen = -1, p = null, a = null, firstLate = null, noPos = null, noCell = null;
       for (const q of order) {
         const v = pool[q];
+        if (opt.only && !opt.only(v)) continue; // eingeschränkter Bewerberkreis (0.9.3: nur zu späte Fahrzeuge)
         if (t.task !== "Wasserversorgung" && supplyOnly(v)) continue; // Tanker nur Wasserversorgung (Annahme)
         const e = readyAtXY(v, t.x, t.y, setup);
         if (!e.ok) continue;
         const ready = e.ready;
+        /*
+         * 0.9.3 Punkt B: Nachrücker (ein für die erste Linie zu spätes Fahrzeug verstärkt sie
+         * trotzdem, weil keine zweite Linie zustande kommt). AUFGEWEICHT wird genau EINE Bedingung:
+         * die Mindest-Wirkzeit lineMinLeadMin – sie ist ja der Grund, warum das Fahrzeug hier steht.
+         * Die Zellprüfung bleibt: derselbe lineCellsOk()-Test, nur zum Zeitpunkt des EINTREFFENS
+         * dieses Fahrzeugs. Liegt der Abschnitt dann in der „möglich“-Zone oder hält er den
+         * Mindestabstand lineClearanceM nicht ein, wird NICHT zugeordnet. Der Standort selbst geht
+         * zusätzlich durch die unveränderte Prüfung in pickPosition (safeCell mit readyMin).
+         */
+        if (t.task === "Nachrücker") {
+          const pr = lineCellsOk(ctxZum(ready), P, t.cells || []);
+          if (!pr.ok) {
+            why(v, `Verstärkung der Linie ${label} nicht möglich: der Abschnitt liegt beim Eintreffen dieses Fahrzeugs (nach ${Math.round(ready)} min) nicht mehr frei – ${pr.reason}`);
+            if (!noCell) noCell = { v, ready, reason: pr.reason };
+            continue;
+          }
+        }
         if ((t.task === "Riegel" || t.task === "Verstärkung") && ready + (S.lineMinLeadMin || 0) > t.line.minArrivalMin) {
           if (t.task === "Riegel") {
             if (!late.has(v.id)) late.set(v.id, []);
@@ -764,6 +802,7 @@
         break;
       }
       if (chosen < 0) {
+        if (opt.stat) { opt.stat.letzterGrund = noCell ? `Abschnitt beim Eintreffen nicht mehr frei (${noCell.reason})` : noPos ? "kein sicherer Standort" : "kein Fahrzeug übrig"; if (noCell) opt.stat.zelleGesperrt++; }
         if (opt.optional) return false;
         if (noPos) notes.push(`${t.task}${label ? " " + label : ""}${t.section ? ` Abschnitt ${t.section}/${t.sections}` : ""}: kein sicherer${osm ? ", befahrbarer" : ""} Standort gefunden (Bedingungen: „möglich“-Front frühestens ${S.vehicleSafetyMin} min nach Bereitschaft des Fahrzeugs (${Math.round(noPos.ready)} min), kein Lauf vor der Bereitschaft, ≥ ${S.vehicleMinDistM} m vom 1-h-Bereich).`);
         else if (firstLate) notes.push(`Riegel ${label} Abschnitt ${t.section}/${t.sections}: kein Fahrzeug rechtzeitig. Nächstes geeignetes (${firstLate.v.bezeichnung || firstLate.v.typ}) wäre nach ${Math.round(firstLate.ready)} min bereit, „möglich“-Front an der Linie nach ${fmtMin(t.line.minArrivalMin)} (Mindest-Wirkzeit ${S.lineMinLeadMin || 0} min).`);
@@ -785,6 +824,14 @@
         taskKind = "Riegel";
         task = `Riegel ${label}, Verstärkung/Ablösung`;
         reason = `Verstärkung/Ablösung an Riegel ${label} (Annahme 0.4.2: solange Fahrzeuge verfügbar sind und rechtzeitig bereit werden, wird die Linie dichter besetzt als die Planungsannahme ${S.sectionPerVehicleM} m je Fahrzeug, höchstens ${S.maxVehiclesPerLine} Fahrzeuge je Linie). Front („möglich“) an der Linie frühestens in ${fmtMin(t.line.minArrivalMin)}.${anfTxt} Standort ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich.`;
+      } else if (t.task === "Nachrücker") {
+        // 0.9.3 Punkt B (Festlegung Auftraggeber 05.12.2026): „Zu späte Fahrzeuge auf die erste Linie.“
+        taskKind = "Riegel";
+        task = `Riegel ${label}, Nachrücker`;
+        reason = `NACHRÜCKER (Verstärkung, nicht von Anfang an eingeplant): Dieses Fahrzeug ist für ${label} zu spät – einsatzbereit nach ${Math.round(rr.ready)} min, die „möglich“-Front erreicht die Linie schon nach ${fmtMin(t.line.minArrivalMin)} (gefordert wären ${S.lineMinLeadMin || 0} min Mindest-Wirkzeit davor). `
+          + `Eine zweite Riegelstellung (Auffanglinie) für die spätere Bereitschaftsstufe ist nicht zustande gekommen; statt das Fahrzeug als Reserve zu parken, verstärkt es die erste Linie, die noch nicht durchgehend besetzt ist (Platz für ${t.sections} Fahrzeuge bei ${S.sectionPerVehicleM} m je Fahrzeug, davon ${t.belegt} besetzt). `
+          + `Sicherheitsprüfung unverändert: der Abschnitt liegt zum Zeitpunkt des Eintreffens (${Math.round(rr.ready)} min) außerhalb der „möglich“-Zone und hält mindestens ${S.lineClearanceM} m Abstand; der Standort erfüllt dieselbe Prüfung wie jeder andere.${anfTxt} `
+          + `Standort ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich. Das Fahrzeug trifft NACH der Front an der Linie ein und schließt die Lücke nicht rechtzeitig – Lage vor Ort erkunden.`;
       } else if (t.task === "Flanke") {
         task = `Flankensicherung ${t.side}`;
         reason = `Flankensicherung ${t.side} der Ausbreitungsachse (ANNAHME 0.4.2, nicht mit der Feuerwehr abgestimmt): Fahrzeug ist weder für eine Riegelstellung rechtzeitig noch für Objektschutz/Wasserversorgung nötig und begrenzt stattdessen die seitliche Ausbreitung. Standort ca. ${Math.round(t.offsetM)} m seitlich der Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich, frühestens erreicht ${fmtMin(result.earliest[p.k])}.${anfTxt} Keine durchgehende Flankenlinie geprüft; Lage vor Ort erkunden.`;
@@ -802,6 +849,8 @@
       reason += " Rückzugsweg nicht geprüft.";
       veh.push({
         id: `fz:${v.id}`, type: "fahrzeug", vehicleId: v.id, vehicle: v, task, taskKind, lat, lon,
+        // 0.9.3 Punkt B: Kennzeichnung „Nachrücker“ (später eingetroffene Verstärkung der ersten Linie)
+        spaet: t.task === "Nachrücker" || undefined,
         reason, water, waterInfo: waterText(v, water, P), lineId: t.line?.id || null,
         arrivalMin: result.earliest[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready,
         source: osm ? "Modellprognose + OSM (nicht verifiziert) + Fahrzeugliste" : "Modellprognose + Fahrzeugliste",
@@ -848,6 +897,70 @@
         }
       }
     }
+    /*
+     * ---------------- Zu späte Fahrzeuge verstärken die erste Linie (0.9.3, Punkt B).
+     * FESTLEGUNG AUFTRAGGEBER 05.12.2026, Wortlaut: „Statt einer zweiten Linie verstärken sie die
+     * erste, die in allen acht Lagen nicht durchgehend besetzt ist. Der Mechanismus ist vorhanden.
+     * Preis: keine Tiefe in der Abwehr, nur eine Linie.“
+     *
+     * Vorher (0.9.2): Ein Fahrzeug, das für die erste Linie zu spät einsatzbereit ist, wurde bei
+     * der Zuordnung übersprungen (Gatter `ready + lineMinLeadMin > line.minArrivalMin`). Kam eine
+     * Auffanglinie der zweiten Bereitschaftsstufe zustande, bekam es dort eine Aufgabe; sonst fiel
+     * es durch bis zum Grundschutz am Gerätehaus, zur Flankensicherung oder in den
+     * Bereitstellungsraum (Reserve) – und bei Überschreiten der Reserve-Obergrenze in
+     * „nicht benötigt“. Gemessen über die acht Testlagen (docs/assumptions.md): in fünf Lagen wird
+     * die zweite Stufe gar nicht erst versucht, in Lage 7 scheitert sie am Mindestabstand.
+     *
+     * Jetzt: Kommt KEINE Linie der zweiten Stufe zustande – gleich aus welchem Grund –, dürfen die
+     * zu späten Fahrzeuge die erste Linie auffüllen, solange sie nicht durchgehend besetzt ist.
+     * Platzzahl wie überall: Linienlänge / sectionPerVehicleM, gedeckelt auf maxVehiclesPerLine.
+     *
+     * KEINE Sicherheitsregel wird aufgeweicht. Aufgehoben ist nur die Mindest-Wirkzeit
+     * (lineMinLeadMin) – genau die Bedingung, die das Fahrzeug zum Nachrücker macht. Jede Zelle des
+     * Abschnitts geht durch dasselbe lineCellsOk(), gerechnet zum Zeitpunkt des Eintreffens dieses
+     * Fahrzeugs; der Standort geht durch dieselbe pickPosition()-Prüfung wie jeder andere.
+     * Die Fahrzeuge zählen in der Lückenrechnung NICHT als rechtzeitig besetzt (siehe unten).
+     */
+    const zweiteStufeDa = allLines.some((l) => l.secondStage);
+    const zuSpaetFuerErste = (v) => {
+      if (late.has(v.id)) return true;
+      const r = rdy.get(v.id);
+      return !!(allLines[0] && r && r.ready + (S.lineMinLeadMin || 0) > allLines[0].minArrivalMin);
+    };
+    const nachrueck = { moeglich: false, platz: 0, besetztVorher: 0, kandidaten: 0, zugeordnet: 0, zelleGesperrt: 0, letzterGrund: "" };
+    if ((S.lateReinforceFirstLine ?? true) && allLines.length && !zweiteStufeDa) {
+      const l0 = allLines[0];
+      const xy0 = lineXY(l0);
+      const halbM = (S.sectionPerVehicleM || 100) / 2;
+      /** Zellen des Linienabschnitts um (x, y) – Grundlage der Zellprüfung. */
+      const abschnittZellen = (x, y) => {
+        const c = (l0.cells || []).filter((i) => { const [cx, cy] = G.cellCenter(g, i); return Math.hypot(cx - x, cy - y) <= halbM; });
+        if (c.length) return c;
+        const k = G.cellOf(g, x, y);
+        return k >= 0 ? [k] : [];
+      };
+      const platz = Math.min(S.maxVehiclesPerLine, Math.max(1, Math.ceil(l0.lengthM / S.sectionPerVehicleM)));
+      let n = veh.filter((x) => x.lineId === l0.id && x.taskKind === "Riegel").length;
+      nachrueck.moeglich = true;
+      nachrueck.platz = platz;
+      nachrueck.besetztVorher = n;
+      nachrueck.kandidaten = pool.filter((v) => !supplyOnly(v) && zuSpaetFuerErste(v)).length;
+      while (n < platz && pool.some((v) => !supplyOnly(v) && zuSpaetFuerErste(v))) {
+        const [x, y] = pointAt(xy0, (n + 0.5) / (n + 1));
+        const cells = abschnittZellen(x, y);
+        if (!cells.length) break;
+        if (!assignTask({ task: "Nachrücker", line: l0, x, y, sections: platz, belegt: n, cells }, { optional: true, only: zuSpaetFuerErste, stat: nachrueck })) break;
+        n++; nachrueck.zugeordnet++;
+      }
+      if (nachrueck.kandidaten && !nachrueck.zugeordnet) {
+        notes.push(`Keine Verstärkung der ersten Linie durch zu späte Fahrzeuge: ${nachrueck.kandidaten} Fahrzeug(e) wären verfügbar, aber ${platz - nachrueck.besetztVorher <= 0 ? `${lineName(allLines, l0)} ist mit ${n} von ${platz} Plätzen bereits voll` : nachrueck.letzterGrund || "kein geeigneter Platz"}.`);
+      } else if (nachrueck.zugeordnet) {
+        notes.push(`${lineName(allLines, l0)}: ${nachrueck.zugeordnet} Nachrücker (Festlegung Auftraggeber 05.12.2026). Diese Fahrzeuge waren für die Linie zu spät, eine zweite Riegelstellung kam nicht zustande, und die Linie war nicht durchgehend besetzt (${nachrueck.besetztVorher} von ${platz} Plätzen). Sie treffen NACH der „möglich“-Front an der Linie ein und zählen in der Lückenrechnung nicht als rechtzeitig besetzt. Sicherheitsprüfung je Zelle und Standort unverändert.`);
+      }
+    } else if ((S.lateReinforceFirstLine ?? true) && allLines.length && zweiteStufeDa) {
+      notes.push("Zu späte Fahrzeuge gehen an die Auffanglinie der zweiten Bereitschaftsstufe; eine Verstärkung der ersten Linie durch sie findet deshalb nicht statt (0.9.3).");
+    }
+
     const flankLeft = pool.filter((v) => !supplyOnly(v)).length;
     if (flankLeft && (S.maxFlankVehicles || 0) > 0 && allLines.length) {
       const px = dirU[1], py = -dirU[0];
@@ -868,7 +981,12 @@
     // Abdeckung behaupten: die Lücke wird je Linie mit Zahlen gemeldet (Deckel und Fahrzeugmangel
     // getrennt), zusätzlich als Alarmzeile, wenn sie größer als ein Abschnitt ist.
     for (const l of allLines) {
-      const besetzt = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
+      const anLinie = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel");
+      // 0.9.3 Punkt B: Nachrücker treffen NACH der „möglich“-Front an der Linie ein. Sie stehen zwar
+      // auf der Linie, decken aber zum maßgeblichen Zeitpunkt nichts ab und werden deshalb in der
+      // Lückenrechnung NICHT mitgezählt – sonst würde eine Abdeckung behauptet, die es nicht gibt.
+      const nachzuegler = anLinie.filter((x) => x.spaet).length;
+      const besetzt = anLinie.length - nachzuegler;
       const gebraucht = Math.max(1, Math.ceil(l.lengthM / S.sectionPerVehicleM));
       const abgedeckt = besetzt * S.sectionPerVehicleM;
       if (abgedeckt + 1e-9 >= l.lengthM) continue;
@@ -879,6 +997,7 @@
         + `Lücke ca. ${luecke} m. Gebraucht würden ${gebraucht} Fahrzeuge`
         + `${gedeckelt ? `, die Obergrenze liegt bei ${S.maxVehiclesPerLine} je Linie (= ${S.maxVehiclesPerLine * S.sectionPerVehicleM} m)` : ""}`
         + `${besetzt < Math.min(gebraucht, S.maxVehiclesPerLine) ? `; zusätzlich fehlen rechtzeitig einsatzbereite Fahrzeuge (${besetzt} von ${Math.min(gebraucht, S.maxVehiclesPerLine)} Abschnitten besetzt)` : ""}. `
+        + `${nachzuegler ? `${nachzuegler} Nachrücker stehen zusätzlich auf der Linie, treffen aber erst NACH der Front ein und schließen die Lücke nicht rechtzeitig. ` : ""}`
         + "Die Lücke ist nicht abgedeckt: Lage vor Ort erkunden, Nachalarmierung/Überlandhilfe prüfen.";
       notes.push(txt);
       if (luecke >= S.sectionPerVehicleM) alerts.push(`ACHTUNG: ${txt}`);
@@ -961,6 +1080,8 @@
     alerts.push(...gs.alerts);
     return {
       lines: allLines, vehicles: [...lockedVeh, ...veh], notes, alerts, stage, stageInfo, lineInfo, objects, demand: { tasks: tasks.length, unmet }, ctx,
+      // 0.9.3 Punkt B: Zahlen zur Verstärkung der ersten Linie durch zu späte Fahrzeuge
+      nachrueck: { ...nachrueck, zweiteStufe: zweiteStufeDa },
       grundschutz: gs.assignments,
       dispatch: { firePoint: [fLat, fLon], maxAnfahrtMin: maxAnf, estimates: est, readiness: rdy, teil: teil || null, noCoord: noCoord.map((v) => v.id), tooFar: tooFar.map((v) => v.id), late: Object.fromEntries(late), pflicht: [...pflicht], notNeeded: notNeeded.map((v) => v.id) },
     };

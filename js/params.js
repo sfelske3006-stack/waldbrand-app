@@ -306,6 +306,20 @@
       // 40 statt 25 min). Anzahl zusätzlicher Linien und Mindestabstand zur ersten Linie (m).
       secondStageLines: 1,
       lineMinSeparationM: 200,
+      // FESTLEGUNG AUFTRAGGEBER 05.12.2026 (0.9.3, Punkt B): „Zu späte Fahrzeuge auf die erste Linie.“
+      // Kommt für Fahrzeuge, die für die erste Riegellinie zu spät einsatzbereit sind, KEINE
+      // Auffanglinie der zweiten Bereitschaftsstufe zustande – gleich aus welchem Grund, Mindest-
+      // abstand oder anderem –, verstärken sie die erste Linie, solange diese nicht durchgehend
+      // besetzt ist (Plätze = Linienlänge / sectionPerVehicleM, gedeckelt auf maxVehiclesPerLine).
+      // Der Preis ist ausdrücklich in Kauf genommen: keine Tiefe in der Abwehr, nur eine Linie.
+      // Gemessen über die acht Testlagen: in fünf Lagen wird die zweite Stufe gar nicht versucht,
+      // in Lage 7 scheitert sie am Mindestabstand; die erste Linie ist in KEINER der acht Lagen
+      // durchgehend besetzt (docs/assumptions.md).
+      // Es wird KEINE Sicherheitsregel aufgeweicht: aufgehoben ist nur die Mindest-Wirkzeit
+      // lineMinLeadMin, jede Zelle geht durch dasselbe lineCellsOk() zum Zeitpunkt des Eintreffens
+      // des Fahrzeugs, der Standort durch dieselbe Standortprüfung. In der Lückenrechnung zählen
+      // diese Fahrzeuge NICHT als rechtzeitig besetzt.
+      lateReinforceFirstLine: true,
       // ANNAHME (0.4.2, NICHT mit der Feuerwehr abgestimmt): Flankensicherung. Bleiben wasserführende
       // Fahrzeuge ohne Aufgabe übrig, werden bis zu maxFlankVehicles seitlich der Hauptausbreitungsrichtung
       // eingesetzt (Abstand = seitliche Ausdehnung der „möglich“-Zone + flankOffsetM je Stufe). Es wird KEINE

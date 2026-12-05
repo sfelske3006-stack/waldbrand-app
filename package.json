@@ -5,7 +5,7 @@
   "description": "Prototyp Entscheidungshilfe Vegetations-/Waldbrand Neunkirchen-Seelscheid (unvalidiert)",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "test": "node --test tests/model.test.mjs tests/search.test.mjs tests/water.test.mjs tests/safearea.test.mjs tests/interaktion.test.mjs tests/fuelhistory.test.mjs tests/rollen.test.mjs",
+    "test": "node --test tests/model.test.mjs tests/search.test.mjs tests/water.test.mjs tests/safearea.test.mjs tests/interaktion.test.mjs tests/fuelhistory.test.mjs tests/rollen.test.mjs tests/auffanglinie.test.mjs",
     "e2e": "node tests/e2e.mjs",
     "build:vorschau": "node tools/build-artifact.mjs"
   },
