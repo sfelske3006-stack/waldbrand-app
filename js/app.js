@@ -947,9 +947,13 @@
   function setOsm(json, bounds, source) {
     S.osm = { json, bounds, source, loadedAt: Date.now(), timestamp: json.osm3s?.timestamp_osm_base || null };
     const n = (json.elements || []).length;
-    const wp = Osm.waterPointsOf(json).waterPoints.length;
-    $("osm-status").innerHTML = msg("ok", `<b class="tag">aktiv</b>OSM-Daten: ${n} Elemente (${esc(source)}), davon ${wp} mögliche Wasserentnahmestellen, Datenstand ${esc(S.osm.timestamp || "unbekannt")}. Nicht verifiziert.`);
-    Protocol.add("osm", { quelle: source, elemente: n, entnahmestellen: wp, datenstand: S.osm.timestamp });
+    const wpr = Osm.waterPointsOf(json);
+    const wp = wpr.waterPoints.length;
+    // 0.9.3 (Punkt D): Punkte mit unbrauchbarer Koordinate werden verworfen – und das wird gesagt,
+    // statt sie stillschweigend als NaN weiterzugeben.
+    const wpv = wpr.verworfen ? ` ${wpr.verworfen} Punkt(e) ohne brauchbare Koordinate verworfen.` : "";
+    $("osm-status").innerHTML = msg("ok", `<b class="tag">aktiv</b>OSM-Daten: ${n} Elemente (${esc(source)}), davon ${wp} mögliche Wasserentnahmestellen, Datenstand ${esc(S.osm.timestamp || "unbekannt")}.${wpv} Nicht verifiziert.`);
+    Protocol.add("osm", { quelle: source, elemente: n, entnahmestellen: wp, verworfene_punkte: wpr.verworfen || 0, datenstand: S.osm.timestamp });
     // Fehlerbehebung 0.9.1 (B): Entnahmestellen erscheinen sofort nach „OSM laden“, nicht erst
     // nach der ersten Prognoseberechnung.
     renderWater();
@@ -2631,81 +2635,16 @@
     });
   }
   /*
-   * FREITEXTFELDER DES IMPORTS PRÜFEN (Sicherheitsbefund 01.12.2026).
-   * Bis 0.9.1 prüfte validateVehicles() Pflichtfelder und Zahlen, nicht den INHALT der Freitexte.
-   * Ein importierter Name wie `<img src=x onerror=…>` landete damit unverändert im Zustand. Die
-   * Anzeige escapet ihn inzwischen überall (auch die zwei nachgebesserten Tooltips in
-   * js/water-ui.js), aber die Prüfung gehört an die Datenquelle: Was nicht hineinkommt, kann auch
-   * durch eine künftige Anzeigestelle nicht hinausgelangen (zwei Sicherungen, nicht eine).
-   * ZEICHENVORRAT, an den echten Daten gemessen (data/fahrzeuge.json, 150 Fahrzeuge): Verboten sind
-   * die spitzen Klammern < > und Steuer-/unsichtbare Zeichen. Sie sind das, womit sich überhaupt
-   * ein Element erzeugen lässt. NICHT verboten sind " ' ` & \ { } – ein erster Entwurf sperrte sie
-   * mit, und die Messung an der vorhandenen Fahrzeugliste zeigte sofort vier Fehlablehnungen:
-   * echte Quellen-URLs enthalten & (…?cHash=…&id=…). Diese Zeichen sind nach dem Escapen in der
-   * Anzeige harmlos; die Prüfung soll keine richtigen Daten verwerfen.
-   * LÄNGE: 300 Zeichen. Gemessen: 129 Felder der echten Liste sind länger als 120 Zeichen
-   * (Normangaben bis 198 Zeichen, z. B. „DIN 14530-11: Löschwasserbehälter ≥2.000 l; FPN 10-…“).
-   * Ein Deckel von 120 hätte sie stillschweigend gekürzt. Zu lange Werte werden gekürzt und
-   * gemeldet, nicht verworfen – der Import soll nicht an einem überlangen Namen scheitern.
+   * EINGANGSPRÜFUNG DES IMPORTS: steht seit 0.9.3 (Punkt D) in js/validate.js.
+   * Dort stehen auch die Begründungen und die gemessenen Werte: Positivliste der übernommenen
+   * Felder (unbekannte Felder werden verworfen und gemeldet, statt wie bis 0.9.2 durchgereicht),
+   * Zeichenvorrat (nur < > und unsichtbare Steuerzeichen verboten), Längengrenze 300 Zeichen,
+   * Koordinatengrenzen (Number.isFinite, lat −90…90, lon −180…180) und die Plausibilitätshinweise
+   * NRW/Deutschland. Der Umzug hat einen Grund: In js/app.js war die Prüfung nur über die
+   * Oberfläche prüfbar; als eigenes Modul ist sie DOM-frei und wird in tests/eingaben.test.mjs
+   * Fall für Fall geprüft (Auftrag 05.12.2026, Punkt D).
    */
-  const VEH_TEXT_FIELDS = ["id", "typ", "bezeichnung", "wache", "kommune", "quelle", "tank_quelle", "pumpe_quelle", "koordinate_status", "hinweis"];
-  const VEH_TEXT_MAX = 300;
-  const VEH_TEXT_BAD = /[<>]|[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e]/;
-  function cleanVehText(v, field, row, errors) {
-    const raw = v[field];
-    if (raw === undefined || raw === null) return undefined;
-    const s0 = String(raw);
-    if (VEH_TEXT_BAD.test(s0)) {
-      errors.push(`${row}: Feld „${field}“ enthält spitze Klammern (< >) oder unsichtbare Steuerzeichen. Solche Werte werden nicht übernommen, weil sie in der Anzeige ein HTML-Element erzeugen könnten. Zeile nicht übernommen.`);
-      return null;
-    }
-    return s0.length > VEH_TEXT_MAX ? s0.slice(0, VEH_TEXT_MAX) : s0;
-  }
-
-  function validateVehicles(list) {
-    const errors = [], out = [], ids = new Set();
-    let gekuerzt = 0;
-    list.forEach((v, k) => {
-      const row = `Zeile ${k + 1}`;
-      // Freitextfelder zuerst: eine Zeile mit unerlaubten Zeichen wird GAR NICHT übernommen.
-      let bad = false;
-      const texte = {};
-      for (const f of VEH_TEXT_FIELDS) {
-        const c = cleanVehText(v, f, row, errors);
-        if (c === null) { bad = true; continue; }
-        if (c !== undefined) {
-          if (c.length < String(v[f]).length) gekuerzt++;
-          texte[f] = c;
-        }
-      }
-      if (bad) return;
-      v = { ...v, ...texte };
-      if (!v.id) errors.push(`${row}: Feld „id“ fehlt.`);
-      if (!v.typ) errors.push(`${row}: Feld „typ“ fehlt.`);
-      if (v.id && ids.has(v.id)) errors.push(`${row}: id „${v.id}“ doppelt.`);
-      ids.add(v.id);
-      const num = (f) => {
-        if (v[f] === "" || v[f] === undefined || v[f] === null) return null;
-        const n = Number(String(v[f]).replace(",", "."));
-        if (Number.isNaN(n) || n < 0) { errors.push(`${row}: „${f}“ ist keine gültige Zahl (${v[f]}).`); return null; }
-        return n;
-      };
-      const bool = (x, d) => x === undefined || x === "" ? d : x === true || /^(1|ja|true|x)$/i.test(String(x));
-      out.push({
-        ...v, tank_l: num("tank_l"), pumpe_lpm: num("pumpe_lpm"),
-        loeschfahrzeug: bool(v.loeschfahrzeug, P.suggestions.suppressionTypes.includes(v.typ)),
-        verfuegbar: bool(v.verfuegbar, true),
-        pflicht: v.pflicht === undefined || v.pflicht === "" ? undefined : bool(v.pflicht, false),
-        lat: v.lat === undefined || v.lat === null || v.lat === "" ? undefined : num("lat"), lon: v.lon === undefined || v.lon === null || v.lon === "" ? undefined : num("lon"),
-        tank_quelle: v.tank_quelle || "Import (Quelle nicht angegeben)", pumpe_quelle: v.pumpe_quelle || "Import (Quelle nicht angegeben)",
-        quelle: v.quelle || "Import",
-      });
-    });
-    // Kürzungen sind HINWEISE, keine Fehler: sie dürfen den Import nicht ablehnen (gefunden im
-    // E2E-Lauf – ein überlanges Feld hätte sonst die ganze Datei verworfen).
-    const hinweise = gekuerzt ? [`${gekuerzt} Textfeld(er) auf ${VEH_TEXT_MAX} Zeichen gekürzt.`] : [];
-    return { errors, out, hinweise };
-  }
+  const validateVehicles = (list) => WbValidate.vehicles(list, P);
   $("file-veh").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -2724,7 +2663,9 @@
       const noC = out.filter((v) => !Dispatch.estimate(v, Dispatch.stationMap(wachen), 50.85, 7.33, P).ok).length;
       $("veh-errors").innerHTML = msg("ok", `${out.length} Fahrzeuge, ${wachen.length} Wachen importiert aus ${esc(f.name)}.${noC ? ` ${noC} Fahrzeuge ohne Koordinate (werden nicht eingeplant).` : ""}`)
         + hinweise.map((w) => msg("warn", esc(w))).join("") + nd.warnings.slice(0, 10).map((w) => msg("warn", esc(w))).join("") + (nd.warnings.length > 10 ? msg("warn", `… ${nd.warnings.length - 10} weitere Hinweise`) : "");
-      Protocol.add("fahrzeugliste_import", { datei: f.name, anzahl: out.length, wachen: wachen.length, hinweise: nd.warnings.length }); refreshProtocol();
+      // 0.9.3 (Punkt D): auch die Hinweise der Eingangspruefung (verworfene Felder, Kuerzungen,
+      // unplausible Standorte) kommen ins Protokoll – sonst steht dort nur die Zahl der Fahrzeuge.
+      Protocol.add("fahrzeugliste_import", { datei: f.name, anzahl: out.length, wachen: wachen.length, hinweise: nd.warnings.length, pruefhinweise: hinweise }); refreshProtocol();
     } catch (err) {
       $("veh-errors").innerHTML = msg("err", `Import fehlgeschlagen: ${esc(err.message)}`);
     } finally { e.target.value = ""; }

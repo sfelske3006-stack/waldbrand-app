@@ -87,8 +87,23 @@ out center;`;
   }
   const PRIORITY = { gruenland: 1, acker: 1, gebuesch: 1, mischwald: 2, laubwald: 2, nadelwald: 2, siedlung: 3, wasser: 4 };
 
+  /*
+   * EINGANGSPRÜFUNG (0.9.3, Punkt D): Overpass liefert Fremddaten. Bis 0.9.2 wurde hier nur auf
+   * „Punkt vorhanden“ geprüft (filter(Boolean)); ein Punkt mit lat/lon = null, "" oder Text ergab
+   * damit NaN-Koordinaten, die bis in die Rasterung und in die Abstandsrechnung weiterlaufen.
+   * Deshalb jetzt Number.isFinite auf beide Werte. Punkte ohne brauchbare Koordinate werden
+   * übersprungen – das ist dasselbe Verhalten wie für einen fehlenden Punkt.
+   */
+  /*
+   * ACHTUNG, im Test aufgefallen: Number("") und Number(null) sind 0 – beides also „endlich“.
+   * Ein Punkt mit lon: "" oder lat: null wäre damit eine gültige Koordinate im Golf von Guinea
+   * (0/0) bzw. hätte den Mittelpunkt einer Gewässerfläche nach Afrika verschoben (gemessen:
+   * 38,13 statt 50,84 N). Deshalb werden leere Werte zuerst zu NaN gemacht.
+   */
+  const koord = (x) => (x === "" || x === null || x === undefined ? NaN : Number(x));
+  const istPunkt = (p) => !!p && Number.isFinite(koord(p.lat)) && Number.isFinite(koord(p.lon));
   function geomXY(g, geometry) {
-    return geometry.filter(Boolean).map((p) => g.proj.toXY(p.lat, p.lon));
+    return geometry.filter(istPunkt).map((p) => g.proj.toXY(koord(p.lat), koord(p.lon)));
   }
 
   function elementSegments(g, el) {
@@ -118,23 +133,31 @@ out center;`;
    */
   function waterPointsOf(json) {
     const waterPoints = [];
-    let n = 0;
+    let n = 0, verworfen = 0;
     for (const el of (json && json.elements) || []) {
       const t = el.tags || {};
-      const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
-      if (lat === undefined || lon === undefined) continue;
+      const lat = koord(el.lat ?? el.center?.lat), lon = koord(el.lon ?? el.center?.lon);
+      // 0.9.3 (Punkt D): Number.isFinite statt „nicht undefined“. Eine Entnahmestelle mit
+      // lat = null landete bis 0.9.2 mit NaN auf der Karte (Marker ohne Position, NaN-Abstände
+      // in der Wasserrechnung). Verworfene Punkte werden gezählt und zurückgegeben.
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) { if (t.emergency) verworfen++; continue; }
       if (t.emergency) { waterPoints.push({ id: `${el.type}/${el.id}`, lat, lon, kind: t.emergency, tags: t, source: "OSM", verified: false }); n++; }
     }
     // Gewässerflächen als mögliche Entnahmestellen (Mittelpunkt grob)
     for (const el of (json && json.elements) || []) {
       const t = el.tags || {};
       if (el.type === "way" && t.natural === "water" && el.geometry && el.geometry.length > 2) {
-        const lat = el.geometry.reduce((s, p) => s + p.lat, 0) / el.geometry.length;
-        const lon = el.geometry.reduce((s, p) => s + p.lon, 0) / el.geometry.length;
+        // 0.9.3 (Punkt D): Mittelpunkt nur aus brauchbaren Punkten. Bis 0.9.2 genügte EIN
+        // fehlender Wert in der Geometrie, damit der ganze Mittelpunkt NaN wurde.
+        const pts = el.geometry.filter(istPunkt);
+        if (pts.length < 3) { verworfen++; continue; }
+        const lat = pts.reduce((s, p) => s + koord(p.lat), 0) / pts.length;
+        const lon = pts.reduce((s, p) => s + koord(p.lon), 0) / pts.length;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) { verworfen++; continue; }
         waterPoints.push({ id: `way/${el.id}`, lat, lon, kind: t.water ? `Gewässer (${t.water})` : "Gewässer", tags: t, source: "OSM", verified: false });
       }
     }
-    return { waterPoints, entnahmestellen: n };
+    return { waterPoints, entnahmestellen: n, verworfen };
   }
 
   /**

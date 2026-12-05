@@ -117,6 +117,22 @@ nachweislich blockiert. **Nicht möglich über GitHub Pages**: `frame-ancestors`
 Einbettung in fremde Seiten) wirkt in einem `meta`-Element nicht – das bleibt offen und steht in
 [docs/assumptions.md](docs/assumptions.md).
 
+**D – Eingangsprüfung gehärtet**
+
+Die beiden Stellen, an denen fremde Daten in die App kommen, prüfen genauer: Der **Fahrzeugimport**
+übernimmt nur noch die Felder einer Positivliste (28 Felder, an der echten Liste gemessen) – ein
+unbekanntes Feld wird verworfen und gemeldet, statt wie bisher unverändert durchgereicht zu werden.
+**Koordinaten** werden auf `Number.isFinite` und auf ihren Wertebereich geprüft (lat −90…90,
+lon −180…180); bisher galt nur „Zahl ≥ 0“, womit `lat: 1234` durchging, ein leeres Feld zu 0 wurde
+(Golf von Guinea) und die Südhalbkugel abgelehnt war. Ein Standort außerhalb von NRW oder
+Deutschland ist ein **Hinweis**, kein Fehler – Nachbarkreise fallen nicht aus der Liste, und
+vertauschte lat/lon werden als solche benannt. Bei **Overpass** (OSM) werden Punkte ohne brauchbare
+Koordinate verworfen und gezählt, statt als `NaN` oder bei 0/0 weiterzulaufen. Die Regeln aus 0.9.2
+bleiben unverändert (nur `< >` und unsichtbare Zeichen verboten, Längengrenze 300 Zeichen,
+Kürzungen sind Hinweise). Gegenprobe: Die mitgelieferte Liste mit 150 Fahrzeugen passiert die
+Prüfung vollständig – kein Eintrag abgelehnt, kein Feld verloren. Der Prüfkern steht als eigenes
+Modul `js/validate.js` und ist einzeln getestet (`tests/eingaben.test.mjs`).
+
 ## Änderungen in Version 0.9.2
 
 Eine **Untersuchung** (ohne Codeeingriff), drei **Darstellungsentscheidungen**, drei

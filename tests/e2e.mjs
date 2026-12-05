@@ -3146,6 +3146,48 @@ try {
   check("0.9.3 (C) Content-Security-Policy", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.3 (D) Eingangspruefung des Imports
+// Die Faelle selbst stehen als Unit-Tests in tests/eingaben.test.mjs; hier wird geprueft, dass die
+// Oberflaeche sie auch zeigt: unbekannte Felder verschwinden samt Hinweis, eine unmoegliche
+// Koordinate lehnt den Import ab (und laesst die vorhandene Liste unveraendert).
+try {
+  const pgD = await newPage();
+  await ack(pgD);
+  await pgD.click("#tab-fahrzeuge");
+  await pgD.waitForTimeout(300);
+  const datei = (fahrzeuge) => ({ name: "d.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ fahrzeuge, wachen: [{ id: "w1", name: "Testwache", lat: 50.85, lon: 7.33 }] }), "utf8") });
+  await pgD.setInputFiles("#file-veh", datei([{ id: "d1", typ: "HLF 20", bezeichnung: "Testfahrzeug", wache: "w1", tank_l: 1600, onclick: "alert(1)", extraspalte: "egal" }]));
+  await pgD.waitForTimeout(500);
+  const unb = await pgD.evaluate(() => ({
+    text: document.getElementById("veh-errors").innerText,
+    felder: Object.keys(window.__wb.state.vehicles[0] || {}),
+    anzahl: window.__wb.state.vehicles.length,
+  }));
+  check("0.9.3 (D): unbekannte Felder werden beim Import verworfen und gemeldet",
+    unb.anzahl === 1 && !unb.felder.includes("onclick") && !unb.felder.includes("extraspalte") && /nicht übernommen/.test(unb.text) && /onclick/.test(unb.text),
+    `${unb.felder.length} Felder übernommen: ${unb.felder.join(", ").slice(0, 90)}`);
+
+  const vorherD = await pgD.evaluate(() => window.__wb.state.vehicles.length);
+  await pgD.setInputFiles("#file-veh", datei([{ id: "d2", typ: "LF 20", wache: "w1", lat: 1234, lon: 7.33 }]));
+  await pgD.waitForTimeout(500);
+  const koord = await pgD.evaluate(() => ({ text: document.getElementById("veh-errors").innerText, anzahl: window.__wb.state.vehicles.length }));
+  check("0.9.3 (D): unmögliche Koordinate (lat 1234) lehnt den Import ab, Liste bleibt unverändert",
+    /Import abgelehnt/.test(koord.text) && /außerhalb des gültigen Bereichs/.test(koord.text) && koord.anzahl === vorherD,
+    koord.text.replace(/\s+/g, " ").slice(0, 140));
+
+  await pgD.setInputFiles("#file-veh", datei([{ id: "d3", typ: "LF 20", wache: "w1", lat: 48.2, lon: 16.37 }]));
+  await pgD.waitForTimeout(500);
+  const weit = await pgD.evaluate(() => ({ text: document.getElementById("veh-errors").innerText, anzahl: window.__wb.state.vehicles.length }));
+  check("0.9.3 (D): Standort weit außerhalb ist ein Hinweis, kein Fehler – das Fahrzeug wird übernommen",
+    /importiert/.test(weit.text) && /außerhalb von Deutschland/.test(weit.text) && weit.anzahl === 1,
+    weit.text.replace(/\s+/g, " ").slice(0, 140));
+  await pgD.evaluate(() => document.getElementById("btn-veh-reset").click());
+  await pgD.waitForTimeout(600);
+  await pgD.context().close();
+} catch (e) {
+  check("0.9.3 (D) Eingangsprüfung", false, e.message);
+}
+
 // ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)
 // 1) Fremddaten in Tooltips: ein bösartiger Name in einer IMPORTIERTEN Fahrzeugdatei und eine
 //    bösartige id in einer SYNTHETISCHEN Overpass-Antwort dürfen kein Element erzeugen.

@@ -1737,3 +1737,93 @@ Pruefungen laufen jetzt im E2E-Test (`tests/e2e.mjs`, Abschnitt „0.9.3 (C)“)
 - Gemessen wurde nur **Chromium** (die Umgebung hat keinen zweiten Browser). Firefox und Safari
   setzen dieselben Direktiven um; `style-src-attr` wird nicht benutzt, gerade weil aeltere Browser
   es ignorieren und dann auf `style-src` zurueckfallen wuerden.
+
+## D: Eingangspruefung gehaertet – Positivliste, Koordinaten, Overpass
+
+Gehaertet wurden die beiden Stellen, an denen FREMDE Daten in die App kommen: der Fahrzeugimport
+(Datei des Anwenders) und die Overpass-Antwort. Der Rechenkern steht jetzt in `js/validate.js`
+(DOM-frei, `WbValidate.vehicles(list, P)`); `js/app.js` ruft ihn auf. Grund fuer den Umzug: in
+`js/app.js` war die Pruefung nur ueber die Oberflaeche pruefbar, der Auftrag verlangt Unit-Tests
+(`tests/eingaben.test.mjs`, 10 Pruefungen, in `package.json` eingetragen).
+
+**1. Positivliste statt Durchreichen.** Bis 0.9.2 endete die Pruefung mit `out.push({ ...v, … })`:
+Jedes Feld einer importierten Datei landete unveraendert im Zustand, im `localStorage`, im
+Protokoll und im Export – geprueft wurden nur **zehn** namentlich bekannte Textfelder. Ein
+unbekanntes Feld wie `extraspalte: "<img src=x onerror=…>"` kam also ungeprueft durch (sichtbar
+wurde es nur deshalb nicht, weil keine Anzeigestelle es ausgibt – das ist Glueck, keine Sicherung).
+Jetzt uebernimmt der Import nur die **28 Felder** der Positivliste in `js/validate.js`; alles andere
+wird verworfen und als **Hinweis** gemeldet (nicht als Fehler, damit eine fremde Liste mit
+Zusatzspalten importierbar bleibt). Gemessen im E2E-Lauf: von einer Datei mit `onclick` und
+`extraspalte` bleiben 13 Felder uebrig, beide Fremdfelder sind weg und stehen im Hinweis.
+
+Die Liste ist an der echten Datei **gemessen**: `data/fahrzeuge.json` nutzt 24 verschiedene Felder,
+dazu kommen die von `Dispatch.normalize()` erzeugten Namen (`quellentyp` aus `quelle_typ`). Ein
+Unit-Test vergleicht Feld fuer Feld und schlaegt an, wenn die Liste zu eng wird. Vier Felder, die
+der Code nirgends liest (`baujahr`, `funkrufname`, `wache_name`, `gelaendegaengig_quelle`), bleiben
+ausdruecklich drin: Sie sind Offenlegung der Herkunft und duerfen bei Import und Export nicht
+verloren gehen.
+
+**2. Koordinaten.** Bis 0.9.2 liefen `lat`/`lon` durch dieselbe Zahlenpruefung wie der Tankinhalt:
+„Zahl und nicht negativ“. Folgen, alle gemessen und jetzt im Unit-Test festgehalten:
+
+| Eingabe | bis 0.9.2 | ab 0.9.3 |
+|---|---|---|
+| `lat: 1234` | uebernommen | Fehler „ausserhalb des gueltigen Bereichs -90 bis 90“ |
+| `lon: 999` | uebernommen | Fehler „ausserhalb … -180 bis 180“ |
+| `lat: -33.9` (Suedhalbkugel) | **abgelehnt** („< 0“) | gueltig |
+| `lat: ""`, `lat: null`, `lat: []`, `lat: false` | zu **0** geworden (Golf von Guinea) | leer bleibt leer, `[]`/`false` sind Fehler |
+| `lat: "NaN"`, `lat: "Infinity"` | NaN im Zustand | Fehler „ist keine Zahl“ |
+| `lat: 48.2, lon: 16.37` (Wien) | stumm uebernommen | uebernommen **mit Hinweis** |
+| `lat: 7.33, lon: 50.85` (vertauscht) | stumm uebernommen | Hinweis „Sind lat und lon vertauscht?“ |
+
+`Number()` war dabei die eigentliche Falle: `Number("")`, `Number(null)`, `Number([])` und
+`Number(false)` sind **alle 0** – also „endlich“ und im Fall von lat/lon sogar im gueltigen
+Bereich. `js/validate.js` nimmt deshalb nur eine echte Zahl oder eine nicht leere Zeichenkette an.
+Die Plausibilitaetspruefung ist **nur ein Hinweis** und ihr Fenster absichtlich grosszuegig
+gerundet (NRW 50,2–52,7 N / 5,7–9,6 E; Deutschland 47,1–55,2 N / 5,7–15,2 E): Koblenz
+(50,36/7,59) liegt knapp jenseits der Landesgrenze und loest **keinen** Hinweis aus, damit
+Nachbarkreise und -gemeinden nicht aus der Liste fallen (im Test festgehalten).
+
+**3. Nicht verschaerft (bewusst, Messung aus 0.9.2 gilt weiter).** Verboten bleiben nur die spitzen
+Klammern `< >` und Steuer-/unsichtbare Zeichen; `" ' \` & \ { }` bleiben erlaubt – ein erster
+Entwurf sperrte sie mit und lehnte vier echte Eintraege ab (Quellen-URLs mit `&`). Die
+Laengengrenze bleibt 300 Zeichen (129 Felder der echten Liste sind laenger als 120, das laengste
+hat 214); Kuerzungen sind Hinweise, keine Fehler.
+
+**4. Overpass (`js/osm.js`).** `waterPointsOf()` pruefte die Koordinaten bis 0.9.2 nur auf
+„nicht undefined“, `geomXY()` nur auf „Punkt vorhanden“ (`filter(Boolean)`). Jetzt `Number.isFinite`
+auf beide Werte, mit derselben Vorsicht gegen `Number("")`/`Number(null)`. Im Test gemessen, an
+einer Antwort mit sieben Elementen:
+
+| Element | bis 0.9.2 | ab 0.9.3 |
+|---|---|---|
+| Hydrant `lat: null` | Marker bei `NaN` | verworfen |
+| Hydrant `lat: "keine Zahl"` | Marker bei `NaN` | verworfen |
+| Behaelter `lon: ""` | Marker bei **50,85 / 0** (Golf von Guinea) | verworfen |
+| Gewaesserflaeche mit einem Punkt `lat: null` | Mittelpunkt **38,13** N statt 50,84 N (Afrika) | Mittelpunkt nur aus brauchbaren Punkten (50,8417 N) |
+| Flaeche mit zu wenig brauchbaren Punkten | Mittelpunkt `NaN` | verworfen |
+
+Verworfene Punkte werden **gezaehlt** und in der Statuszeile und im Protokoll genannt
+(`verworfene_punkte`), statt stumm zu verschwinden. Ein zweiter Unit-Test rastert dieselbe Flaeche
+einmal mit sauberer und einmal mit verdorbener Geometrie: gleiche Zellenzahl, die unbrauchbaren
+Punkte veraendern das Brennstoffraster nicht.
+
+**5. Gegenprobe (die wichtigste Pruefung des Punktes).** `data/fahrzeuge.json` mit **150 echten
+Fahrzeugen** laeuft vollstaendig durch: 0 Fehler, 150 Fahrzeuge im Ergebnis, keine Kuerzung, kein
+Standorthinweis, kein Feld verloren. Wuerde auch nur ein Eintrag abgelehnt, waere die Pruefung zu
+streng – der Test schlaegt dann an.
+
+**Offen / Grenzen – ehrlich benannt:**
+
+- Die **mitgelieferte** Liste und eine im `localStorage` gespeicherte Liste laufen **nicht** durch
+  `validateVehicles()`, sondern nur durch `Dispatch.normalize()` (`applyVehicleData`). Geprueft wird
+  der Weg, auf dem fremde Daten hereinkommen (Dateiimport). Wer den `localStorage` des Geraets
+  beschreiben kann, umgeht die Pruefung – das war vor 0.9.3 so und ist es weiterhin.
+- Die **Wachenliste** (`wachen[]`) wird nur von `Dispatch.normalize()` vereinheitlicht; eine
+  Positivliste und die Koordinatenpruefung gibt es dafuer **noch nicht**. Ein Gegenstueck
+  `WbValidate.stations()` ist vorgemerkt, im Auftrag 0.9.3 aber nicht enthalten.
+- Die Plausibilitaetsfenster sind **gerundete Rechtecke**, keine Gemeindegrenzen. Ein Punkt im
+  Rechteck, aber im Nachbarland (z. B. Niederlande nahe der Grenze) loest keinen Hinweis aus.
+- Die uebrigen Felder der Overpass-Antwort (`tags`, `id`, `type`) werden **nicht** gefiltert; sie
+  gehen escaped in die Anzeige (Sicherheitsbefund 0.9.2, dort gemessen). Eine Positivliste fuer
+  OSM-Tags waere ein eigener Schritt.
