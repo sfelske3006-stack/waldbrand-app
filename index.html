@@ -4,23 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Waldbrand-Lagebild NKS</title>
+<!--
+  Content-Security-Policy (0.9.3, Punkt C). GitHub Pages sendet keine eigenen Kopfzeilen, deshalb
+  steht die Richtlinie als meta-Element – und muss vor allen Inhalten stehen, die sie regelt.
+  Gemessen am 05.12.2026 (Begründungen und Messwerte: docs/assumptions.md, „Neu in 0.9.3“):
+  - script-src 'self' OHNE 'unsafe-inline': index.html enthält seit 0.9.3 kein Inline-Skript mehr
+    (Loader ausgelagert nach loader.js). Das ist der wirksame Teil: eingeschmuggelte
+    Ereignis-Attribute in Fremddaten (<img onerror=…>) werden dadurch nicht ausgeführt.
+  - style-src mit 'unsafe-inline': gemessen 2 style-Attribute in index.html und 13 in erzeugtem
+    HTML (u. a. Füllstandsbalken, Pfeilwinkel) – diese Werte sind berechnet und lassen sich nicht
+    in ein Stylesheet verschieben. Leaflet selbst ist nicht der Grund (es setzt die Panes über die
+    CSSOM, das regelt style-src nicht). Kein <style>-Block, kein cssText, kein insertRule.
+  - img-src braucht data:: die Prognose-Overlays und die Offline-Schummerung sind Canvas-Bilder,
+    die als data:-URL in die Karte gehen (js/app.js). Ohne data: bleibt die Karte leer.
+  - frame-ancestors fehlt ABSICHTLICH: in einem meta-Element wird es ignoriert. Der Schutz gegen
+    Einbettung in fremde Seiten ist über GitHub Pages nicht möglich (keine eigenen Kopfzeilen);
+    das steht als offene Grenze in docs/assumptions.md.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.wms.nrw.de https://tile.openstreetmap.org https://tile.googleapis.com; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://overpass-api.de https://nominatim.openstreetmap.org https://tile.googleapis.com; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'self'; base-uri 'self'; form-action 'none'">
 <!--WB-LOADER-->
-<script>
-  // Zentrale Version und Dateiliste (Cache-Busting). Alle Pfade RELATIV (läuft auch unter einem Unterpfad,
-  // z. B. GitHub Pages /waldbrand-app/). WB_VERSION muss PARAMS.version entsprechen (Test prüft das).
-  window.WB_VERSION = "0.9.3-prototyp";
-  window.WB_ASSET = function (p) { return p + (p.indexOf("?") < 0 ? "?" : "&") + "v=" + encodeURIComponent(window.WB_VERSION); };
-  window.WB_CSS = ["vendor/leaflet/leaflet.css", "css/app.css", "css/search.css", "css/water.css", "css/safearea.css", "css/interaktion.css", "css/fuelhistory.css"];
-  window.WB_JS = ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/app.js"];
-  for (var i = 0; i < window.WB_CSS.length; i++) document.write('<link rel="stylesheet" href="' + window.WB_ASSET(window.WB_CSS[i]) + '">');
+<!--
+  Zentrale Dateiliste (Cache-Busting über ?v=<Version>). Alle Pfade RELATIV (läuft auch unter einem
+  Unterpfad, z. B. GitHub Pages /waldbrand-app/). Die Version steht im src von loader.js und in der
+  Kopfzeile; sie muss PARAMS.version und package.json entsprechen (tests/model.test.mjs prüft das).
+  Der JSON-Block ist ein Datenblock und wird nicht ausgeführt – kein 'unsafe-inline' nötig.
+-->
+<script type="application/json" id="wb-manifest">
+{
+  "css": ["vendor/leaflet/leaflet.css", "css/app.css", "css/search.css", "css/water.css", "css/safearea.css", "css/interaktion.css", "css/fuelhistory.css"],
+  "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/app.js"]
+}
 </script>
+<script src="loader.js?v=0.9.3-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version <script>document.write(window.WB_VERSION)</script></span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.3-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -375,7 +397,9 @@
 </div>
 
 <!--WB-SCRIPTS-->
-<script>for (var k = 0; k < window.WB_JS.length; k++) document.write('<script src="' + window.WB_ASSET(window.WB_JS[k]) + '"><\/script>');</script>
+<!-- Die Module hängt loader.js im <head> ein (mit defer, also in Dokumentreihenfolge nach dem
+     Parsen). Hier stand bis 0.9.2 das zweite Inline-Skript; die Marke bleibt als Trennstelle für
+     tools/build-artifact.mjs (Einzeldatei-Vorschau) stehen. -->
 <noscript><p style="padding:16px">Diese Anwendung benötigt JavaScript.</p></noscript>
 </body>
 </html>

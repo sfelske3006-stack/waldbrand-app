@@ -100,6 +100,23 @@ der Lückenrechnung **nicht** als rechtzeitig besetzt. Gemessen über dieselben 
 128 → 119); in den übrigen sieben ändert sich nichts, weil es dort keine zu späten Fahrzeuge gibt
 oder eine zweite Linie zustande kommt.
 
+**C – Content-Security-Policy**
+
+Die Seite bringt ihre eigene Sicherheitsrichtlinie mit (`<meta http-equiv="Content-Security-Policy">`
+in `index.html`, von GitHub Pages lassen sich keine Kopfzeilen setzen). Erlaubt sind nur eigene
+Dateien, `data:`-Bilder (die Prognose- und Schummerungs-Ebenen sind Canvas-Bilder), die beiden
+Geobasis-NRW-WMS- und Kachelhosts für Bilder und Open-Meteo, Overpass und Nominatim für Abrufe.
+**Ohne Inline-Skripte**: der Loader steht jetzt in `loader.js`, `index.html` enthält kein
+ausführbares Skript mehr. Das ist der wirksame Teil der Richtlinie – ein in Fremddaten
+eingeschmuggeltes `<img onerror="…">` wird dadurch nicht ausgeführt. Die Einzeldatei-Vorschau hat
+ihre Skripte zwangsläufig inline; dort erlaubt die Richtlinie genau die **sha256-Hashes** ihrer
+eigenen Blöcke (vom Bauwerkzeug berechnet, im Test gegengeprüft). Gegen die echte Seite mit
+Playwright geprüft: kein Verstoß, keine Konsolenmeldung, Karte, Luftbild, Schummerung,
+Prognose-Overlay, Wetter-, Overpass- und Suchabruf arbeiten weiter; ein nicht erlaubter Host wird
+nachweislich blockiert. **Nicht möglich über GitHub Pages**: `frame-ancestors` (Schutz gegen
+Einbettung in fremde Seiten) wirkt in einem `meta`-Element nicht – das bleibt offen und steht in
+[docs/assumptions.md](docs/assumptions.md).
+
 ## Änderungen in Version 0.9.2
 
 Eine **Untersuchung** (ohne Codeeingriff), drei **Darstellungsentscheidungen**, drei

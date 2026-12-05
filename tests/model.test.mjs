@@ -1041,11 +1041,15 @@ test("0.4.2: Flankensicherung nur für übrige Fahrzeuge und nur an sicheren Sta
 test("Version einheitlich (params.js, index.html-Loader, package.json) und alle eigenen Pfade relativ", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
-  const v = html.match(/window\.WB_VERSION = "([^"]+)"/)[1];
+  // Seit 0.9.3 (Punkt C, CSP ohne 'unsafe-inline') steht der Loader in loader.js; die Version
+  // kommt aus seinem src (Cache-Busting) und steht zusätzlich sichtbar in der Kopfzeile.
+  const v = html.match(/<script src="loader\.js\?v=([^"]+)"><\/script>/)[1];
+  const vKopf = html.match(/id="hdr-version">Version ([^<]+)</)[1].trim();
   assert.equal(P.version, "0.9.3-prototyp");
-  assert.equal(v, P.version); assert.equal(pkg.version, P.version);
+  assert.equal(v, P.version); assert.equal(vKopf, P.version); assert.equal(pkg.version, P.version);
   assert.match(html, /TESTVERSION – nicht für den Einsatz/);
-  const js = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]), css = JSON.parse(html.match(/window\.WB_CSS = (\[[^\]]+\])/)[1]);
+  const man = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]);
+  const js = man.js, css = man.css;
   for (const f of [...js, ...css]) { assert.ok(!/^(\/|https?:)/.test(f), `relativ: ${f}`); assert.ok(fs.existsSync(path.join(ROOT, f)), `vorhanden: ${f}`); }
   for (const f of fs.readdirSync(path.join(ROOT, "js")).filter((x) => x.endsWith(".js"))) assert.ok(js.includes(`js/${f}`), `${f} im Loader`);
   // keine absoluten src/href/fetch-Pfade auf eigene Dateien
@@ -1055,6 +1059,63 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
     assert.ok(!/fetch\(\s*["'`]\//.test(t) && !/url\(\s*["']?\//.test(t) && !/url:\s*"\//.test(t), `${f}: absolute Pfade`);
   }
   assert.ok(!/(src|href)="\//.test(fs.readFileSync(path.join(ROOT, "vendor/leaflet/leaflet.css"), "utf8")));
+});
+
+// ------------------------------------------------------------------ 0.9.3 (C): Content-Security-Policy
+/** Richtlinie aus einem meta-Element in Direktiven aufteilen. */
+function cspOf(html) {
+  const m = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
+  assert.ok(m, "kein CSP-meta-Element gefunden");
+  const out = {};
+  for (const teil of m[1].split(";")) {
+    const t = teil.trim().split(/\s+/);
+    if (t[0]) out[t[0]] = t.slice(1);
+  }
+  return out;
+}
+
+test("0.9.3 (C): index.html trägt die Richtlinie, enthält kein ausführbares Inline-Skript", () => {
+  const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+  const d = cspOf(html);
+  // Das meta-Element muss VOR dem Loader stehen, sonst gilt es für ihn nicht.
+  assert.ok(html.indexOf("Content-Security-Policy") < html.indexOf("loader.js"), "CSP muss vor dem Loader stehen");
+  // Der wirksame Teil: keine Inline-Skripte erlaubt und keine eval.
+  assert.deepEqual(d["script-src"], ["'self'"], `script-src: ${(d["script-src"] || []).join(" ")}`);
+  assert.deepEqual(d["default-src"], ["'self'"]);
+  assert.deepEqual(d["object-src"], ["'none'"]);
+  assert.deepEqual(d["base-uri"], ["'self'"]);
+  assert.deepEqual(d["form-action"], ["'none'"]);
+  // In index.html darf nur noch ein <script src=…> und der JSON-Datenblock stehen.
+  for (const tag of html.match(/<script[^>]*>/g) || []) {
+    assert.ok(/\ssrc="/.test(tag) || /type="application\/json"/.test(tag), `Inline-Skript in index.html: ${tag}`);
+  }
+  // img-src: ohne data: bleibt die Karte leer (Prognose-Overlay und Schummerung sind Canvas-Bilder)
+  assert.ok(d["img-src"].includes("data:"), "img-src ohne data:");
+  for (const h of ["https://www.wms.nrw.de", "https://tile.openstreetmap.org"]) assert.ok(d["img-src"].includes(h), `img-src ohne ${h}`);
+  // connect-src: die tatsächlich genutzten Endpunkte (aus config.js und js/fuelhistory-params.js)
+  const cfg = fs.readFileSync(path.join(ROOT, "config.js"), "utf8") + fs.readFileSync(path.join(ROOT, "js/fuelhistory-params.js"), "utf8");
+  const hosts = new Set([...cfg.matchAll(/https:\/\/([a-z0-9.-]+)\//g)].map((m) => `https://${m[1]}`));
+  for (const h of hosts) assert.ok(d["connect-src"].includes(h), `connect-src ohne ${h} (in config.js/fuelhistory-params.js benutzt)`);
+  // frame-ancestors wirkt im meta-Element NICHT – es darf deshalb nicht drinstehen (Offenlegung in docs/)
+  assert.ok(!("frame-ancestors" in d), "frame-ancestors wirkt in einem meta-Element nicht");
+  assert.match(fs.readFileSync(path.join(ROOT, "docs/assumptions.md"), "utf8"), /frame-ancestors/);
+});
+
+test("0.9.3 (C): Einzeldatei-Vorschau erlaubt genau ihre eigenen Inline-Skripte (sha256)", (t) => {
+  const p = path.join(ROOT, "dist/vorschau.html");
+  if (!fs.existsSync(p)) return t.skip("dist/vorschau.html nicht gebaut");
+  const d = fs.readFileSync(p, "utf8");
+  const dir = cspOf(d);
+  assert.ok(/^<meta charset="utf-8">/.test(d), "ohne feste Kodierung passen die Hashes nicht");
+  assert.ok(!dir["script-src"].includes("'unsafe-inline'"), "'unsafe-inline' würde den Schutz aufgeben");
+  assert.ok(dir["script-src"].every((s) => /^'sha256-[A-Za-z0-9+/=]+'$/.test(s)), "script-src enthält nur sha256-Hashes");
+  // Jeder Inline-Block der Datei muss mit seinem Hash in der Richtlinie stehen – und umgekehrt.
+  const blocks = [...d.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(blocks.length, dir["script-src"].length, `${blocks.length} Inline-Skripte, ${dir["script-src"].length} Hashes`);
+  const soll = new Set(blocks.map((c) => `'sha256-${crypto.createHash("sha256").update(c, "utf8").digest("base64")}'`));
+  for (const h of dir["script-src"]) assert.ok(soll.has(h), `Hash ohne passenden Block: ${h}`);
+  assert.equal(soll.size, dir["script-src"].length);
+  assert.ok(dir["img-src"].includes("data:"), "img-src ohne data:");
 });
 
 // ------------------------------------------------------------------ Sicherheitsbefunde 01.12.2026

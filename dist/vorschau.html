@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-nuscu/naIjU8BnYIJ+dd0g1GPg4ssag7MehSR2y5xMc=' 'sha256-cFk1QXMhawF1FmQ2h6x2PO+iP7vc3/vml05sjEM8T9k=' 'sha256-jAJkYvFO4dG01jIoYoFGUdwr3h/Fk3dYIlN1vrtixcI=' 'sha256-TFh9wqwF+pC51kJ5kD5Gz+c7293JkEvQpKxPHSo34EU=' 'sha256-J6unrSNulBpaj+tMA19SaXSGLWSSEdd+0l3CnVCtb7Y=' 'sha256-xbregFREbxKApwEFpd5oEk/Bxf+ULn6qP8AHMzm1U8A=' 'sha256-1B5OIimiOgWZ8wL4XbrNAc63Oopzvw8gkbMoDRbL+48=' 'sha256-ZTaVcxWeXE+uXKUtOPXzx+TUQl0aJ5+5Vc1mtNtoEhE=' 'sha256-0IZJCqQqDRmm7O0zWHPmRSYa1jwNnpwYviqPXLKNqJk=' 'sha256-QnqKt1ee5OCrCLW4k0O+1jM95fOf3WWTX4XLeAPhlBs=' 'sha256-uyTrHbUzNdPgkJ/sSnK6FQkO9iUc4ooFU6+jX7H+SZ8=' 'sha256-yB0gd2zl3jcTazrjTz9eMY0RzVVwKOSC18asDi4jNXk=' 'sha256-ZNPVD/iB0WVaq5toqnoumv9pj7NbvvQ4Fb3P9H2+dHY=' 'sha256-rbuoR2WGNSFRkrLO5/9edM+5wqY5nOQvs/OjHYL6ack=' 'sha256-ZTIOAj0/iTT8vqNFMsVhtmAwLuV84D2PW3no6dOAjFA=' 'sha256-QAHfsUcf58X6wzO3cJrtfRuJJAlZIKruHUbCPYUTPuE=' 'sha256-oLCRb/Wk8znGWcAg05KAL4rlBRW2ooaDbfaYChz+mic=' 'sha256-/HchtO9fpB8D3CzLqoKkqdELMM7MYmdXagXCDy6wHzw=' 'sha256-KOL2SHVnz9W+jVpV01OPsmwrIhpL1gZE7clYDKoXpNE=' 'sha256-NYY5NLULVuPyCQ8iRejlbKan7WE6Wy0ky2t46B7UyWc=' 'sha256-BLxiyLx74ZCmjPtGYpOPAt25bGF/B0Ktuvio4uXL/Ik=' 'sha256-KJ0dpL6mZLTDaCpnoEjGeA1onuzWlPlrxWMnEDIGazU=' 'sha256-gHNWGgpLjZdJLQz7cYaQuq/Kf+bO8V6bTTTN283+oks=' 'sha256-kClO0ZFtUMpRQl2wXPXBSKU0TaOKa5gwGM3xkPKwks0=' 'sha256-i53yXN0dgTwDg3EHS1Q+QuTJLvnLzuQCD4SatmT0HxU=' 'sha256-ZybJeI4ewzsAdra5RjbDYBU/pGZNgFk09XNAjngzPTs=' 'sha256-MeBks78wYygN0z8BJU/Yi+wWhAYZuNDuTX4R49XQBCI=' 'sha256-zYaiSWvimVrEhKXgS3tIWbQOHYKuxgjHrWmNQT01fQU=' 'sha256-5MI+w3qgkqbYiXG/fQ77wqAynp5+YVXSUTIeCfBXN9c=' 'sha256-0nR3wO7/lphqZpF4nDdXdHTBzHN0lFpWICwYGzDvhy0=' 'sha256-bOBqUIy1KxW0ik9L9CPShalUI79tIlWMREygptPAZeM=' 'sha256-u1lavPV+bunGEPI+B9ZA8wwvSjYYWKfVQt8z22ViiSs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.wms.nrw.de https://tile.openstreetmap.org https://tile.googleapis.com; connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://overpass-api.de https://nominatim.openstreetmap.org https://tile.googleapis.com; font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; base-uri 'self'; form-action 'none'">
 <title>Waldbrand-Lagebild NKS</title>
 <style>
 /* required styles */
@@ -797,6 +799,36 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .hz1 { background: #7a0a0a; } .hz2 { background: #c0281c; } .hz4 { background: #e3741b; } .hz6 { background: #e8b923; color: #000; }
 
 /*
+ * HOVER-FENSTER DER KARTE (0.9.3, Punkt A, Nutzermeldung 05.12.2026: „das graue Fenster … ist aber
+ * oft durch andere Fenster verdeckt“). Rechenweg und gemessene Werte stehen in js/hover.js.
+ * Kurz: Leaflets Tooltip-Pane hat z-index 650, liegt aber in .leaflet-map-pane, das wegen seines
+ * transform einen eigenen Stapelkontext bildet – nach außen tritt die ganze Karte mit 400 auf und
+ * liegt damit unter Legende (700), Werkzeugleiste (800/1001), Kartenhinweis (800) und den
+ * Leaflet-Bedienelementen samt Windfeld (1000). Dieses Fenster hängt deshalb direkt im
+ * Kartencontainer (#map, z-index auto) und trägt 1200: über allem außer den modalen Dialogen (2000)
+ * und dem Ziehschatten (2000), die bewusst oben bleiben.
+ * Deckender Hintergrund statt Leaflets opacity 0.9 (über dem Luftbild war der Text schwer lesbar),
+ * 2 px Rand in Textfarbe, Umbruch statt white-space: nowrap (Fenster waren über 900 px breit).
+ * pointer-events: none – das Fenster fängt keine Mausereignisse ab und steht sich nicht selbst im Weg.
+ */
+.wb-hover {
+  position: absolute; z-index: 1200; left: 0; top: 0;
+  max-width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: hidden;
+  background: var(--surface); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 6px;
+  padding: 7px 10px; font-size: 14px; line-height: 1.35;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
+  pointer-events: none;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.wb-hover b { font-weight: 800; }
+/* Leaflets eigenes Fenster bleibt die Quelle des Textes (bindTooltip/getTooltip), wird aber nicht
+   mehr angezeigt, solange es dieses Modul übernimmt. */
+.leaflet-tooltip.wb-hover-src { display: none !important; }
+
+/*
  * REITERLEISTE EINZEILIG (0.9.2, Festlegung Auftraggeber 01.12.2026, Punkt D).
  * Gemessen: Die Leiste hat 439 px (Seitenleiste, feste Breite), die fuenf Reiter brauchen
  * zusammen nur 382 px – sie PASSEN also. Trotzdem standen sie bei JEDER Fensterbreite in zwei
@@ -935,6 +967,16 @@ td.num, th.num { text-align: right; }
 .vehfilter label.check { display: flex; }
 .anf { white-space: nowrap; }
 .flag.late { color: var(--alert); }
+/* 0.9.3 Punkt B: Kennwort „Nachrücker“ – Fahrzeug verstärkt die erste Linie, war aber nicht von
+   Anfang an eingeplant und trifft erst nach der Front an der Linie ein. */
+.flag.nachr { color: #8a4b00; background: #ffd84d; border-color: #1a1400; }
+:root[data-theme="dark"] .flag.nachr { color: #1a1400; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .flag.nachr { color: #1a1400; } }
+.nachr-mk {
+  display: inline-block; margin-left: 4px; background: #ffd84d; color: #1a1400;
+  border: 2px solid #1a1400; border-radius: 4px; padding: 0 4px; font-weight: 800; font-size: 11px;
+  letter-spacing: .01em; white-space: nowrap; vertical-align: baseline;
+}
 .st-coord { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .st-coord input { width: 120px; min-height: 44px; }
 .badge.gsb { background: #8a4b00; color: #fff; }
@@ -1709,12 +1751,12 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
 }
 
 </style>
-<script>window.WB_VERSION = "0.9.2-prototyp"; window.WB_ASSET = function (p) { return p; };</script>
+<script>window.WB_VERSION = "0.9.3-prototyp"; window.WB_ASSET = function (p) { return p; };</script>
 
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version <script>document.write(window.WB_VERSION)</script></span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.3-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -2128,7 +2170,7 @@ window.APP_CONFIG = {
   const TPA = 0.0459137; // 1 ton/acre (US short ton) in lb/ft²
 
   const PARAMS = {
-    version: "0.9.2-prototyp",
+    version: "0.9.3-prototyp",
     modelName: "Rothermel-1972-Raster-MTT (vereinfachte Eigenimplementierung)",
 
     // Prognosehorizonte in Stunden (Spezifikation 2.3)
@@ -2416,6 +2458,20 @@ window.APP_CONFIG = {
       // 40 statt 25 min). Anzahl zusätzlicher Linien und Mindestabstand zur ersten Linie (m).
       secondStageLines: 1,
       lineMinSeparationM: 200,
+      // FESTLEGUNG AUFTRAGGEBER 05.12.2026 (0.9.3, Punkt B): „Zu späte Fahrzeuge auf die erste Linie.“
+      // Kommt für Fahrzeuge, die für die erste Riegellinie zu spät einsatzbereit sind, KEINE
+      // Auffanglinie der zweiten Bereitschaftsstufe zustande – gleich aus welchem Grund, Mindest-
+      // abstand oder anderem –, verstärken sie die erste Linie, solange diese nicht durchgehend
+      // besetzt ist (Plätze = Linienlänge / sectionPerVehicleM, gedeckelt auf maxVehiclesPerLine).
+      // Der Preis ist ausdrücklich in Kauf genommen: keine Tiefe in der Abwehr, nur eine Linie.
+      // Gemessen über die acht Testlagen: in fünf Lagen wird die zweite Stufe gar nicht versucht,
+      // in Lage 7 scheitert sie am Mindestabstand; die erste Linie ist in KEINER der acht Lagen
+      // durchgehend besetzt (docs/assumptions.md).
+      // Es wird KEINE Sicherheitsregel aufgeweicht: aufgehoben ist nur die Mindest-Wirkzeit
+      // lineMinLeadMin, jede Zelle geht durch dasselbe lineCellsOk() zum Zeitpunkt des Eintreffens
+      // des Fahrzeugs, der Standort durch dieselbe Standortprüfung. In der Lückenrechnung zählen
+      // diese Fahrzeuge NICHT als rechtzeitig besetzt.
+      lateReinforceFirstLine: true,
       // ANNAHME (0.4.2, NICHT mit der Feuerwehr abgestimmt): Flankensicherung. Bleiben wasserführende
       // Fahrzeuge ohne Aufgabe übrig, werden bis zu maxFlankVehicles seitlich der Hauptausbreitungsrichtung
       // eingesetzt (Abstand = seitliche Ausdehnung der „möglich“-Zone + flankOffsetM je Stufe). Es wird KEINE
@@ -5321,7 +5377,7 @@ out center;`;
       ok: bad === 0, bad,
       minClearanceM: minClear === Infinity ? 0 : minClear,
       minArrivalMin: minArrival,
-      reason: bad === 0 ? "" : `${bad} Rasterzelle(n) der geänderten Linie liegen in der „möglich“-Zone zum Prüfzeitpunkt (${Math.round(ctx.checkMin)} min) oder halten den Mindestabstand ${S.lineClearanceM} m nicht ein (geringster Abstand ${Math.round(minClear === Infinity ? 0 : minClear)} m).`,
+      reason: bad === 0 ? "" : `${bad} Rasterzelle(n) der geprüften Linie liegen in der „möglich“-Zone zum Prüfzeitpunkt (${Math.round(ctx.checkMin)} min) oder halten den Mindestabstand ${S.lineClearanceM} m nicht ein (geringster Abstand ${Math.round(minClear === Infinity ? 0 : minClear)} m).`,
     };
   }
 
@@ -5765,6 +5821,26 @@ out center;`;
     const used = [...locked.values()].filter((s) => s.type === "fahrzeug").map((s) => g.proj.toXY(s.lat, s.lon));
     if (!osm) notes.push("Ohne OSM-Daten sind Bebauung, Wege und Entnahmestellen unbekannt: kein Objektschutz-Vorschlag, Riegel nur als geometrische Orientierung, Standorte ohne Befahrbarkeitsprüfung.");
 
+    /*
+     * Prüfkontext zu einem ANDEREN Zeitpunkt (0.9.3, Punkt B). Nur die „möglich“-Maske und der
+     * Abstand dazu hängen vom Zeitpunkt ab; die Ankunftszeit je Zelle (ctx.tP) nicht. Gecacht je
+     * voller Minute, damit die Abstandstransformation nicht je Fahrzeug neu läuft.
+     * Das Ergebnis trägt genau die Felder, die lineCellOk()/lineCellsOk() lesen – es wird also
+     * dieselbe Regel geprüft, nur zu einem anderen Zeitpunkt.
+     */
+    const ctxCache = new Map();
+    const ctxZum = (min) => {
+      const key = Math.max(0, Math.round(min));
+      let c = ctxCache.get(key);
+      if (c) return c;
+      const n = g.nx * g.ny, mask = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (ctx.tP[i] <= key) mask[i] = 1;
+      for (const i of ignition) mask[i] = 1;
+      c = { readyMask: mask, distReady: distanceTo(g, mask), tP: ctx.tP, checkMin: key };
+      ctxCache.set(key, c);
+      return c;
+    };
+
     // ---------------- Bedarf (Aufgaben) in Prioritätsreihenfolge (Annahme)
     const dirDeg = mainDir ?? (result.refInfo?.[0]?.headDeg ?? 0);
     const dirU = [Math.sin((dirDeg * Math.PI) / 180), Math.cos((dirDeg * Math.PI) / 180)];
@@ -5838,13 +5914,31 @@ out center;`;
       let order = pool.map((v, q) => q);
       // Wasserversorgung: Großtanker (waterSupplyOnlyTypes) zuerst, dann größter Tank (Annahme)
       if (t.task === "Wasserversorgung") order.sort((a, b) => (supplyOnly(pool[b]) - supplyOnly(pool[a])) || (pool[b].tank_l || 0) - (pool[a].tank_l || 0) || a - b);
-      let chosen = -1, p = null, a = null, firstLate = null, noPos = null;
+      let chosen = -1, p = null, a = null, firstLate = null, noPos = null, noCell = null;
       for (const q of order) {
         const v = pool[q];
+        if (opt.only && !opt.only(v)) continue; // eingeschränkter Bewerberkreis (0.9.3: nur zu späte Fahrzeuge)
         if (t.task !== "Wasserversorgung" && supplyOnly(v)) continue; // Tanker nur Wasserversorgung (Annahme)
         const e = readyAtXY(v, t.x, t.y, setup);
         if (!e.ok) continue;
         const ready = e.ready;
+        /*
+         * 0.9.3 Punkt B: Nachrücker (ein für die erste Linie zu spätes Fahrzeug verstärkt sie
+         * trotzdem, weil keine zweite Linie zustande kommt). AUFGEWEICHT wird genau EINE Bedingung:
+         * die Mindest-Wirkzeit lineMinLeadMin – sie ist ja der Grund, warum das Fahrzeug hier steht.
+         * Die Zellprüfung bleibt: derselbe lineCellsOk()-Test, nur zum Zeitpunkt des EINTREFFENS
+         * dieses Fahrzeugs. Liegt der Abschnitt dann in der „möglich“-Zone oder hält er den
+         * Mindestabstand lineClearanceM nicht ein, wird NICHT zugeordnet. Der Standort selbst geht
+         * zusätzlich durch die unveränderte Prüfung in pickPosition (safeCell mit readyMin).
+         */
+        if (t.task === "Nachrücker") {
+          const pr = lineCellsOk(ctxZum(ready), P, t.cells || []);
+          if (!pr.ok) {
+            why(v, `Verstärkung der Linie ${label} nicht möglich: der Abschnitt liegt beim Eintreffen dieses Fahrzeugs (nach ${Math.round(ready)} min) nicht mehr frei – ${pr.reason}`);
+            if (!noCell) noCell = { v, ready, reason: pr.reason };
+            continue;
+          }
+        }
         if ((t.task === "Riegel" || t.task === "Verstärkung") && ready + (S.lineMinLeadMin || 0) > t.line.minArrivalMin) {
           if (t.task === "Riegel") {
             if (!late.has(v.id)) late.set(v.id, []);
@@ -5872,6 +5966,7 @@ out center;`;
         break;
       }
       if (chosen < 0) {
+        if (opt.stat) { opt.stat.letzterGrund = noCell ? `Abschnitt beim Eintreffen nicht mehr frei (${noCell.reason})` : noPos ? "kein sicherer Standort" : "kein Fahrzeug übrig"; if (noCell) opt.stat.zelleGesperrt++; }
         if (opt.optional) return false;
         if (noPos) notes.push(`${t.task}${label ? " " + label : ""}${t.section ? ` Abschnitt ${t.section}/${t.sections}` : ""}: kein sicherer${osm ? ", befahrbarer" : ""} Standort gefunden (Bedingungen: „möglich“-Front frühestens ${S.vehicleSafetyMin} min nach Bereitschaft des Fahrzeugs (${Math.round(noPos.ready)} min), kein Lauf vor der Bereitschaft, ≥ ${S.vehicleMinDistM} m vom 1-h-Bereich).`);
         else if (firstLate) notes.push(`Riegel ${label} Abschnitt ${t.section}/${t.sections}: kein Fahrzeug rechtzeitig. Nächstes geeignetes (${firstLate.v.bezeichnung || firstLate.v.typ}) wäre nach ${Math.round(firstLate.ready)} min bereit, „möglich“-Front an der Linie nach ${fmtMin(t.line.minArrivalMin)} (Mindest-Wirkzeit ${S.lineMinLeadMin || 0} min).`);
@@ -5893,6 +5988,14 @@ out center;`;
         taskKind = "Riegel";
         task = `Riegel ${label}, Verstärkung/Ablösung`;
         reason = `Verstärkung/Ablösung an Riegel ${label} (Annahme 0.4.2: solange Fahrzeuge verfügbar sind und rechtzeitig bereit werden, wird die Linie dichter besetzt als die Planungsannahme ${S.sectionPerVehicleM} m je Fahrzeug, höchstens ${S.maxVehiclesPerLine} Fahrzeuge je Linie). Front („möglich“) an der Linie frühestens in ${fmtMin(t.line.minArrivalMin)}.${anfTxt} Standort ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich.`;
+      } else if (t.task === "Nachrücker") {
+        // 0.9.3 Punkt B (Festlegung Auftraggeber 05.12.2026): „Zu späte Fahrzeuge auf die erste Linie.“
+        taskKind = "Riegel";
+        task = `Riegel ${label}, Nachrücker`;
+        reason = `NACHRÜCKER (Verstärkung, nicht von Anfang an eingeplant): Dieses Fahrzeug ist für ${label} zu spät – einsatzbereit nach ${Math.round(rr.ready)} min, die „möglich“-Front erreicht die Linie schon nach ${fmtMin(t.line.minArrivalMin)} (gefordert wären ${S.lineMinLeadMin || 0} min Mindest-Wirkzeit davor). `
+          + `Eine zweite Riegelstellung (Auffanglinie) für die spätere Bereitschaftsstufe ist nicht zustande gekommen; statt das Fahrzeug als Reserve zu parken, verstärkt es die erste Linie, die noch nicht durchgehend besetzt ist (Platz für ${t.sections} Fahrzeuge bei ${S.sectionPerVehicleM} m je Fahrzeug, davon ${t.belegt} besetzt). `
+          + `Sicherheitsprüfung unverändert: der Abschnitt liegt zum Zeitpunkt des Eintreffens (${Math.round(rr.ready)} min) außerhalb der „möglich“-Zone und hält mindestens ${S.lineClearanceM} m Abstand; der Standort erfüllt dieselbe Prüfung wie jeder andere.${anfTxt} `
+          + `Standort ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich. Das Fahrzeug trifft NACH der Front an der Linie ein und schließt die Lücke nicht rechtzeitig – Lage vor Ort erkunden.`;
       } else if (t.task === "Flanke") {
         task = `Flankensicherung ${t.side}`;
         reason = `Flankensicherung ${t.side} der Ausbreitungsachse (ANNAHME 0.4.2, nicht mit der Feuerwehr abgestimmt): Fahrzeug ist weder für eine Riegelstellung rechtzeitig noch für Objektschutz/Wasserversorgung nötig und begrenzt stattdessen die seitliche Ausbreitung. Standort ca. ${Math.round(t.offsetM)} m seitlich der Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich, frühestens erreicht ${fmtMin(result.earliest[p.k])}.${anfTxt} Keine durchgehende Flankenlinie geprüft; Lage vor Ort erkunden.`;
@@ -5910,6 +6013,8 @@ out center;`;
       reason += " Rückzugsweg nicht geprüft.";
       veh.push({
         id: `fz:${v.id}`, type: "fahrzeug", vehicleId: v.id, vehicle: v, task, taskKind, lat, lon,
+        // 0.9.3 Punkt B: Kennzeichnung „Nachrücker“ (später eingetroffene Verstärkung der ersten Linie)
+        spaet: t.task === "Nachrücker" || undefined,
         reason, water, waterInfo: waterText(v, water, P), lineId: t.line?.id || null,
         arrivalMin: result.earliest[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready,
         source: osm ? "Modellprognose + OSM (nicht verifiziert) + Fahrzeugliste" : "Modellprognose + Fahrzeugliste",
@@ -5956,6 +6061,70 @@ out center;`;
         }
       }
     }
+    /*
+     * ---------------- Zu späte Fahrzeuge verstärken die erste Linie (0.9.3, Punkt B).
+     * FESTLEGUNG AUFTRAGGEBER 05.12.2026, Wortlaut: „Statt einer zweiten Linie verstärken sie die
+     * erste, die in allen acht Lagen nicht durchgehend besetzt ist. Der Mechanismus ist vorhanden.
+     * Preis: keine Tiefe in der Abwehr, nur eine Linie.“
+     *
+     * Vorher (0.9.2): Ein Fahrzeug, das für die erste Linie zu spät einsatzbereit ist, wurde bei
+     * der Zuordnung übersprungen (Gatter `ready + lineMinLeadMin > line.minArrivalMin`). Kam eine
+     * Auffanglinie der zweiten Bereitschaftsstufe zustande, bekam es dort eine Aufgabe; sonst fiel
+     * es durch bis zum Grundschutz am Gerätehaus, zur Flankensicherung oder in den
+     * Bereitstellungsraum (Reserve) – und bei Überschreiten der Reserve-Obergrenze in
+     * „nicht benötigt“. Gemessen über die acht Testlagen (docs/assumptions.md): in fünf Lagen wird
+     * die zweite Stufe gar nicht erst versucht, in Lage 7 scheitert sie am Mindestabstand.
+     *
+     * Jetzt: Kommt KEINE Linie der zweiten Stufe zustande – gleich aus welchem Grund –, dürfen die
+     * zu späten Fahrzeuge die erste Linie auffüllen, solange sie nicht durchgehend besetzt ist.
+     * Platzzahl wie überall: Linienlänge / sectionPerVehicleM, gedeckelt auf maxVehiclesPerLine.
+     *
+     * KEINE Sicherheitsregel wird aufgeweicht. Aufgehoben ist nur die Mindest-Wirkzeit
+     * (lineMinLeadMin) – genau die Bedingung, die das Fahrzeug zum Nachrücker macht. Jede Zelle des
+     * Abschnitts geht durch dasselbe lineCellsOk(), gerechnet zum Zeitpunkt des Eintreffens dieses
+     * Fahrzeugs; der Standort geht durch dieselbe pickPosition()-Prüfung wie jeder andere.
+     * Die Fahrzeuge zählen in der Lückenrechnung NICHT als rechtzeitig besetzt (siehe unten).
+     */
+    const zweiteStufeDa = allLines.some((l) => l.secondStage);
+    const zuSpaetFuerErste = (v) => {
+      if (late.has(v.id)) return true;
+      const r = rdy.get(v.id);
+      return !!(allLines[0] && r && r.ready + (S.lineMinLeadMin || 0) > allLines[0].minArrivalMin);
+    };
+    const nachrueck = { moeglich: false, platz: 0, besetztVorher: 0, kandidaten: 0, zugeordnet: 0, zelleGesperrt: 0, letzterGrund: "" };
+    if ((S.lateReinforceFirstLine ?? true) && allLines.length && !zweiteStufeDa) {
+      const l0 = allLines[0];
+      const xy0 = lineXY(l0);
+      const halbM = (S.sectionPerVehicleM || 100) / 2;
+      /** Zellen des Linienabschnitts um (x, y) – Grundlage der Zellprüfung. */
+      const abschnittZellen = (x, y) => {
+        const c = (l0.cells || []).filter((i) => { const [cx, cy] = G.cellCenter(g, i); return Math.hypot(cx - x, cy - y) <= halbM; });
+        if (c.length) return c;
+        const k = G.cellOf(g, x, y);
+        return k >= 0 ? [k] : [];
+      };
+      const platz = Math.min(S.maxVehiclesPerLine, Math.max(1, Math.ceil(l0.lengthM / S.sectionPerVehicleM)));
+      let n = veh.filter((x) => x.lineId === l0.id && x.taskKind === "Riegel").length;
+      nachrueck.moeglich = true;
+      nachrueck.platz = platz;
+      nachrueck.besetztVorher = n;
+      nachrueck.kandidaten = pool.filter((v) => !supplyOnly(v) && zuSpaetFuerErste(v)).length;
+      while (n < platz && pool.some((v) => !supplyOnly(v) && zuSpaetFuerErste(v))) {
+        const [x, y] = pointAt(xy0, (n + 0.5) / (n + 1));
+        const cells = abschnittZellen(x, y);
+        if (!cells.length) break;
+        if (!assignTask({ task: "Nachrücker", line: l0, x, y, sections: platz, belegt: n, cells }, { optional: true, only: zuSpaetFuerErste, stat: nachrueck })) break;
+        n++; nachrueck.zugeordnet++;
+      }
+      if (nachrueck.kandidaten && !nachrueck.zugeordnet) {
+        notes.push(`Keine Verstärkung der ersten Linie durch zu späte Fahrzeuge: ${nachrueck.kandidaten} Fahrzeug(e) wären verfügbar, aber ${platz - nachrueck.besetztVorher <= 0 ? `${lineName(allLines, l0)} ist mit ${n} von ${platz} Plätzen bereits voll` : nachrueck.letzterGrund || "kein geeigneter Platz"}.`);
+      } else if (nachrueck.zugeordnet) {
+        notes.push(`${lineName(allLines, l0)}: ${nachrueck.zugeordnet} Nachrücker (Festlegung Auftraggeber 05.12.2026). Diese Fahrzeuge waren für die Linie zu spät, eine zweite Riegelstellung kam nicht zustande, und die Linie war nicht durchgehend besetzt (${nachrueck.besetztVorher} von ${platz} Plätzen). Sie treffen NACH der „möglich“-Front an der Linie ein und zählen in der Lückenrechnung nicht als rechtzeitig besetzt. Sicherheitsprüfung je Zelle und Standort unverändert.`);
+      }
+    } else if ((S.lateReinforceFirstLine ?? true) && allLines.length && zweiteStufeDa) {
+      notes.push("Zu späte Fahrzeuge gehen an die Auffanglinie der zweiten Bereitschaftsstufe; eine Verstärkung der ersten Linie durch sie findet deshalb nicht statt (0.9.3).");
+    }
+
     const flankLeft = pool.filter((v) => !supplyOnly(v)).length;
     if (flankLeft && (S.maxFlankVehicles || 0) > 0 && allLines.length) {
       const px = dirU[1], py = -dirU[0];
@@ -5976,7 +6145,12 @@ out center;`;
     // Abdeckung behaupten: die Lücke wird je Linie mit Zahlen gemeldet (Deckel und Fahrzeugmangel
     // getrennt), zusätzlich als Alarmzeile, wenn sie größer als ein Abschnitt ist.
     for (const l of allLines) {
-      const besetzt = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
+      const anLinie = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel");
+      // 0.9.3 Punkt B: Nachrücker treffen NACH der „möglich“-Front an der Linie ein. Sie stehen zwar
+      // auf der Linie, decken aber zum maßgeblichen Zeitpunkt nichts ab und werden deshalb in der
+      // Lückenrechnung NICHT mitgezählt – sonst würde eine Abdeckung behauptet, die es nicht gibt.
+      const nachzuegler = anLinie.filter((x) => x.spaet).length;
+      const besetzt = anLinie.length - nachzuegler;
       const gebraucht = Math.max(1, Math.ceil(l.lengthM / S.sectionPerVehicleM));
       const abgedeckt = besetzt * S.sectionPerVehicleM;
       if (abgedeckt + 1e-9 >= l.lengthM) continue;
@@ -5987,6 +6161,7 @@ out center;`;
         + `Lücke ca. ${luecke} m. Gebraucht würden ${gebraucht} Fahrzeuge`
         + `${gedeckelt ? `, die Obergrenze liegt bei ${S.maxVehiclesPerLine} je Linie (= ${S.maxVehiclesPerLine * S.sectionPerVehicleM} m)` : ""}`
         + `${besetzt < Math.min(gebraucht, S.maxVehiclesPerLine) ? `; zusätzlich fehlen rechtzeitig einsatzbereite Fahrzeuge (${besetzt} von ${Math.min(gebraucht, S.maxVehiclesPerLine)} Abschnitten besetzt)` : ""}. `
+        + `${nachzuegler ? `${nachzuegler} Nachrücker stehen zusätzlich auf der Linie, treffen aber erst NACH der Front ein und schließen die Lücke nicht rechtzeitig. ` : ""}`
         + "Die Lücke ist nicht abgedeckt: Lage vor Ort erkunden, Nachalarmierung/Überlandhilfe prüfen.";
       notes.push(txt);
       if (luecke >= S.sectionPerVehicleM) alerts.push(`ACHTUNG: ${txt}`);
@@ -6069,6 +6244,8 @@ out center;`;
     alerts.push(...gs.alerts);
     return {
       lines: allLines, vehicles: [...lockedVeh, ...veh], notes, alerts, stage, stageInfo, lineInfo, objects, demand: { tasks: tasks.length, unmet }, ctx,
+      // 0.9.3 Punkt B: Zahlen zur Verstärkung der ersten Linie durch zu späte Fahrzeuge
+      nachrueck: { ...nachrueck, zweiteStufe: zweiteStufeDa },
       grundschutz: gs.assignments,
       dispatch: { firePoint: [fLat, fLon], maxAnfahrtMin: maxAnf, estimates: est, readiness: rdy, teil: teil || null, noCoord: noCoord.map((v) => v.id), tooFar: tooFar.map((v) => v.id), late: Object.fromEntries(late), pflicht: [...pflicht], notNeeded: notNeeded.map((v) => v.id) },
     };
@@ -13807,6 +13984,197 @@ out center;`;
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 </script>
+<script>/* js/hover.js */
+/*
+ * js/hover.js — Hover-Fenster der Karte („Kartenauskunft“), Version 0.9.3, Punkt A.
+ *
+ * ANLASS (Nutzermeldung 05.12.2026): „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue
+ * Fenster, dieses ist aber oft durch andere Fenster verdeckt.“
+ *
+ * GEMESSENE URSACHE (Chromium, 1280 x 800, Lage mit 150 Fahrzeugen):
+ *   - Das Hover-Fenster ist ein Leaflet-Tooltip (.leaflet-tooltip) im Pane .leaflet-tooltip-pane
+ *     mit z-index 650.
+ *   - Dieses Pane liegt in .leaflet-map-pane. Leaflet setzt dort dauerhaft ein transform
+ *     (translate3d), und ein transform erzeugt einen eigenen Stapelkontext. Die z-index-Werte
+ *     ALLER Panes (Kacheln 200 … Popup 700) gelten deshalb nur INNERHALB der Karte; nach außen
+ *     tritt die gesamte Karte mit z-index 400 auf.
+ *   - Die Bedienfelder liegen im selben Stapelkontext wie .leaflet-map-pane, aber höher:
+ *     Legende 700, Werkzeugleiste 800 (1001 bei offener Trefferliste), Kartenhinweis 800,
+ *     Leaflet-Bedienelemente (Zoom, Maßstab, Windfeld .wb-wind) 1000, Modale Dialoge 2000.
+ *     Jedes dieser Felder überdeckt das Hover-Fenster.
+ *   - Zusätzlich: Leaflet setzt am Tooltip opacity 0.9 (Standardwert der Option) und
+ *     white-space: nowrap. Daher der halbtransparente Eindruck und Fenster von über 900 px
+ *     Breite, die in einem 840 px breiten Kartenfenster links und rechts hinausliefen
+ *     (gemessen: Fenster von x = −497 bis x = 442 bei Kartenfenster x = 0 bis 840).
+ *
+ * LÖSUNG: Ein EIGENES Fenster, das nicht in den Leaflet-Panes hängt, sondern direkt im
+ * Kartencontainer (#map, z-index auto). Es trägt z-index 1200 und liegt damit über allen Panes,
+ * über Legende, Werkzeugleiste und Windfeld, aber unter den modalen Dialogen (2000).
+ * Ein eigener Pane (map.createPane) würde NICHT genügen: er läge wieder in .leaflet-map-pane.
+ *
+ * Die Leaflet-Tooltips bleiben als einzige Quelle des Textes erhalten (bindTooltip, getTooltip,
+ * sticky, Inhalt). Dieses Modul fängt „tooltipopen“ ab, versteckt Leaflets eigenes Fenster und
+ * zeigt denselben Inhalt im eigenen Fenster an – mit eigener Positionsrechnung gegen die
+ * Bounding-Box des Kartencontainers.
+ *
+ * Dauerhafte Beschriftungen (permanent: true, z. B. die Rettungspunkt-Nummern) bleiben
+ * unberührt: sie sind Kartenbeschriftung, nicht Auskunft, und müssen mit der Karte wandern.
+ */
+(function (root) {
+  "use strict";
+
+  const PAD = 8;   // Mindestabstand zum Rand des Kartenfensters
+  const GAP = 12;  // Abstand zum Marker, zu dem das Fenster gehört
+
+  function rectOf(el) {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+  }
+  function clamp(v, lo, hi) { return hi < lo ? lo : Math.min(Math.max(v, lo), hi); }
+  function overlaps(a, b) { return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top; }
+
+  /**
+   * opt: { map, container? }
+   * Rückgabe: { el, open(html, anchor), close(), isOpen(), place(), destroy() }
+   */
+  function create(opt) {
+    const map = opt.map;
+    const host = opt.container || map.getContainer();
+    const doc = host.ownerDocument;
+
+    const box = doc.createElement("div");
+    box.className = "wb-hover";
+    // Der Inhalt steht vollständig auch in der Seitenleiste (Fahrzeugkarte, Hinweise). Das Fenster
+    // ist eine reine Maus-Auskunft und wird deshalb nicht zusätzlich vorgelesen.
+    box.setAttribute("aria-hidden", "true");
+    box.hidden = true;
+    host.appendChild(box);
+
+    let open = null;              // { tooltip, layer, sticky }
+    let ptr = null;               // letzte Zeigerposition in Fensterkoordinaten
+    let pending = false;
+
+    function onPointer(e) {
+      ptr = { x: e.clientX, y: e.clientY };
+      if (open && !pending) {
+        pending = true;
+        (root.requestAnimationFrame || ((f) => setTimeout(f, 16)))(() => { pending = false; if (open) place(); });
+      }
+    }
+    host.addEventListener("pointermove", onPointer, true);
+    host.addEventListener("mousemove", onPointer, true);
+
+    /**
+     * Bezugsfläche, neben die das Fenster gelegt wird. Für Marker ist das das Marker-Element
+     * selbst (damit Fahrzeug UND Mauszeiger frei bleiben), sonst die Zeigerposition.
+     * Flächen und Linien (sticky-Tooltips) haben absichtlich KEINE Elementfläche: ihr
+     * Begrenzungsrechteck umfasst die ganze Geometrie, das Fenster landete sonst weit weg.
+     */
+    function anchorRect() {
+      const l = open && open.layer;
+      if (l && l._icon && l._icon.getBoundingClientRect) {
+        const r = rectOf(l._icon);
+        if (r.width > 0 && r.height > 0) return r;
+      }
+      if (ptr) return { left: ptr.x - 3, top: ptr.y - 3, right: ptr.x + 3, bottom: ptr.y + 3, width: 6, height: 6 };
+      // programmatisch geöffnet (ohne Zeiger): Mittelpunkt des Tooltips
+      try {
+        const ll = open && open.tooltip && open.tooltip.getLatLng && open.tooltip.getLatLng();
+        if (ll) {
+          const p = map.latLngToContainerPoint(ll), m = rectOf(host);
+          return { left: m.left + p.x - 3, top: m.top + p.y - 3, right: m.left + p.x + 3, bottom: m.top + p.y + 3, width: 6, height: 6 };
+        }
+      } catch { /* ohne Position: Kartenmitte */ }
+      const m = rectOf(host);
+      const x = m.left + m.width / 2, y = m.top + m.height / 2;
+      return { left: x - 3, top: y - 3, right: x + 3, bottom: y + 3, width: 6, height: 6 };
+    }
+
+    /**
+     * Positionsrechnung gegen die Bounding-Box des Kartencontainers: vier Kandidaten
+     * (rechts, links, unten, oben), jeweils in die Karte hineingeschoben. Genommen wird der
+     * erste, der die Bezugsfläche (Marker + Zeiger) nicht überdeckt.
+     */
+    function place() {
+      if (!open) return;
+      const m = rectOf(host);
+      const a = anchorRect();
+      const w = box.offsetWidth, h = box.offsetHeight;
+      const minX = m.left + PAD, maxX = m.right - PAD - w;
+      const minY = m.top + PAD, maxY = m.bottom - PAD - h;
+      const cx = (a.left + a.right) / 2;
+      const cands = [
+        [a.right + GAP, a.top - 4],
+        [a.left - GAP - w, a.top - 4],
+        [cx - w / 2, a.bottom + GAP],
+        [cx - w / 2, a.top - GAP - h],
+      ];
+      let x = clamp(cands[0][0], minX, maxX), y = clamp(cands[0][1], minY, maxY);
+      for (const [x0, y0] of cands) {
+        const cxx = clamp(x0, minX, maxX), cyy = clamp(y0, minY, maxY);
+        if (!overlaps({ left: cxx, top: cyy, right: cxx + w, bottom: cyy + h }, a)) { x = cxx; y = cyy; break; }
+      }
+      box.style.left = `${Math.round(x - m.left)}px`;
+      box.style.top = `${Math.round(y - m.top)}px`;
+    }
+
+    function setContent(tt) {
+      box.textContent = "";
+      const el = tt && tt.getElement && tt.getElement();
+      if (el) { box.innerHTML = el.innerHTML; return; }
+      let c = tt && tt.getContent && tt.getContent();
+      if (typeof c === "function") c = c(open && open.layer);
+      if (c == null) return;
+      if (typeof c === "string") box.innerHTML = c;
+      else if (c.nodeType) box.appendChild(c.cloneNode(true));
+      else box.textContent = String(c);
+    }
+
+    function openFor(tt, layer) {
+      const el = tt.getElement && tt.getElement();
+      if (el) el.classList.add("wb-hover-src"); // Leaflets eigenes Fenster bleibt unsichtbar
+      open = { tooltip: tt, layer: layer || null, sticky: !!(tt.options && tt.options.sticky) };
+      setContent(tt);
+      box.hidden = false;
+      place();
+    }
+    function close() { open = null; box.hidden = true; box.textContent = ""; }
+
+    function onOpen(e) {
+      const tt = e && e.tooltip;
+      if (!tt || (tt.options && tt.options.permanent)) return;
+      const layer = tt._source || e.layer || e.propagatedFrom || null;
+      // Leaflet feuert „tooltipopen“ zweimal (einmal an der Karte, einmal weitergegeben vom Layer).
+      if (open && open.tooltip === tt) { if (layer && !open.layer) open.layer = layer; place(); return; }
+      openFor(tt, layer);
+    }
+    function onClose(e) { if (open && e && e.tooltip === open.tooltip) close(); }
+    function onMove() { if (open) place(); }
+
+    map.on("tooltipopen", onOpen);
+    map.on("tooltipclose", onClose);
+    map.on("move zoom viewreset resize", onMove);
+
+    return {
+      el: box,
+      isOpen() { return !!open; },
+      place,
+      close,
+      /** Nur für Prüfungen: Inhalt des offenen Fensters als Text. */
+      text() { return box.hidden ? "" : box.innerText; },
+      destroy() {
+        map.off("tooltipopen", onOpen); map.off("tooltipclose", onClose); map.off("move zoom viewreset resize", onMove);
+        host.removeEventListener("pointermove", onPointer, true);
+        host.removeEventListener("mousemove", onPointer, true);
+        if (box.parentNode) box.parentNode.removeChild(box);
+      },
+    };
+  }
+
+  root.WbHover = { create, PAD, GAP };
+})(window);
+
+</script>
 <script>/* js/app.js */
 /*
  * UI-Steuerung: Karte, Zeichnen, Wetter, OSM, Prognose, Vorschläge, Protokoll.
@@ -14066,6 +14434,14 @@ out center;`;
 
   // ---------------------------------------------------------------- Karte
   const map = L.map("map", { zoomControl: false, tap: true }).setView(S.poly ? centroid(S.poly) : CENTER, 14);
+  /*
+   * Hover-Fenster der Karte (0.9.3, Punkt A). Übernimmt ALLE nicht-dauerhaften Leaflet-Tooltips
+   * (Fahrzeuge, Wasser, Rückzugsflächen, Horizontlabel) und zeigt sie in einem eigenen Fenster
+   * über allen Panes und Bedienfeldern, mit eigener Positionsrechnung gegen den Kartenrand.
+   * Die Tooltips selbst bleiben bestehen (bindTooltip/getTooltip, sticky) – nur die Anzeige wandert.
+   * Begründung und gemessene z-index-Werte: js/hover.js.
+   */
+  const hover = WbHover.create({ map });
   const baseLayers = {};
   // URLs/Layer per GetCapabilities geprüft (21.11.2026): nw_dop_rgb, nw_dtk_col, nw_dgm-schummerung_pan; EPSG:3857 unterstützt.
   const linkNRW = '<a href="https://www.bezreg-koeln.nrw.de/geobasis-nrw" target="_blank" rel="noopener">Geobasis NRW</a>';
@@ -15518,7 +15894,7 @@ out center;`;
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
     return `<div class="${sub ? "sug-sub" : "sug"}${v.locked ? " locked" : ""}${v.moved ? " moved" : ""}" data-id="${esc(v.id)}">
-        <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
+        <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${v.spaet ? '<span class="flag nachr" title="Verstärkung: war für die Linie zu spät, eine zweite Linie kam nicht zustande. Trifft NACH der Front an der Linie ein.">Nachrücker</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
         ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
         <p>${esc(sub ? v.reason.replace(S.sug.stageInfo?.reason || "\u0000", "").trim() : v.reason)}</p>
@@ -15557,10 +15933,13 @@ out center;`;
       const worst = marks.find((m) => m && m.status === "kritisch") || marks.find((m) => m && m.status === "knapp") || null;
       const saCls = worst ? ` ${worst.cls}` : "";
       const saSym = worst ? `<span class="sa-mk" aria-hidden="true">${worst.sym}</span>` : "";
+      // 0.9.3 Punkt B: Kennwort „Nachrücker“ am Marker. Kurz, weil der Marker klein bleiben muss;
+      // der Rechenweg steht im Hover-Fenster und in der Fahrzeugkarte.
+      const nachrSym = '<span class="nachr-mk" title="Nachrücker: Verstärkung, trifft nach der Front an der Linie ein">Nachrücker</span>';
       if (gr.items.length === 1) {
         const v = gr.items[0];
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}</span>`, iconSize: null, iconAnchor: [30, 14] });
-        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
+        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}${v.spaet ? "<br><b>Nachrücker</b>: Verstärkung der ersten Linie, keine zweite Linie möglich; trifft nach der Front an der Linie ein" : ""}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
         icon = L.divIcon({ className: "", html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
@@ -15568,8 +15947,8 @@ out center;`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz</span>`, iconSize: null, iconAnchor: [18, 14] });
-        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")}): ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
+        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
+        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       }
       const mk = L.marker([gr.lat, gr.lon], { icon, draggable: true, keyboard: false }).addTo(vehLayer);
@@ -16997,6 +17376,8 @@ out center;`;
     waterInput,
     waterTab(on) { onWaterTab(on !== false); },
     safearea() { return S.sa; },
+    /** Hover-Fenster der Karte (0.9.3 Punkt A) – für die Prüfung von Lage und Stapelfolge. */
+    hover() { return hover; },
     wind() { return S.windCtl; },
     windOverride() { return S.windOv; },
     setWindOverride(ov) { S.windOv = ov || Windrose.emptyOverride(); if (S.windCtl) S.windCtl.set(S.windOv); renderWx(); },

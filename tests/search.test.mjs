@@ -393,8 +393,9 @@ const readText = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 
 test("Einbindung: Loader (index.html) lädt Suche mit ?v=Version, Markup vorhanden, alle Pfade relativ", () => {
   const html = readText("index.html");
-  const js = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]);
-  const css = JSON.parse(html.match(/window\.WB_CSS = (\[[^\]]+\])/)[1]);
+  // Seit 0.9.3 steht die Dateiliste als JSON-Datenblock in index.html (CSP ohne 'unsafe-inline').
+  const man = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]);
+  const js = man.js, css = man.css;
   assert.ok(css.includes("css/search.css"), css.join(","));
   assert.ok(js.includes("js/search.js") && js.includes("js/search-ui.js"), js.join(","));
   assert.ok(js.indexOf("js/search.js") < js.indexOf("js/search-ui.js"), "search.js vor search-ui.js");

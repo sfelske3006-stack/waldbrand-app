@@ -3089,6 +3089,63 @@ try {
   check("0.9.3 (A) Hover-Fenster", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.3 (C) Content-Security-Policy
+// Gemessen wird gegen die ECHTE Seite: securitypolicyviolation-Ereignisse werden gesammelt, bevor
+// die Seite lädt. Die externen Dienste sind in diesem Test ohnehin gesperrt (route.abort) – die
+// Richtlinie wird deshalb über drei Wege geprüft: (1) kein Verstoß im vollen Durchlauf,
+// (2) data:-Bilder (Brennstoffkarte) werden angezeigt, (3) Gegenprobe mit einem NICHT erlaubten
+// Host, der blockiert werden MUSS (sonst wäre „kein Verstoß“ nur die Abwesenheit einer Richtlinie).
+try {
+  const pgC = await newPage();
+  await pgC.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push({ d: e.effectiveDirective || e.violatedDirective, b: String(e.blockedURI).slice(0, 80) }));
+  });
+  await ack(pgC);
+  const meta = await pgC.getAttribute('meta[http-equiv="Content-Security-Policy"]', "content");
+  const dir = {};
+  for (const t of (meta || "").split(";")) { const p = t.trim().split(/\s+/); if (p[0]) dir[p[0]] = p.slice(1); }
+  check("0.9.3 (C): Richtlinie im meta-Element, script-src ohne 'unsafe-inline' und ohne eval",
+    !!meta && dir["script-src"].join(" ") === "'self'" && !/unsafe-eval/.test(meta) && !("frame-ancestors" in dir),
+    `script-src ${(dir["script-src"] || []).join(" ")}`);
+  await pgC.evaluate(() => window.__wb.demReady());
+  await pgC.evaluate(() => window.__wb.setPolygon([[50.84, 7.32], [50.845, 7.325], [50.84, 7.33], [50.836, 7.325]]));
+  await pgC.click("#btn-wx-sample");
+  await pgC.selectOption("#sel-fuel", "nadelwald");
+  await pgC.click("#btn-run");
+  await pgC.waitForSelector("#results table", { timeout: 60000 });
+  await pgC.check("#chk-fuelmap");
+  await pgC.waitForSelector(".wb-overlay", { timeout: 15000 });
+  const bild = await pgC.getAttribute(".wb-overlay", "src");
+  check("0.9.3 (C): data:-Bilder bleiben erlaubt (Brennstoffkarte als Canvas-Bild)", /^data:image\//.test(bild || ""), (bild || "").slice(0, 24));
+  const csp1 = await pgC.evaluate(() => window.__csp);
+  check("0.9.3 (C): kein CSP-Verstoß beim vollen Durchlauf (Laden, Prognose, Karte)", csp1.length === 0, JSON.stringify(csp1.slice(0, 3)));
+  // Gegenprobe: Host, der NICHT in connect-src steht (die Konsolenmeldung dazu ist gewollt)
+  const fremd = await pgC.evaluate(() => fetch("https://example.org/").then((r) => "HTTP " + r.status).catch((e) => "FEHLER"));
+  const csp2 = await pgC.evaluate(() => window.__csp);
+  check("0.9.3 (C): Gegenprobe – nicht erlaubter Host wird von der Richtlinie blockiert",
+    fremd === "FEHLER" && csp2.length === 1 && csp2[0].d === "connect-src", `${fremd}, ${JSON.stringify(csp2)}`);
+  await pgC.context().close();
+
+  // Einzeldatei-Vorschau: alle Skripte stehen inline, erlaubt sind nur ihre sha256-Hashes.
+  const pgV = await newPage();
+  await pgV.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener("securitypolicyviolation", (e) => window.__csp.push({ d: e.effectiveDirective || e.violatedDirective, b: String(e.blockedURI).slice(0, 80) }));
+  });
+  await pgV.goto("http://localhost:8099/dist/vorschau.html", { waitUntil: "load" });
+  const vMeta = await pgV.getAttribute('meta[http-equiv="Content-Security-Policy"]', "content");
+  const vDir = Object.fromEntries((vMeta || "").split(";").map((t) => t.trim().split(/\s+/)).filter((p) => p[0]).map((p) => [p[0], p.slice(1)]));
+  const vLauft = await pgV.evaluate(() => !!window.__wb && !!window.L && typeof window.Suggest === "object");
+  const vCsp = await pgV.evaluate(() => window.__csp);
+  check("0.9.3 (C): Vorschau läuft unter einer Richtlinie, die nur ihre eigenen Inline-Skripte erlaubt (sha256)",
+    vLauft && vCsp.length === 0 && (vDir["script-src"] || []).every((s) => /^'sha256-/.test(s)) && (vDir["script-src"] || []).length > 20,
+    `${(vDir["script-src"] || []).length} Hashes, Verstöße ${vCsp.length}, Module geladen ${vLauft}`);
+  await pgV.context().close();
+} catch (e) {
+  check("0.9.3 (C) Content-Security-Policy", false, e.message);
+}
+
 // ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)
 // 1) Fremddaten in Tooltips: ein bösartiger Name in einer IMPORTIERTEN Fahrzeugdatei und eine
 //    bösartige id in einer SYNTHETISCHEN Overpass-Antwort dürfen kein Element erzeugen.
@@ -3184,7 +3241,9 @@ try {
   check("0.9.2 Sicherheitsbefunde", false, e.message);
 }
 
-const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR/.test(t));
+// Die CSP-Meldungen stammen aus der GEWOLLTEN Gegenprobe in Abschnitt 0.9.3 (C): ein nicht
+// erlaubter Host muss blockiert werden, und genau das meldet der Browser in der Konsole.
+const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR|Content Security Policy|Refused to connect/.test(t));
 const other = consoleErrors.filter((t) => !explainable.includes(t));
 check("Keine Konsolenfehler außer blockierten externen Abrufen", other.length === 0, other.slice(0, 3).join(" | "));
 console.log(`Blockierte externe Hosts im Test: ${[...blocked].join(", ") || "keine"}`);

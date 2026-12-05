@@ -1619,3 +1619,121 @@ nichts. In den Lagen 1, 3, 4 und 5 gibt es ueberhaupt keine zu spaeten Fahrzeuge
 mit echten Overpass-Daten kann das Bild anders aussehen. Der fachliche Preis der Entscheidung –
 keine Tiefe in der Abwehr, faellt die Linie, faellt sie ganz – ist vom Auftraggeber ausdruecklich in
 Kauf genommen und steht hier als Annahme, nicht als Beleg.
+
+## C: Content-Security-Policy – gemessen, formuliert, gegen die echte Seite geprueft
+
+GitHub Pages sendet keine eigenen Kopfzeilen, deshalb steht die Richtlinie als
+`<meta http-equiv="Content-Security-Policy">` in `index.html` (vor dem Loader, sonst gilt sie fuer
+ihn nicht) und – vom Bauwerkzeug erzeugt – in `dist/vorschau.html`.
+
+**Richtlinie der App (`index.html`):**
+
+```
+default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: https://www.wms.nrw.de https://tile.openstreetmap.org https://tile.googleapis.com;
+connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com
+            https://overpass-api.de https://nominatim.openstreetmap.org https://tile.googleapis.com;
+font-src 'self'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none';
+manifest-src 'self'; base-uri 'self'; form-action 'none'
+```
+
+**Messungen vor der Formulierung** (nicht geraten, Stand 05.12.2026):
+
+| Frage | Gemessen | Folge fuer die Richtlinie |
+|---|---|---|
+| Inline-Skripte in `index.html` | 3 (Loader im `<head>`, Versionsnummer in der Kopfzeile, Modulliste am Ende von `<body>`) | ausgelagert nach `loader.js` → `script-src 'self'` **ohne** `'unsafe-inline'` |
+| `<style>`-Bloecke, `cssText`, `insertRule` | 0 / 0 / 0 | `style-src` braucht kein `'unsafe-inline'` *dafuer* |
+| `style="…"`-Attribute | 2 in `index.html`, 13 in erzeugtem HTML (Fuellstandsbalken, Pfeilwinkel, Spaltenbreiten) | `style-src 'unsafe-inline'` noetig (CSP3 `style-src-attr` faellt auf `style-src` zurueck) |
+| Leaflet und Inline-Stile | Leaflet positioniert Panes ueber die CSSOM (`el.style.transform`) | von `style-src` **nicht** betroffen – Leaflet ist nicht der Grund |
+| `data:`-Bilder | 2 Stellen: Offline-Schummerung (`js/app.js`, `toDataURL()` → `.wb-shade`) und Brennstoffkarte (`.wb-overlay`) | `img-src data:` **zwingend**, sonst fehlen diese Ebenen |
+| Web Worker, `eval`, `<iframe>`, `<form>`, `@font-face`, `@import`, Ereignis-Attribute (`onclick=`) | 0 | `worker-src/frame-src/form-action/object-src 'none'`, kein `'unsafe-eval'`, kein `'unsafe-hashes'` |
+| genutzte Fremd-Hosts | `www.wms.nrw.de` (DOP, DTK, Schummerung), `tile.openstreetmap.org`, `tile.googleapis.com` (nur mit Key), `api.open-meteo.com`, `archive-api.open-meteo.com`, `overpass-api.de`, `nominatim.openstreetmap.org` | je nach Zweck in `img-src` bzw. `connect-src` |
+
+**Entscheidung zu den Inline-Skripten (die eigentliche Frage des Auftrags):** `'unsafe-inline'` haette
+die Richtlinie an der Stelle entwertet, an der sie in dieser App ueberhaupt etwas nuetzt. Fremddaten
+kommen hier aus dem Fahrzeugimport, aus Overpass und aus der Suche und werden mit `esc()` in
+`innerHTML` geschrieben. Ein per `innerHTML` eingefuegtes `<script>` fuehrt der Browser ohnehin nicht
+aus; ein `<img onerror="…">` dagegen schon – und genau das verhindert `script-src 'self'`.
+Deshalb der **saubere Weg**: der Loader steht jetzt in `loader.js`, `index.html` enthaelt **kein**
+ausfuehrbares Skript mehr (im Test geprueft). Die beiden Dinge, die bisher im Inline-Skript standen,
+wurden dabei umgebaut:
+
+- **Dateiliste** → JSON-Datenblock `<script type="application/json" id="wb-manifest">` in
+  `index.html`. Ein Datenblock wird nicht ausgefuehrt, die CSP betrifft ihn nicht; die Liste bleibt
+  damit dort, wo sie hingehoert (eine Datei, ein Blick), und `tests/model.test.mjs` prueft sie weiter.
+- **Versionsnummer** → im `src` des Loaders (`loader.js?v=0.9.3-prototyp`, von dort gelesen) und
+  zusaetzlich als sichtbarer Text in der Kopfzeile. Beides prueft der Test gegen `js/params.js` und
+  `package.json`. Der Loader wird dadurch mitversioniert; eine veraltete, zwischengespeicherte
+  Dateiliste kann also keine neuen Module uebersehen.
+- **Reihenfolge der Module**: `loader.js` steht im `<head>` und schreibt die Modul-Skripte mit
+  `defer`. Sie laufen damit in Dokumentreihenfolge **nach** dem Parsen – fachlich dasselbe wie
+  vorher am Ende von `<body>`, nur mit vollstaendig geparster Seite. Im E2E-Lauf (227 Pruefungen)
+  keine Abweichung.
+
+**Nonces und Hashes in `index.html`** waeren moeglich, aber hier eine Falle: Der Hash eines
+Inline-Skripts, das die Versionsnummer enthaelt, aendert sich mit **jeder** Version. Wer die Version
+anhebt und den Hash vergisst, verliert die **ganze** App (der Browser verwirft alle Skripte), und
+zwar lautlos. Ein Nonce setzt einen Server voraus, den GitHub Pages nicht bietet.
+
+**Einzeldatei-Vorschau (`dist/vorschau.html`):** Hier stehen alle Skripte zwangsläufig inline.
+`'unsafe-inline'` waere die Aufgabe des Schutzes, deshalb berechnet `tools/build-artifact.mjs` je
+Inline-Block einen **sha256-Hash** und schreibt ihn in die Richtlinie (gemessen: 32 Bloecke,
+32 Hashes). Der Browser fuehrt genau diese Bloecke aus und sonst keinen. Preis: Wer die erzeugte
+Datei von Hand aendert, macht sie unbrauchbar – deshalb prueft `tests/model.test.mjs` die Hashes
+gegen den Dateiinhalt, eine Abweichung fliegt im Test auf und nicht erst im Browser. Die Datei
+beginnt jetzt mit `<meta charset="utf-8">`: ohne feste Kodierung decodiert ein Server mit anderer
+Vorgabe die Umlaute anders, die Hashes passen dann nicht mehr. `frame-ancestors` fehlt auch hier.
+
+**Pruefung gegen die echte Seite (Playwright, Chromium, 05.12.2026).** Gesammelt wurden
+`securitypolicyviolation`-Ereignisse (vor dem Laden registriert) und alle Konsolenmeldungen vom Typ
+`error`/`warning`. Die Fremddienste wurden mit Attrappen beantwortet – was die CSP blockt, erreicht
+den Attrappen-Handler nie, jede beantwortete Anfrage ist also der Beleg, dass der Host erlaubt ist.
+
+```
+### Ziel /                              ### Ziel /dist/vorschau.html
+Modellgrenzen bestaetigt        OK      Modellgrenzen bestaetigt        OK
+App geladen (window.__wb)       OK      App geladen (window.__wb)       OK
+Wetterabruf Open-Meteo          OK      Wetterabruf Open-Meteo          OK
+OSM-Abruf Overpass              OK      OSM-Abruf Overpass              OK
+Vorgeschichte (Open-Meteo)      OK      Vorgeschichte (Open-Meteo)      OK
+Kachelebene OpenStreetMap       OK      Kachelebene OpenStreetMap       OK
+Schummerung (WMS online)        OK      Schummerung (WMS online)        OK
+Prognose gerechnet              OK      Prognose gerechnet              OK
+Brennstoffkarte (data:-Bild)    OK      Brennstoffkarte (data:-Bild)    OK
+Offline-Schummerung (data:)     OK      Offline-Schummerung   kein DGM eingebettet (auch vor 0.9.3)
+Suche: Offline-Index            OK      Suche: Index 404 (Einzeldatei hat kein data/, auch vor 0.9.3)
+Suche online (Nominatim)        OK
+CSP-Verstoesse: 0                       CSP-Verstoesse: 0
+Konsole error/warning: 0                Konsole error/warning: 1 (der 404 der Suche)
+Hosts beantwortet: www.wms.nrw.de, tile.openstreetmap.org, api.open-meteo.com,
+                   overpass-api.de, nominatim.openstreetmap.org, archive-api.open-meteo.com
+Gegenprobe archive-api.open-meteo.com (erlaubt):      HTTP 200
+Gegenprobe example.org (nicht erlaubt):               FEHLER Failed to fetch
+   -> securitypolicyviolation {directive: "connect-src", blocked: "https://example.org/"}
+```
+
+Die Gegenprobe ist der Beleg, dass „0 Verstoesse“ nicht einfach die Abwesenheit einer Richtlinie
+ist: Ein Host, der nicht in `connect-src` steht, wird blockiert und gemeldet. Dieselben vier
+Pruefungen laufen jetzt im E2E-Test (`tests/e2e.mjs`, Abschnitt „0.9.3 (C)“).
+
+**Offen / Grenzen – ehrlich benannt:**
+
+- **`frame-ancestors` ist ueber GitHub Pages nicht moeglich.** In einem `meta`-Element wird die
+  Direktive ignoriert, und eigene Kopfzeilen kann man auf GitHub Pages nicht setzen. Die App kann
+  also weiterhin in eine fremde Seite eingebettet werden (Clickjacking). Das braucht einen eigenen
+  Server oder ein CDN vor der Seite; `X-Frame-Options` hat dasselbe Problem (nur als Kopfzeile wirksam).
+- **`style-src 'unsafe-inline'` bleibt.** Die 15 gemessenen `style`-Attribute tragen berechnete
+  Werte (Fuellstand, Winkel). Sie liessen sich mit CSS-Variablen verschieben – Aufwand und
+  Fehlerrisiko stehen gegen einen geringen Gewinn, denn ohne `script-src 'unsafe-inline'` ist aus
+  einem Stilangriff kein Codeangriff mehr zu machen. Nicht erledigt, bewusst.
+- **`report-uri`/`report-to` fehlt** (kein Server, der Berichte annimmt): Verstoesse im Einsatz
+  sieht nur, wer die Browserkonsole aufmacht.
+- **`archive-api.open-meteo.com` ist in der Oberflaeche nicht erreichbar** (erst ab mehr als 92
+  Tagen Vorgeschichte, die Auswahl bietet 30–60). Der Host steht trotzdem in `connect-src`, weil
+  `js/fuelhistory-params.js` ihn vorsieht; geprueft wurde er nur ueber den direkten Abruf oben,
+  nicht ueber die Bedienung.
+- **`tile.googleapis.com`** steht in der Richtlinie, wurde aber **nicht gemessen** – es gibt keinen
+  Google-Key in `config.js`. Ohne den Eintrag waere die Ebene mit Key stumm blockiert.
+- Gemessen wurde nur **Chromium** (die Umgebung hat keinen zweiten Browser). Firefox und Safari
+  setzen dieselben Direktiven um; `style-src-attr` wird nicht benutzt, gerade weil aeltere Browser
+  es ignorieren und dann auf `style-src` zurueckfallen wuerden.

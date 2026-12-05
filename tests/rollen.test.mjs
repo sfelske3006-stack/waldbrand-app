@@ -421,7 +421,8 @@ test("data/fahrzeuge.json: Anzeigefelder sind groß geschrieben, Kennungen bleib
 
 test("Loader: js/rollen.js ist in index.html eingehängt (vor js/app.js)", () => {
   const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
-  const js = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]);
+  // Seit 0.9.3 steht die Dateiliste als JSON-Datenblock in index.html (CSP ohne 'unsafe-inline').
+  const js = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]).js;
   assert.ok(js.includes("js/rollen.js"), "js/rollen.js fehlt im Loader");
   assert.ok(js.indexOf("js/rollen.js") < js.indexOf("js/app.js"), "js/rollen.js muss vor js/app.js geladen werden");
   const src = fs.readFileSync(path.join(ROOT, "js/rollen.js"), "utf8");

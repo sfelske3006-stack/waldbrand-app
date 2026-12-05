@@ -16,6 +16,7 @@
 // Aufruf: node tools/build-artifact.mjs          (ohne Geländemodell: Vorschau rechnet ohne Hang, mit Warnung)
 //        node tools/build-artifact.mjs --dgm    (bettet data/dgm25.* als Base64 ein, ca. +1,8 MB)
 import fs from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,14 +29,28 @@ let leafletCss = rd("vendor/leaflet/leaflet.css").replace(/url\(images\/([\w-]+\
   return `url(data:image/png;base64,${b64})`;
 });
 const leafletJs = rd("vendor/leaflet/leaflet.js").replace(/<\/script/gi, "<\\/script");
-// eigene Stylesheets zentral aus dem Loader (css/app.css, css/search.css, …)
-const appCss = JSON.parse(html.match(/window\.WB_CSS = (\[[^\]]+\])/)[1]).filter((f) => !f.startsWith("vendor/")).map((f) => `/* ${f} */\n${rd(f)}`).join("\n");
+// Dateiliste und Version zentral aus index.html (seit 0.9.3: JSON-Datenblock + loader.js?v=…)
+const man = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]);
+const version = html.match(/<script src="loader\.js\?v=([^"]+)"><\/script>/)[1];
+// eigene Stylesheets zentral aus dem Manifest (css/app.css, css/search.css, …)
+const appCss = man.css.filter((f) => !f.startsWith("vendor/")).map((f) => `/* ${f} */\n${rd(f)}`).join("\n");
 const body = html.slice(html.indexOf("<body>") + 6, html.indexOf("<!--WB-SCRIPTS-->"));
-// Dateiliste und Version zentral aus dem Loader in index.html
-const version = html.match(/window\.WB_VERSION = "([^"]+)"/)[1];
-const jsList = JSON.parse(html.match(/window\.WB_JS = (\[[^\]]+\])/)[1]).filter((f) => !f.startsWith("vendor/"));
-const scripts = jsList
-  .map((f) => `<script>/* ${f} */\n${rd(f).replace(/<\/script/gi, "<\\/script")}\n</script>`).join("\n");
+const jsList = man.js.filter((f) => !f.startsWith("vendor/"));
+/*
+ * Content-Security-Policy der Einzeldatei (0.9.3, Punkt C).
+ * Die Vorschau ist EINE Datei – alle Skripte stehen zwangsläufig inline. 'unsafe-inline' wäre
+ * hier also kein Zugeständnis an den Loader, sondern die Aufgabe des Schutzes. Stattdessen
+ * berechnet dieses Werkzeug je Inline-Skript einen sha256-Hash und schreibt ihn in die Richtlinie:
+ * Der Browser führt genau diese Blöcke aus und sonst keinen. Preis: Wer die erzeugte Datei von
+ * Hand ändert, macht sie unbrauchbar (der Browser verwirft alle Skripte). Deshalb prüft
+ * tests/model.test.mjs die Hashes gegen den Inhalt der Datei – eine Abweichung fällt im Test auf
+ * und nicht erst im Browser. Ereignis-Attribute (onclick=…) gibt es in index.html nicht
+ * (gemessen), 'unsafe-hashes' ist deshalb nicht nötig.
+ * Die Datei beginnt mit <meta charset="utf-8">: ohne feste Kodierung decodiert ein Server mit
+ * anderer Vorgabe die Umlaute anders, die Hashes passen dann nicht mehr und die Seite bleibt leer.
+ */
+const blocks = [];
+const sc = (code) => { blocks.push(code); return `<script>${code}</script>`; };
 const vehicles = JSON.parse(rd("data/fahrzeuge.json"));
 const grenzen = fs.existsSync(path.join(root, "data/gemeindeteile.json")) ? rd("data/gemeindeteile.json").trim() : "null";
 const withDgm = process.argv.includes("--dgm") && fs.existsSync(path.join(root, "data/dgm25.bin"));
@@ -43,21 +58,39 @@ const dgmInline = withDgm
   ? `window.__INLINE_DGM = { meta: ${rd("data/dgm25.json").trim()}, b64: "${fs.readFileSync(path.join(root, "data/dgm25.bin")).toString("base64")}" };\n`
   : "";
 
-const out = `<title>Waldbrand-Lagebild NKS</title>
+// Reihenfolge wie in der App: Version/Pfadhilfe, Leaflet, eingebettete Daten, dann die Module.
+const head = sc(`window.WB_VERSION = ${JSON.stringify(version)}; window.WB_ASSET = function (p) { return p; };`);
+const leaflet = sc(`/* vendor/leaflet/leaflet.js (Leaflet 1.9.4, BSD-2-Clause, siehe vendor/leaflet/LICENSE) */
+${leafletJs}
+`);
+const daten = sc(`
+window.__ARTIFACT_MODE = true;
+window.__INLINE_FAHRZEUGE = ${JSON.stringify(vehicles)};
+window.__INLINE_GEMEINDETEILE = ${grenzen};
+${dgmInline}`);
+const scripts = jsList.map((f) => sc(`/* ${f} */\n${rd(f).replace(/<\/script/gi, "<\\/script")}\n`)).join("\n");
+const hashes = blocks.map((c) => `'sha256-${crypto.createHash("sha256").update(c, "utf8").digest("base64")}'`).join(" ");
+const csp = [
+  "default-src 'self'",
+  `script-src ${hashes}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://www.wms.nrw.de https://tile.openstreetmap.org https://tile.googleapis.com",
+  "connect-src 'self' https://api.open-meteo.com https://archive-api.open-meteo.com https://overpass-api.de https://nominatim.openstreetmap.org https://tile.googleapis.com",
+  "font-src 'self'", "media-src 'none'", "object-src 'none'", "frame-src 'none'", "worker-src 'none'",
+  "base-uri 'self'", "form-action 'none'",
+].join("; ");
+
+const out = `<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<title>Waldbrand-Lagebild NKS</title>
 <style>
 ${leafletCss}
 ${appCss}
 </style>
-<script>window.WB_VERSION = ${JSON.stringify(version)}; window.WB_ASSET = function (p) { return p; };</script>
+${head}
 ${body}
-<script>/* vendor/leaflet/leaflet.js (Leaflet 1.9.4, BSD-2-Clause, siehe vendor/leaflet/LICENSE) */
-${leafletJs}
-</script>
-<script>
-window.__ARTIFACT_MODE = true;
-window.__INLINE_FAHRZEUGE = ${JSON.stringify(vehicles)};
-window.__INLINE_GEMEINDETEILE = ${grenzen};
-${dgmInline}</script>
+${leaflet}
+${daten}
 ${scripts}
 `;
 fs.mkdirSync(path.join(root, "dist"), { recursive: true });
