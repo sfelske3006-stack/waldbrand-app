@@ -129,6 +129,16 @@
 
   // ------------------------------------------------------------------ Import / Normalisierung
   const pick = (o, keys) => { for (const k of keys) if (o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k]; return undefined; };
+  /*
+   * 0.9.4 (C): Bis 0.9.3 machte num() aus einer unbrauchbaren Koordinate („abc“, [1,2], {}) still
+   * null. Die Eingangsprüfung (js/validate.js) sah dann nur „fehlt“ und konnte nichts melden.
+   * Jetzt bleibt ein unbrauchbarer Wert unverändert stehen; WbValidate meldet ihn und verwirft ihn.
+   * hasCoord() bleibt dabei sicher: num() eines solchen Werts ist weiterhin null.
+   */
+  // Nur echte Zahlen und Zeichenketten werden umgerechnet: Number([]) und Number(false) wären 0,
+  // also eine „gültige“ Koordinate im Golf von Guinea.
+  const numOderRoh = (x) => (x === undefined || x === null || x === "" ? null
+    : (typeof x === "number" || typeof x === "string") && num(x) !== null ? num(x) : x);
   const asList = (x) => (x === undefined || x === null || x === "" ? [] : Array.isArray(x) ? x.map(String) : [String(x)]);
 
   function normStation(s) {
@@ -142,7 +152,7 @@
       kommune: pick(s, ["kommune", "gemeinde", "stadt"]) ?? null,
       einheit: pick(s, ["einheit", "loeschzug", "loescheinheit", "unit"]) ?? null,
       adresse: pick(s, ["adresse", "address", "anschrift"]) ?? "",
-      lat: num(lat), lon: num(lon),
+      lat: numOderRoh(lat), lon: numOderRoh(lon),
       quelle: pick(s, ["quelle", "source", "url", "adresse_quelle"]) ?? null,
       quellentyp: pick(s, ["quellentyp", "quelle_typ", "source_type"]) ?? null,
       annahmen: asList(pick(s, ["annahmen", "assumptions"])),
@@ -166,8 +176,8 @@
       quellentyp: pick(v, ["quellentyp", "quelle_typ", "source_type"]) ?? null,
       annahmen: asList(pick(v, ["annahmen", "assumptions"])),
     };
-    if (lat !== undefined) out.lat = num(lat);
-    if (lon !== undefined) out.lon = num(lon);
+    if (lat !== undefined) out.lat = numOderRoh(lat);
+    if (lon !== undefined) out.lon = numOderRoh(lon);
     if (out.wache !== null) out.wache = String(out.wache);
     out.id = pick(v, ["id", "fahrzeug_id"]);
     if (out.id === undefined) out._autoId = k;

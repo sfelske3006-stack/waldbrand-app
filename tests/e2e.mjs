@@ -3293,6 +3293,88 @@ try {
   check("0.9.3 (D) Eingangsprüfung", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.4 (C) Gespeicherte Liste läuft durch die Eingangsprüfung
+// Präparierte Liste im localStorage (wie von einer Version vor 0.9.3 gespeichert): Fremdfeld,
+// Fahrzeug mit spitzen Klammern, Wache mit unmöglicher Koordinate. Erwartung: Start blockiert
+// nicht, Fremdfeld und vergiftetes Fahrzeug sind weg, das Fahrzeug der kaputten Wache wird nicht
+// eingeplant, ein Hinweis ist sichtbar, die bereinigte Liste wird zurückgeschrieben.
+try {
+  const pgL = await newPage();
+  await pgL.clock.setFixedTime(new Date("2026-12-05T07:00:00Z"));
+  const latL = 50.8045, lonL = 7.3405;
+  const liste = {
+    wachen: [
+      { id: "wn", name: "Teststandort nah (synthetisch)", kommune: "Testkommune", lat: latL - 0.018, lon: lonL - 0.02, typ: "FF", fremdwache: "x" },
+      { id: "wk", name: "Teststandort kaputt (synthetisch)", kommune: "Testkommune", lat: 9999, lon: lonL, typ: "FF" },
+    ],
+    fahrzeuge: [
+      { id: "n1", typ: "HLF 20", bezeichnung: "HLF n1 (synthetisch)", wache: "wn", loeschfahrzeug: true, tank_l: 1600, fremdspalte: "egal" },
+      { id: "n2", typ: "LF 20", bezeichnung: "LF n2 (synthetisch)", wache: "wn", loeschfahrzeug: true, tank_l: 2000 },
+      { id: "k1", typ: "HLF 20", bezeichnung: "HLF k1 (synthetisch)", wache: "wk", loeschfahrzeug: true, tank_l: 1600 },
+      { id: "x1", typ: "LF 10", bezeichnung: '<img src=x onerror="window.__xssL=1">', wache: "wn" },
+    ],
+  };
+  await pgL.addInitScript((d) => {
+    try { if (!sessionStorage.getItem("__c094")) { localStorage.setItem("wb_vehicles", d); sessionStorage.setItem("__c094", "1"); } } catch { /* */ }
+  }, JSON.stringify(liste));
+  await ack(pgL);
+  await pgL.evaluate(() => window.__wb.demReady());
+  const geladen = await pgL.evaluate(() => {
+    const st = window.__wb.state;
+    let gesp = null; try { gesp = JSON.parse(localStorage.getItem("wb_vehicles")); } catch { /* */ }
+    return {
+      ids: st.vehicles.map((v) => v.id),
+      felderN1: Object.keys(st.vehicles.find((v) => v.id === "n1") || {}),
+      wk: st.stations.find((s) => s.id === "wk") || null,
+      wnFremd: (st.stations.find((s) => s.id === "wn") || {}).fremdwache,
+      text: document.getElementById("veh-errors").innerText,
+      xss: !!window.__xssL, img: document.querySelectorAll("#veh-errors img, #veh-table img").length,
+      gespIds: gesp ? gesp.fahrzeuge.map((v) => v.id) : null,
+      gespFremd: gesp ? gesp.fahrzeuge.some((v) => "fremdspalte" in v) : null,
+      proto: [...document.querySelectorAll("#proto-list .pe b")].some((b) => /fahrzeugliste_geladen/.test(b.textContent)),
+    };
+  });
+  check("0.9.4 (C): gespeicherte Liste – Fremdfelder und vergiftetes Fahrzeug fallen weg, Start blockiert nicht",
+    geladen.ids.join(",") === "n1,n2,k1" && !geladen.felderN1.includes("fremdspalte") && geladen.wnFremd === undefined && !geladen.xss && geladen.img === 0,
+    `Fahrzeuge ${geladen.ids.join(",")}, n1-Felder ${geladen.felderN1.length}`);
+  check("0.9.4 (C): kaputte Wachenkoordinate verworfen, Hinweis sichtbar (auch „nicht eingeplant“), Protokolleintrag",
+    geladen.wk && geladen.wk.lat == null && geladen.wk.lon == null && /^Offen: Koordinate beim Import verworfen/.test(geladen.wk.koordinate_status || "")
+      && /Gespeicherte Fahrzeugliste geprüft/.test(geladen.text) && /fremdspalte/.test(geladen.text) && /nicht eingeplant/.test(geladen.text) && /HLF k1/.test(geladen.text) && geladen.proto,
+    geladen.text.replace(/\s+/g, " ").slice(0, 160));
+  check("0.9.4 (C): bereinigte Liste wird zurückgeschrieben (kein Fremdfeld mehr im Speicher)",
+    geladen.gespIds && geladen.gespIds.join(",") === "n1,n2,k1" && geladen.gespFremd === false, String(geladen.gespIds));
+
+  const rN = 60;
+  const ptsL = Array.from({ length: 12 }, (_, k) => [latL + (rN / 111195) * Math.cos((k / 12) * 2 * Math.PI), lonL + (rN / (111195 * Math.cos((latL * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  await pgL.evaluate((p) => window.__wb.setPolygon(p), ptsL);
+  await pgL.click("#tab-lage");
+  await pgL.click("#btn-wx-sample");
+  await pgL.click("#btn-run");
+  await pgL.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  await pgL.waitForTimeout(400);
+  const plan = await pgL.evaluate(() => {
+    const s = window.__wb.state.sug;
+    return { ids: s.vehicles.map((v) => v.vehicleId), anf: document.querySelector('#veh-table tr[data-vid="k1"]')?.innerText.replace(/\s+/g, " ") || "" };
+  });
+  check("0.9.4 (C): Fahrzeug der Wache mit verworfener Koordinate wird nicht eingeplant (Anfahrt „unbekannt“)",
+    !plan.ids.includes("k1") && plan.ids.includes("n1") && /unbekannt/.test(plan.anf), `eingeplant: ${plan.ids.join(",")} | k1: ${plan.anf.slice(0, 80)}`);
+
+  // Unbrauchbare Liste (kein Fahrzeug mit Typ) und kaputtes JSON: Rückfall auf die mitgelieferte Liste, mit Hinweis
+  for (const [art, roh] of [["ohne brauchbares Fahrzeug", JSON.stringify({ fahrzeuge: [{ id: "nur-id" }] })], ["kaputtes JSON", "{nicht json"]]) {
+    await pgL.evaluate((r) => localStorage.setItem("wb_vehicles", r), roh);
+    await pgL.reload({ waitUntil: "load" });
+    await pgL.waitForFunction(() => window.__wb && window.__wb.state.vehicles.length > 0, null, { timeout: 20000 });
+    const rf = await pgL.evaluate(() => ({ n: window.__wb.state.vehicles.length, w: window.__wb.state.stations.length, text: document.getElementById("veh-errors").innerText }));
+    check(`0.9.4 (C): gespeicherte Liste ${art} – mitgelieferte Liste geladen, Hinweis sichtbar`,
+      rf.n === 150 && rf.w === 93 && /unbrauchbar/.test(rf.text) && /mitgelieferte Liste wurde geladen/.test(rf.text),
+      `${rf.n} Fahrzeuge, ${rf.w} Wachen | ${rf.text.replace(/\s+/g, " ").slice(0, 120)}`);
+  }
+  await pgL.evaluate(() => localStorage.removeItem("wb_vehicles"));
+  await pgL.context().close();
+} catch (e) {
+  check("0.9.4 (C) gespeicherte Liste", false, e.message);
+}
+
 // ------------------------------------------------------------------ Sicherheitsbefunde (0.9.2, 01.12.2026)
 // 1) Fremddaten in Tooltips: ein bösartiger Name in einer IMPORTIERTEN Fahrzeugdatei und eine
 //    bösartige id in einer SYNTHETISCHEN Overpass-Antwort dürfen kein Element erzeugen.

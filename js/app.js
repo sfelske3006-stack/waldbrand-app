@@ -2480,9 +2480,52 @@
   }
 
   // ---------------------------------------------------------------- Fahrzeuge
+  /*
+   * 0.9.4 (C): Die gespeicherte Liste (wb_vehicles) läuft durch dieselbe Eingangsprüfung wie ein
+   * Datei-Import (WbValidate.gespeichert, js/validate.js). Bis 0.9.3 wurde sie nur normalisiert,
+   * eine vor 0.9.3 importierte Liste umging die Prüfung also. Der Start blockiert nie: Meldungen
+   * sind Hinweise; ist die Liste unbrauchbar, wird die mitgelieferte geladen.
+   */
+  function pruefeGespeicherteListe(saved) {
+    try {
+      if (!saved || typeof saved !== "object") return { unbrauchbar: true, grund: "kein gültiges Format" };
+      const nd = Dispatch.normalize(saved);
+      const g = WbValidate.gespeichert(nd, P);
+      if (g.unbrauchbar) return { unbrauchbar: true, grund: "kein brauchbares Fahrzeug" };
+      return { data: { ...nd.meta, fahrzeuge: g.fahrzeuge, wachen: g.wachen }, hinweise: g.hinweise, ohne: WbValidate.ohneStandort(g.fahrzeuge, g.wachen) };
+    } catch (e) {
+      return { unbrauchbar: true, grund: e.message };
+    }
+  }
+  function zeigeLadeHinweise(hinweise, ohne) {
+    const teile = [];
+    if (hinweise.length) teile.push(msg("warn", `Gespeicherte Fahrzeugliste geprüft: ${hinweise.length} Hinweis(e). Die Liste wurde ohne die betroffenen Einträge bzw. Felder geladen.`) + hinweise.map((h) => msg("warn", esc(h))).join(""));
+    if (teile.length && ohne.length) teile.push(msg("warn", `${ohne.length} Fahrzeug(e) ohne Koordinate (weder eigene noch Wache), werden nicht eingeplant: ${esc(ohne.slice(0, 8).map((v) => v.bezeichnung || v.id).join(", "))}${ohne.length > 8 ? " …" : ""}.`));
+    $("veh-errors").innerHTML = teile.join("");
+  }
   async function loadVehicles(forceBundled) {
     const saved = forceBundled ? null : store.get("wb_vehicles", null);
-    if (saved) { applyVehicleData(saved, "lokal geänderte Liste (dieses Gerät)"); return; }
+    let rueckfall = null;
+    if (!forceBundled && !saved) {
+      // store.get schluckt kaputtes JSON (liefert null). Dann still die mitgelieferte Liste zu laden,
+      // ließe den Nutzer glauben, seine importierte Liste sei aktiv.
+      let roh = null;
+      try { roh = localStorage.getItem("wb_vehicles"); } catch { roh = null; }
+      if (roh) rueckfall = "gespeicherter Inhalt ist kein lesbares JSON";
+    }
+    if (saved) {
+      const r = pruefeGespeicherteListe(saved);
+      if (!r.unbrauchbar) {
+        applyVehicleData(r.data, "lokal geänderte Liste (dieses Gerät)");
+        if (r.hinweise.length) {
+          zeigeLadeHinweise(r.hinweise, r.ohne);
+          saveVehicles(); // bereinigte Fassung speichern, damit die Hinweise nicht bei jedem Start kommen
+          Protocol.add("fahrzeugliste_geladen", { quelle: "localStorage", anzahl: S.vehicles.length, wachen: S.stations.length, pruefhinweise: r.hinweise }); refreshProtocol();
+        }
+        return;
+      }
+      rueckfall = r.grund;
+    }
     try {
       let data = window.__INLINE_FAHRZEUGE;
       if (!data) {
@@ -2491,6 +2534,10 @@
         data = await r.json();
       }
       applyVehicleData(data, "mitgelieferte Datei data/fahrzeuge.json");
+      if (rueckfall) {
+        $("veh-errors").innerHTML = msg("warn", `Die auf diesem Gerät gespeicherte Fahrzeugliste ist unbrauchbar (${esc(rueckfall)}). Die mitgelieferte Liste wurde geladen; die gespeicherte bleibt unverändert, bis sie überschrieben wird.`);
+        Protocol.add("fahrzeugliste_geladen", { quelle: "mitgeliefert (Rückfall)", grund: rueckfall }); refreshProtocol();
+      }
     } catch (e) {
       $("veh-errors").innerHTML = msg("err", `Fahrzeugliste konnte nicht geladen werden (${esc(e.message)}). Liste importieren.`);
       applyVehicleData({ fahrzeuge: [], wachen: [] }, "keine");
@@ -2704,8 +2751,12 @@
       if (/\.csv$/i.test(f.name) || f.type === "text/csv") raw = parseCsv(text);
       else raw = JSON.parse(text);
       const nd = Dispatch.normalize(raw); // kompatibel mit schema_version 1 und Synonymen (siehe js/dispatch.js)
-      const wachen = nd.wachen.length ? nd.wachen : S.stations;
-      const { errors, out, hinweise } = validateVehicles(nd.fahrzeuge);
+      // 0.9.4 (C): Wachen laufen durch dieselbe Prüfung wie Fahrzeuge (WbValidate.wachen). Enthält die
+      // Datei keine Wachen, gelten die bisherigen weiter (reiner Fahrzeug-Import, wie bisher).
+      const wa = nd.wachen.length ? WbValidate.wachen(nd.wachen, P) : { errors: [], out: S.stations, hinweise: [] };
+      const wachen = wa.out;
+      const fz = validateVehicles(nd.fahrzeuge);
+      const out = fz.out, errors = [...fz.errors, ...wa.errors], hinweise = [...fz.hinweise, ...wa.hinweise];
       if (errors.length) { $("veh-errors").innerHTML = msg("err", `Import abgelehnt:<br>${errors.map(esc).join("<br>")}`); return; }
       S.vehicles = out; S.stations = wachen;
       if (!Array.isArray(raw)) S.vehMeta = { ...(S.vehMeta || {}), ...nd.meta };

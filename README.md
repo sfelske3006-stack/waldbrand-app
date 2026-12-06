@@ -96,6 +96,28 @@ Vorschläge: 0,1–0,4 s je Lage, Zuwachs durch die Nachrücker-Prüfung höchst
 Zusätzlich behoben: Der e2e-Test der Nachrücker (0.9.3 B) hing von der **Tageszeit** des Testlaufs ab,
 weil die Beispielwetterdaten einen Tagesgang haben. Die Testuhr steht jetzt fest auf 07:00 UTC.
 
+**C – Wachenliste und gespeicherte Fahrzeugliste laufen durch die Eingangsprüfung**
+
+- **Wachen** werden beim Import geprüft wie Fahrzeuge (`WbValidate.wachen`, js/validate.js):
+  Positivliste der Felder (gemessen an den 93 Wachen der mitgelieferten Liste, dazu `kurz` und
+  `ausrueckzeit_min`, die der Code liest), dieselben Textregeln (nur `< >` und unsichtbare
+  Steuerzeichen verboten, 300 Zeichen, Kürzung als Hinweis), Koordinaten mit Bereichsprüfung und
+  NRW-/Deutschland-Hinweis. Bis 0.9.3 wurde jedes Feld einer Wache durchgereicht.
+- Eine Wache mit **unbrauchbarer Koordinate** behält ihren Eintrag, verliert aber die Koordinate
+  (Status „Offen: Koordinate beim Import verworfen …“). Ihre Fahrzeuge sind damit „ohne Koordinate“
+  und werden nicht eingeplant, wie bei einer fehlenden Koordinate. Beim Datei-Import lehnt das wie
+  bisher die ganze Datei ab.
+- Die **gespeicherte Liste** (`wb_vehicles`, z. B. vor 0.9.3 importiert) läuft beim Start durch
+  dieselbe Prüfung. Der Start blockiert nicht: Meldungen erscheinen als Hinweis im Reiter
+  „Fahrzeuge“ und im Protokoll (`fahrzeugliste_geladen`); Einträge mit unerlaubten Zeichen, ohne id,
+  ohne Fahrzeugtyp oder doppelt fallen weg; die bereinigte Fassung wird zurückgeschrieben. Bleibt
+  kein brauchbares Fahrzeug übrig oder ist der Speicherinhalt kein lesbares JSON, lädt die App die
+  mitgelieferte Liste und sagt das (bis 0.9.3 geschah das bei kaputtem JSON still).
+- Nebenbefund behoben: `Dispatch.normalize()` machte eine unbrauchbare Koordinate („abc“) still zu
+  „fehlt“ und `[]` sogar zu 0 (Golf von Guinea). Jetzt bleibt der Wert stehen, die Prüfung meldet ihn.
+- Gegenprobe: alle 93 Wachen und 150 Fahrzeuge der mitgelieferten Liste kommen vollständig und ohne
+  Hinweis durch (Feld-für-Feld-Vergleich, Unit-Test).
+
 ## Änderungen in Version 0.9.3
 
 Festlegungen des Auftraggebers vom **05.12.2026**. Messaufbau, Zahlen und offen benannte Grenzen:

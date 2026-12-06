@@ -225,3 +225,132 @@ test("0.9.3 (D): js/validate.js ist im Loader eingehängt, vor js/app.js", () =>
   assert.ok(!/document\.|window\./.test(src.replace(/root\.WbValidate/g, "")), "das Modul muss DOM-frei bleiben");
   assert.match(src, /05\.12\.2026/, "Auftrag mit Datum im Kopfkommentar");
 });
+
+// ================================================================== 0.9.4 (C): Wachen und gespeicherte Liste
+const wa = (o) => ({ id: "w1", name: "Wache 1", lat: 50.85, lon: 7.33, ...o });
+
+test("0.9.4 (C): Wachen – unbekannte Felder werden verworfen und gemeldet, bekannte bleiben", () => {
+  const r = V.wachen([wa({ onclick: "alert(1)", kurz: "W1", ausrueckzeit_min: "4,5", bemerkung: "Tor & Hof \"Süd\" {x}" })], P);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.out.length, 1);
+  assert.equal(r.out[0].onclick, undefined);
+  assert.equal(r.out[0].kurz, "W1");
+  assert.equal(r.out[0].ausrueckzeit_min, 4.5);
+  assert.equal(r.out[0].bemerkung, "Tor & Hof \"Süd\" {x}", "& \" { } bleiben erlaubt (Textregeln nicht verschärft)");
+  assert.ok(r.hinweise.some((h) => /Feld\(er\) der Wachen nicht übernommen/.test(h) && /onclick/.test(h)), r.hinweise.join(" | "));
+});
+
+test("0.9.4 (C): Wachen – spitze Klammern, fehlende und doppelte id: Wache nicht übernommen (Fehler)", () => {
+  const r = V.wachen([wa({ name: "<img src=x>" }), wa({ id: "" }), wa({ id: "w2" }), wa({ id: "w2", name: "doppelt" })], P);
+  assert.equal(r.out.length, 1);
+  assert.equal(r.out[0].id, "w2");
+  assert.equal(r.out[0].name, "Wache 1");
+  assert.equal(r.errors.length, 3, r.errors.join(" | "));
+});
+
+test("0.9.4 (C): Wachen – Textgrenze 300 Zeichen wird gekürzt (Hinweis, kein Fehler)", () => {
+  const r = V.wachen([wa({ adresse: "a".repeat(400) })], P);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.out[0].adresse.length, 300);
+  assert.ok(r.hinweise.some((h) => /gekürzt/.test(h)));
+});
+
+test("0.9.4 (C): Wachen – unbrauchbare Koordinate wird verworfen, Wache bleibt ohne Koordinate", () => {
+  for (const [lat, lon] of [["abc", 7.33], [1234, 7.33], [50.85, -999], [[], 7.33], [false, 7.33], [{}, {}]]) {
+    const r = V.wachen([wa({ lat, lon, koordinate_genau: true })], P);
+    assert.equal(r.out.length, 1, `Wache bleibt erhalten (${JSON.stringify([lat, lon])})`);
+    assert.equal(r.out[0].lat, undefined, `lat verworfen (${JSON.stringify([lat, lon])})`);
+    assert.equal(r.out[0].lon, undefined, "auch die gültige Hälfte wird verworfen");
+    assert.equal(r.out[0].koordinate_genau, false);
+    assert.match(r.out[0].koordinate_status, /^Offen: Koordinate beim Import verworfen/);
+    assert.equal(r.errors.length, 1);
+    assert.equal(Dispatch.hasCoord(r.out[0]), false);
+  }
+  const ok = V.wachen([wa({ lat: "50,85", lon: "7.33" })], P);
+  assert.equal(ok.out[0].lat, 50.85, "Komma als Dezimaltrennzeichen bleibt erlaubt");
+});
+
+test("0.9.4 (C): Wachen – außerhalb NRW ist nur ein Hinweis, vertauschte lat/lon werden benannt", () => {
+  const r = V.wachen([wa({ lat: 48.1, lon: 11.6 }), wa({ id: "w2", lat: 7.33, lon: 50.85 })], P);
+  assert.deepEqual(r.errors, []);
+  assert.equal(r.out.length, 2);
+  assert.ok(r.hinweise.some((h) => /außerhalb von NRW, aber in Deutschland/.test(h)));
+  assert.ok(r.hinweise.some((h) => /vertauscht/.test(h)));
+});
+
+test("0.9.4 (C): Dispatch.normalize lässt eine unbrauchbare Koordinate stehen, damit die Prüfung sie melden kann", () => {
+  const nd = Dispatch.normalize({ wachen: [{ id: "w1", lat: "abc", lon: [] }], fahrzeuge: [{ id: "f1", typ: "LF 10", lat: false, lon: "7,3" }] });
+  assert.equal(nd.wachen[0].lat, "abc");
+  assert.deepEqual(nd.wachen[0].lon, [], "[] darf nicht zu 0 werden (Golf von Guinea)");
+  assert.equal(nd.fahrzeuge[0].lat, false);
+  assert.equal(Dispatch.hasCoord(nd.wachen[0]), false);
+  assert.equal(V.wachen(nd.wachen, P).errors.length, 1);
+  assert.ok(V.vehicles(nd.fahrzeuge, P).errors.some((e) => /„lat“ ist keine Zahl/.test(e)));
+});
+
+test("0.9.4 (C): Fahrzeug, dessen Wache die Koordinate verliert, wird „ohne Koordinate“ und nicht eingeplant", () => {
+  const nd = Dispatch.normalize({ wachen: [{ id: "w1", name: "W1", lat: 9999, lon: 7.3 }, { id: "w2", name: "W2", lat: 50.8, lon: 7.3 }],
+    fahrzeuge: [{ id: "f1", typ: "LF 10", wache: "w1" }, { id: "f2", typ: "LF 10", wache: "w2" }] });
+  const g = V.gespeichert(nd, P);
+  assert.equal(g.fahrzeuge.length, 2);
+  const st = Dispatch.stationMap(g.wachen);
+  const e1 = Dispatch.estimate(g.fahrzeuge[0], st, 50.85, 7.33, P), e2 = Dispatch.estimate(g.fahrzeuge[1], st, 50.85, 7.33, P);
+  assert.equal(e1.ok, false, "keine Anfahrt für f1");
+  assert.match(e1.reason, /ohne Koordinate/);
+  assert.equal(e2.ok, true);
+  assert.deepEqual(V.ohneStandort(g.fahrzeuge, g.wachen).map((v) => v.id), ["f1"]);
+});
+
+test("0.9.4 (C): gespeicherte Liste – Fehler werden Hinweise, unbrauchbare Einträge fallen weg, Start blockiert nicht", () => {
+  const nd = Dispatch.normalize({
+    wachen: [{ id: "w1", name: "W1", lat: 50.8, lon: 7.3, fremd: 1 }, { id: "w2", name: "<b>x</b>" }],
+    fahrzeuge: [
+      { id: "f1", typ: "LF 10", wache: "w1", skript: "x" },
+      { id: "f2", typ: "LF 10", bezeichnung: "<script>" },
+      { id: "f1", typ: "TLF" },
+      { id: "f3" },
+      { id: "f4", typ: "MLF", lat: 1234, lon: 7.3, wache: "w1" },
+    ],
+  });
+  const g = V.gespeichert(nd, P);
+  assert.equal(g.unbrauchbar, false);
+  assert.deepEqual(g.fahrzeuge.map((v) => v.id), ["f1", "f4"]);
+  assert.equal(g.fahrzeuge[0].skript, undefined);
+  assert.equal(g.fahrzeuge[1].lat, undefined, "kaputte Fahrzeugkoordinate verworfen");
+  assert.deepEqual(g.wachen.map((s) => s.id), ["w1"]);
+  assert.equal(g.wachen[0].fremd, undefined);
+  assert.ok(g.hinweise.some((h) => /3 Fahrzeug\(e\) der gespeicherten Liste nicht übernommen/.test(h)), g.hinweise.join(" | "));
+  assert.ok(g.hinweise.some((h) => /1 Wache\(n\)/.test(h)));
+  assert.ok(g.hinweise.some((h) => /skript/.test(h)));
+  // f4 fällt auf die Koordinate seiner Wache zurück, wie bei fehlender eigener Koordinate
+  assert.equal(Dispatch.estimate(g.fahrzeuge[1], Dispatch.stationMap(g.wachen), 50.85, 7.33, P).ok, true);
+  assert.equal(V.gespeichert(Dispatch.normalize({ fahrzeuge: [{ id: "x" }] }), P).unbrauchbar, true, "ohne brauchbares Fahrzeug: unbrauchbar");
+  assert.equal(V.gespeichert(Dispatch.normalize({ fahrzeuge: [] }), P).unbrauchbar, true);
+});
+
+test("0.9.4 (C): Gegenprobe – 93 Wachen und 150 Fahrzeuge der mitgelieferten Liste kommen vollständig und still durch", () => {
+  const roh = JSON.parse(fs.readFileSync(path.join(ROOT, "data/fahrzeuge.json"), "utf8"));
+  const nd = Dispatch.normalize(roh);
+  assert.equal(nd.wachen.length, 93, "Erwartung des Auftrags: 93 Wachen");
+  const w = V.wachen(nd.wachen, P);
+  assert.deepEqual(w.errors, []);
+  assert.deepEqual(w.hinweise, [], "keine Kürzung, kein verworfenes Feld, kein Standorthinweis");
+  assert.equal(w.out.length, 93);
+  // Feld für Feld: jeder Wert, den normalize liefert, steht unverändert im Ergebnis
+  const verloren = [];
+  nd.wachen.forEach((s, k) => {
+    for (const [f, x] of Object.entries(s)) {
+      if (x === null || x === undefined) continue;
+      if (Array.isArray(x) && !x.length && w.out[k][f] === undefined) continue;
+      if (JSON.stringify(w.out[k][f]) !== JSON.stringify(x)) verloren.push(`${s.id}.${f}`);
+    }
+  });
+  assert.deepEqual(verloren, [], "Positivliste der Wachen zu eng");
+  // Gespeicherte Liste = Export der mitgelieferten: keine Hinweise (auch nicht für quelle_typ)
+  const g = V.gespeichert(nd, P);
+  assert.equal(g.fahrzeuge.length, 150);
+  assert.equal(g.wachen.length, 93);
+  assert.deepEqual(g.hinweise, []);
+  // Die 5 Wachen ohne Koordinate stehen schon in der Datei so (koordinate_status „Offen“)
+  assert.equal(g.wachen.filter((s) => !Dispatch.hasCoord(s)).length, 5);
+});

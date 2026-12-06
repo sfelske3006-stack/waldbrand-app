@@ -1923,3 +1923,38 @@ OSM, gegenueber 0,2–2 s fuer das Ensemble selbst.
 
 Korrigiert nebenbei: Der Protokolleintrag `wasser_annahmen` nannte noch „nur ein Fahrzeug speist
 gleichzeitig in ein Becken ein“ – seit 0.9.1 sind es drei (Festlegung 29.11.2026).
+
+## C – Wachen und gespeicherte Liste (Eingangspruefung)
+
+**Gemessen an `data/fahrzeuge.json`:** 93 Wachen, 11 Rohfelder je Wache (id, name, adresse,
+adresse_quelle, lat, lon, koordinate_status, bemerkung, kommune, koordinate_genau, typ), laengster
+Text 188 Zeichen, 5 Wachen ohne Koordinate (Status „Offen: Koordinate pruefen (keine Adresse
+gefunden)“: sw-ollheim, al-gielsdorf, al-impekoven, me-merl, sb-brueckberg). Kein Fahrzeug hat eine
+eigene Koordinate; alle nehmen die ihrer Wache.
+
+**Positivliste Wachen** (`WbValidate.WACHE_FELDER`): die 11 Rohfelder, die von `Dispatch.normalize()`
+erzeugten Namen (einheit, quelle, quellentyp, annahmen) und zwei Felder, die der Code liest, obwohl die
+mitgelieferte Liste sie nicht hat: `kurz` (Kartenbeschriftung) und `ausrueckzeit_min`
+(`Dispatch.ausrueckFor`). Synonyme, die `normalize()` bereits auf den kanonischen Namen abgebildet hat
+(z. B. `quelle_typ` → `quellentyp`), werden still verworfen, wenn der kanonische Name einen Wert hat;
+sonst meldete die mitgelieferte Liste bei jedem Start „quelle_typ (150×) nicht uebernommen“.
+
+**Entscheidungen (Annahmen, nicht vom Auftraggeber festgelegt):**
+- Unbrauchbare Wachenkoordinate: beide Werte verwerfen, auch die gueltige Haelfte. Eine halbe
+  Koordinate ist keine.
+- Unbrauchbare **Fahrzeug**koordinate in der gespeicherten Liste: Koordinate verwerfen, das Fahrzeug
+  faellt auf die Koordinate seiner Wache zurueck. Das ist dasselbe Verhalten wie bei fehlender
+  Koordinate; die mitgelieferte Liste arbeitet ausschliesslich so. Hat auch die Wache keine, wird das
+  Fahrzeug nicht eingeplant und namentlich gemeldet.
+- Pflichtfahrzeuge ohne Koordinate werden weiterhin mit pauschaler Anfahrt eingeplant (unveraendert seit
+  0.8.x); die neue Pruefung aendert daran nichts.
+- „Unbrauchbar“ heisst: kein einziges Fahrzeug mit id und Typ bleibt uebrig, oder der Speicherinhalt ist
+  kein lesbares JSON. Dann laedt die App die mitgelieferte Liste und laesst die gespeicherte
+  unveraendert, bis sie ueberschrieben wird (kein stilles Loeschen).
+- Die bereinigte Fassung wird nur zurueckgeschrieben, wenn die Pruefung etwas zu melden hatte.
+
+**Gegenprobe (Unit-Test):** 93 Wachen und 150 Fahrzeuge, keine Fehler, keine Hinweise, jeder Wert
+unveraendert (Feld-fuer-Feld). e2e: praeparierte Liste im localStorage mit Fremdfeld, vergiftetem
+Fahrzeug und Wache mit lat 9999 → Fremdfeld und Fahrzeug weg, Hinweis sichtbar, Fahrzeug der Wache
+nicht eingeplant (Anfahrt „unbekannt“), Protokolleintrag; kaputtes JSON und Liste ohne brauchbares
+Fahrzeug → mitgelieferte Liste mit Hinweis.
