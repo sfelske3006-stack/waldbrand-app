@@ -186,6 +186,68 @@ try {
   check("0.9.2 (B): Seitenleiste führt alle betroffenen Standorte einzeln mit Begründung auf",
     (await page.locator("#sa-panel .sa-msg.bad li, #sa-panel .sa-msg.cond li").count()) === b092.krit + b092.knapp,
     `${await page.locator("#sa-panel .sa-msg.bad li, #sa-panel .sa-msg.cond li").count()} Einträge gegen ${b092.krit + b092.knapp} betroffene Standorte`);
+  // ---- 0.9.4 (D): Warnmarker nie verdeckt. Sichtprüfung über elementFromPoint: Leaflet-Hüllen sind
+  // durchlässig, sichtbare Inhalte und Tooltips treffbar gemacht (nicht interaktive Beschriftungen
+  // haben sonst pointer-events: none und wären für elementFromPoint unsichtbar). Dazu die ECHTE
+  // Zeigerprüfung am ▲ (Hover/Ziehen müssen das richtige Fahrzeug treffen) und ein künstlicher Fall:
+  // eine nicht entflochtene Beschriftung (.gs-marker), südlich versetzt verankert, also mit höherem
+  // Leaflet-z-index, über einen Warnmarker gelegt.
+  const d094 = await page.evaluate(async () => {
+    const m = window.__wb.map, c0 = m.getCenter(), z0 = m.getZoom();
+    const st = document.createElement("style");
+    st.textContent = "#map .leaflet-marker-icon{pointer-events:none!important}#map .leaflet-marker-icon *{pointer-events:auto!important}#map .leaflet-tooltip{pointer-events:auto!important}";
+    const mapR = document.getElementById("map").getBoundingClientRect();
+    const drin = (x, y) => x > mapR.left && x < mapR.right && y > mapR.top && y < mapR.bottom;
+    const warn = () => [...document.querySelectorAll("#map .veh-marker.sa-krit,#map .veh-marker.sa-knapp,#map .veh-group.sa-krit,#map .veh-group.sa-knapp")];
+    const out = { geprueft: 0, sicht: [], zeiger: [], aus: 0, zooms: [] };
+    const pruefe = () => {
+      for (const w of warn()) {
+        if (w.classList.contains("wb-label-off")) out.aus++;
+        const r = w.getBoundingClientRect(), s = (w.querySelector(".sa-mk") || w).getBoundingClientRect();
+        for (const [x, y, art] of [[r.left + r.width / 2, r.top + r.height / 2, "Mitte"], [s.left + s.width / 2, s.top + s.height / 2, "Symbol"]]) {
+          if (!drin(x, y)) continue;
+          document.head.appendChild(st);
+          const e = document.elementFromPoint(x, y);
+          st.remove();
+          if (!e || !e.closest(".leaflet-map-pane")) continue; // Bedienelement über der Karte, kein Kartenobjekt
+          out.geprueft++;
+          if (!w.contains(e)) out.sicht.push(`${w.textContent.slice(0, 14)} ${art}: ${e.className}`);
+          if (art === "Symbol") { const p = document.elementFromPoint(x, y); if (p && p.closest(".leaflet-map-pane") && !w.contains(p)) out.zeiger.push(`${w.textContent.slice(0, 14)}: ${p.className}`); }
+        }
+      }
+    };
+    for (const dz of [-1, 0, 1, 2]) {
+      m.setView(c0, z0 + dz, { animate: false });
+      await new Promise((r) => setTimeout(r, 500));
+      out.zooms.push(`${z0 + dz}:${warn().length}`);
+      pruefe();
+    }
+    m.setView(c0, z0, { animate: false });
+    await new Promise((r) => setTimeout(r, 500));
+    // künstlicher Fall: Beschriftung 12 px südlich verankert, über dem ersten sichtbaren Warnmarker
+    const w = warn().find((e) => { const r = e.getBoundingClientRect(); return drin(r.left + r.width / 2, r.top + r.height / 2); });
+    let kuenstlich = "kein Warnmarker sichtbar";
+    if (w) {
+      const r = w.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const ll = m.containerPointToLatLng([x - mapR.left, y - mapR.top + 12]);
+      const lab = L.marker(ll, { icon: L.divIcon({ className: "", html: '<span class="gs-marker" style="display:inline-block;width:160px;height:40px">GS TESTBESCHRIFTUNG</span>', iconSize: null, iconAnchor: [80, 32] }), interactive: false, keyboard: false }).addTo(m);
+      await new Promise((r2) => setTimeout(r2, 200));
+      const zLab = Number(lab.getElement().style.zIndex), zW = Number(w.closest(".leaflet-marker-icon").style.zIndex);
+      document.head.appendChild(st);
+      const e = document.elementFromPoint(x, y);
+      st.remove();
+      const ueber = lab.getElement().querySelector("span").getBoundingClientRect();
+      kuenstlich = { warnOben: !!e && w.contains(e), ueberlappt: ueber.left < r.right && ueber.right > r.left && ueber.top < r.bottom && ueber.bottom > r.top, zLab, zW };
+      lab.remove();
+    }
+    return { ...out, kuenstlich };
+  });
+  check("0.9.4 (D): Warnmarker liegen über allen Beschriftungen und Markern (Sicht- und Zeigerprüfung, Zoom −1…+2)",
+    d094.geprueft >= 8 && d094.sicht.length === 0 && d094.zeiger.length === 0 && d094.aus === 0,
+    `${d094.geprueft} Punkte geprüft (Zoom:Anzahl ${d094.zooms.join(" ")}); verdeckt ${d094.sicht.length} ${d094.sicht.slice(0, 2).join(" | ")}; Zeiger falsch ${d094.zeiger.length} ${d094.zeiger.slice(0, 2).join(" | ")}`);
+  check("0.9.4 (D): künstlich darübergelegte Beschriftung mit höherem Leaflet-z verdeckt den Warnmarker nicht",
+    d094.kuenstlich && d094.kuenstlich.warnOben === true && d094.kuenstlich.ueberlappt === true && d094.kuenstlich.zW > d094.kuenstlich.zLab,
+    JSON.stringify(d094.kuenstlich));
   // Verworfene Fläche wieder aufnehmen: der Rest des Ablaufs rechnet mit dem ursprünglichen Zustand.
   if (bDismiss) {
     await page.evaluate(async (id) => { document.querySelector(`#sa-panel [data-sa-dismiss="${id}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); }, bDismiss);

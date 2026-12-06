@@ -118,6 +118,28 @@ weil die Beispielwetterdaten einen Tagesgang haben. Die Testuhr steht jetzt fest
 - Gegenprobe: alle 93 Wachen und 150 Fahrzeuge der mitgelieferten Liste kommen vollständig und ohne
   Hinweis durch (Feld-für-Feld-Vergleich, Unit-Test).
 
+**D – Rückzugswarnung am Fahrzeugmarker nie verdeckt**
+
+Gemessen (Lage ohne OSM, alle Rückzugsflächen verworfen, Zoom 13–17, 4–16 Warnmarker je Zoomstufe):
+- **Sichtbar verdeckt:** ein Fall. Die Grundschutz-Beschriftung einer Wache lag bei Zoom 13 über
+  dem Warnmarker „Bereitstellungsraum“. Ursache: Leaflet legt alle Marker und Beschriftungen in
+  denselben markerPane und stapelt nach Bildschirmhöhe; was weiter südlich verankert ist, liegt oben.
+- **Bedienung:** In zwei von fünf Zoomstufen traf der Zeiger am ▲ eines Warnmarkers ein anderes
+  Fahrzeug (Hover-Fenster und Ziehen beim falschen Fahrzeug). Ursache: Beim Entflechten wird nur das
+  Symbol verschoben, die durchsichtige Leaflet-Hülle bleibt an der alten Stelle und fängt Eingaben ab.
+
+Geändert:
+- Warnmarker liegen über allem im markerPane, gewöhnliche Fahrzeugmarker über allen Beschriftungen
+  (z-index-Offset 3000 für kritisch, 2000 für knapp, 1000 für gewöhnliche Fahrzeuge).
+- Die Hülle der Fahrzeugmarker ist durchlässig, nur das sichtbare Symbol nimmt Eingaben an.
+- Beim Entflechten werden Warnmarker zuerst gesetzt; keine Beschriftung verdrängt sie, ausgeblendet
+  werden sie nie. Sie rücken nur von festen Punktmarkern (Eckpunkte, Becken, Entnahmestellen) und
+  von anderen Warnmarkern ab. Ganz ohne Verschieben lagen bei Zoom 16/17 je zwei Warnmarker bis zu
+  7.700 px² übereinander.
+- Nachher: 0 Verdeckungen, 0 Fehltreffer des Zeigers (Messung und e2e mit `elementFromPoint`).
+- Nebenwirkung: Fahrzeugmarker liegen jetzt auch über Wasser-Beckenmarkern, Pumpenmarkern und dem
+  Mittelpunktgriff der Brandfläche. Das Entflechten hält sie davon weiterhin fern.
+
 ## Änderungen in Version 0.9.3
 
 Festlegungen des Auftraggebers vom **05.12.2026**. Messaufbau, Zahlen und offen benannte Grenzen:

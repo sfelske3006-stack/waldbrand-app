@@ -1958,3 +1958,42 @@ unveraendert (Feld-fuer-Feld). e2e: praeparierte Liste im localStorage mit Fremd
 Fahrzeug und Wache mit lat 9999 → Fremdfeld und Fahrzeug weg, Hinweis sichtbar, Fahrzeug der Wache
 nicht eingeplant (Anfahrt „unbekannt“), Protokolleintrag; kaputtes JSON und Liste ohne brauchbares
 Fahrzeug → mitgelieferte Liste mit Hinweis.
+
+## D – Rueckzugswarnung am Fahrzeugmarker
+
+**Messaufbau** (`scratchpad/mess-d.mjs`, nicht im Repo): Lage wie im e2e-Hauptlauf (Viereck in
+Kartenmitte, Beispielwetter 07:00 UTC, Nadelwald ohne OSM), alle Rueckzugsflaechen verworfen, Zoom
+13–17. Zusaetzlich eine Lage mit synthetischen OSM-Daten: dort gab es keinen einzigen Warnmarker,
+der Befund aus 0.9.2 (Flaechenbeschriftung ueber dem kritischen Marker) liess sich damit nicht
+nachstellen. Die Grundkarte (Luftbild/Topographie) aendert die Stapelung nicht, sie liegt im
+tilePane unter allem; im Test sind die Kacheln ohnehin gesperrt.
+
+`elementFromPoint` allein reicht nicht: nicht interaktive Beschriftungen (Isochronen, „moeglich
+bei“, Ortsnamen) haben `pointer-events: none` und waeren unsichtbar. Gemessen wurde deshalb zweimal:
+sichtbar (Huellen durchlaessig, alle Inhalte treffbar) und mit dem echten Zeiger.
+
+**Wo die Beschriftungen liegen** (Leaflet-Panes, z-index des Panes; innerhalb des markerPane
+z-index = Bildschirm-y + Offset):
+
+| Element | Pane | Offset |
+|---|---|---|
+| Isochronen „1 h“ … (`.hz-label`), „moeglich bei … min“ (`.ready-label`), Riegel (`.line-label`) | markerPane (600) | 0 |
+| Rueckzugsflaechen (`.sa-label`), Wache/Grundschutz (`.st-marker`, `.gs-marker`), Ortsnamen | markerPane (600) | 0 |
+| Wasser: Becken 300, Pumpe/Verstaerker 500; Mittelpunktgriff der Brandflaeche 400 | markerPane (600) | wie angegeben |
+| Fahrzeugmarker bis 0.9.3 | markerPane (600) | 0 |
+| Fahrzeugmarker ab 0.9.4: gewoehnlich / knapp / kritisch | markerPane (600) | 1000 / 2000 / 3000 |
+| Rettungspunkt-Nummern (dauerhafte Tooltips), Hover-Tooltips | tooltipPane (650) | – |
+| Hover-Fenster (`.wb-hover`, seit 0.9.3 ausserhalb der Karten-Panes) | eigene Ebene | z-index 1200 |
+
+**Befunde vorher → nachher** (Warnmarker je Zoomstufe 13:4, 14:7, 15:9, 16:16, 17:16):
+- Sichtbar verdeckt: 1 → 0. Der eine Fall war die Grundschutz-Beschriftung einer Wache ueber dem
+  Warnmarker „Bereitstellungsraum“ bei Zoom 13 (z 561 gegen 399, Ueberlappung 3.973 px²).
+- Zeiger am ▲ trifft ein anderes Fahrzeug: je 1 bei Zoom 13 und 14 → 0. Ursache: die leere Huelle
+  eines vom Entflechten verschobenen Nachbarmarkers.
+- Verschobene Warnmarker: 4–13 je Zoomstufe vorher, danach gleich viele. Sie weichen jetzt aber nur
+  noch festen Punktmarkern und anderen Warnmarkern aus, keiner Beschriftung mehr.
+
+**Annahme / Restrisiko:** Rettungspunkt-Nummern liegen im tooltipPane und damit ueber JEDEM Marker.
+Sie weichen den Fahrzeugmarkern aus oder werden ausgeblendet (`obstacleSelector` in js/app.js). In
+den Messlagen gab es keine Ueberlappung. Ob sie nach jeder Verschiebung eines Warnmarkers neu
+ausweichen, ist nicht gesondert geprueft.

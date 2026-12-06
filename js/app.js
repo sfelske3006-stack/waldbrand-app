@@ -1771,6 +1771,18 @@
     return groups;
   }
   const vehLayer = L.layerGroup().addTo(sugLayer);
+  // 0.9.4 (D): Offsets für den z-index der Fahrzeugmarker (Begründung in renderVehicleMarkers).
+  // Zum Vergleich: Wasser-Becken 300, Brandflächen-Mittelpunkt 400, Pumpe/Verstärker 500.
+  const VEH_Z = { kritisch: 3000, knapp: 2000, normal: 1000 };
+  /*
+   * 0.9.4 (D): Hülle der Fahrzeugmarker. Leaflet steckt das Symbol in eine Hülle
+   * (.leaflet-marker-icon), die an der ursprünglichen Stelle bleibt, wenn declutterLabels() das
+   * Symbol per transform verschiebt. Die leere Hülle fing dort Maus und Touch ab: gemessen lag am ▲
+   * eines Warnmarkers die Hülle eines verschobenen Nachbarn – Hover und Ziehen trafen das falsche
+   * Fahrzeug. Mit der Klasse wb-vmk ist die Hülle durchlässig, nur das sichtbare Symbol nimmt
+   * Eingaben an (css/app.css). Leaflets Ereignisse kommen weiter an, weil sie von innen hochblubbern.
+   */
+  const VEH_ICON_CLS = "wb-vmk";
   function renderVehicleMarkers() {
     vehLayer.clearLayers();
     const res = S.sug;
@@ -1789,20 +1801,31 @@
       const nachrSym = '<span class="nachr-mk" title="Nachrücker: Verstärkung, trifft nach der Front an der Linie ein">Nachrücker</span>';
       if (gr.items.length === 1) {
         const v = gr.items[0];
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
+        icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
         tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}${v.spaet ? "<br><b>Nachrücker</b>: Verstärkung der ersten Linie, keine zweite Linie möglich; trifft nach der Front an der Linie ein" : ""}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
-        icon = L.divIcon({ className: "", html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
+        icon = L.divIcon({ className: VEH_ICON_CLS, html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
         tip = `Bereitstellungsraum:<br>${gr.items.map((v) => `${esc(vehShort(v.vehicle))} – ${esc(v.role || "")}, Anfahrt ${esc(anfLabel(v.anfahrt))}`).join("<br>")}`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
-        icon = L.divIcon({ className: "", html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
+        icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
         tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       }
-      const mk = L.marker([gr.lat, gr.lon], { icon, draggable: true, keyboard: false }).addTo(vehLayer);
+      /*
+       * 0.9.4 (D): Stapelreihenfolge. Leaflet legt jeden Marker mit z-index = Bildschirm-y (+ Offset)
+       * in denselben markerPane. Beschriftungen (Isochronen „1 h“, „möglich bei …“, Riegel,
+       * Rückzugsflächen, Grundschutz an der Wache, Ortsnamen) liegen damit über einem Fahrzeug,
+       * sobald sie weiter südlich verankert sind. Gemessen (06.12.2026, Lage ohne OSM, Zoom 13–17):
+       * die Grundschutz-Beschriftung einer Wache lag bei Zoom 13 über dem Warnmarker
+       * „Bereitstellungsraum“ (z 561 gegen 399). Jetzt: Warnmarker über allem im markerPane, gewöhnliche
+       * Fahrzeugmarker über allen Beschriftungen (Offsets in VEH_Z). Die Beschriftungen überlappen ein
+       * Fahrzeug höchstens um ihre eigene Höhe (< 400 px), die Offsets liegen weit darüber.
+       */
+      const zIndexOffset = worst ? VEH_Z[worst.status] : VEH_Z.normal;
+      const mk = L.marker([gr.lat, gr.lon], { icon, draggable: true, keyboard: false, zIndexOffset }).addTo(vehLayer);
       mk.bindTooltip(tip);
       mk.on("dragend", (e) => {
         // Leaflet liefert bei "dragend" KEIN e.latlng (nur bei "drag"/"move"); die neue Position steht am
@@ -1972,7 +1995,16 @@
     for (const el of els) el.style.transform = "";
     // Vorrang beim Platzieren: Fahrzeuge zuerst (0), dann Linien (1), dann die übrigen
     // Einsatzbeschriftungen (2), zuletzt die Wassermarker-Beschriftungen (3) – sie weichen allen aus.
-    const rank = (el) => (el.classList.contains("veh-marker") || el.classList.contains("veh-group") ? 0
+    /*
+     * 0.9.4 (D): Fahrzeugmarker mit Rückzugswarnung (Rang −1) werden ZUERST gesetzt. Damit weicht
+     * keine Beschriftung (auch kein anderes Fahrzeug) einem Warnmarker den Platz ab; alle anderen
+     * weichen ihm aus. Ausgeblendet wird ein Warnmarker nie (nur Rang 3 wird ausgeblendet).
+     * Ein Warnmarker rückt nur noch ab von festen Punktmarkern (FIXED_SEL: Eckpunkte, Becken,
+     * Entnahmestellen) und von anderen Warnmarkern. Gemessen 06.12.2026: Ganz ohne Verschieben lagen
+     * bei Zoom 16/17 je zwei Warnmarker bis zu 7.700 px² übereinander und verdeckten sich gegenseitig.
+     */
+    const istWarn = (el) => el.classList.contains("sa-krit") || el.classList.contains("sa-knapp");
+    const rank = (el) => (istWarn(el) ? -1 : el.classList.contains("veh-marker") || el.classList.contains("veh-group") ? 0
       : el.classList.contains("line-label") ? 1
         : el.classList.contains("wcons") || el.classList.contains("wpump") ? 3 : 2);
     for (const el of els) el.classList.remove("wb-label-off");

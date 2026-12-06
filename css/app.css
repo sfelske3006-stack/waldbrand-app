@@ -287,6 +287,10 @@ td.num, th.num { text-align: right; }
 .hz-label { background: #fff; border: 2px solid #000; border-radius: 4px; padding: 1px 6px; font-weight: 800; font-size: 14px; white-space: nowrap; color: #000; }
 .veh-marker { background: #0b4f8a; color: #fff; border: 3px solid #fff; box-shadow: 0 0 0 2px #000; border-radius: 6px; padding: 4px 8px; font-weight: 800; font-size: 13px; white-space: nowrap; }
 .veh-marker.locked { background: #062a4a; }
+/* 0.9.4 (D): Hülle der Fahrzeugmarker durchlässig, nur das sichtbare Symbol nimmt Eingaben an
+   (Begründung bei VEH_ICON_CLS in js/app.js). Spezifischer als Leaflets .leaflet-interactive. */
+#map .leaflet-marker-icon.leaflet-interactive.wb-vmk { pointer-events: none; }
+#map .leaflet-marker-icon.wb-vmk > * { pointer-events: auto; }
 .veh-group { background: #0b4f8a; color: #fff; border: 2px solid #fff; box-shadow: 0 0 0 2px #000; border-radius: 6px; padding: 3px 7px; font-size: 12px; white-space: nowrap; }
 .veh-marker.multi { background: #0b4f8a; padding: 3px 7px; }
 .veh-group .cnt { display: inline-block; background: #fff; color: #0b4f8a; border-radius: 9px; padding: 0 6px; font-weight: 800; margin-left: 4px; }
