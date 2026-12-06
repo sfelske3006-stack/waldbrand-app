@@ -2050,6 +2050,7 @@
     const html = [];
     const li = res.lineInfo;
     if (res.alerts && res.alerts.length) html.push(res.alerts.map((a) => `<div class="msg err alert-msg">${esc(a)}</div>`).join(""));
+    html.push('<div id="sug-wasser" aria-live="polite"></div>');
     if (li) html.push(msg(li.anfahrtSource === "pauschal" ? "warn" : "", `Früheste Einsatzbereitschaft eines Löschfahrzeugs: <b>${li.readyMin} min</b> nach Prognosebeginn – ${esc(li.readyText)}.${li.second ? ` Weitere Fahrzeuge später, z. B. ${esc(li.second.text)} (zweite, fein gepunktete Prüfgrenze bei ${li.second.checkMin} min).` : ""} Je Riegelabschnitt wird geprüft, ob das zugeordnete Fahrzeug rechtzeitig bereit ist. Vorgeschlagen werden nur Linien, die zu diesem Zeitpunkt zuzüglich ${li.leadMinRequired} min Mindest-Wirkzeit (also bei ${li.checkMin} min, lila gepunktete Linie auf der Karte) vollständig außerhalb der „möglich“-Zone liegen, quer zur Hauptausbreitungsrichtung und vor der Front.`));
     if (li && !res.lines.length) html.push(`<div class="msg err" id="no-line">${esc(li.reason)}</div>`);
     // Prüfgrenze der Riegel: "möglich"-Zone zum Prüfzeitpunkt (Bereitschaft + Mindest-Wirkzeit) als Linie
@@ -2106,6 +2107,7 @@
     if (!res.lines.length && !res.vehicles.length) html.push(msg("warn", "Keine Vorschläge möglich (z. B. keine Ausbreitung im Horizont oder keine sicheren Standorte)."));
     html.push(gsHtml(res.grundschutz, false));
     $("suggestions").innerHTML = html.join("");
+    renderWaterLage();
     renderWater();
     renderStations();
     renderVehicles();
@@ -2235,7 +2237,6 @@
   // Riegel umfasst die Auffanglinie der zweiten Bereitschaftsstufe und Verstärkungen (taskKind "Riegel").
   // ANNAHME: Flankensicherung gibt Wasser wie eine Riegelstellung ab (zu prüfen, siehe docs/assumptions.md).
   // Wasserversorgung/Pendelverkehr und Bereitstellungsraum sind KEINE Abnehmer.
-  const WATER_CONSUMER = { Riegel: "Riegel", Flanke: "Riegel", Objektschutz: "Objektschutz" };
 
   /**
    * Adapter App -> Modul: baut die Eingabe für Water.run() aus dem aktuellen Lagebild.
@@ -2249,16 +2250,8 @@
     // 0.9.2 (C1): lineId/lineLabel werden mitgegeben, damit der Reiter „Wasser“ die Riegel-Abnehmer
     // JE LINIE zu einem Kartenmarker bündeln kann (bis 0.9.1 ein Feld je Abschnitt, bis zu sechs
     // nebeneinander). Die Rechnung bleibt je Abschnitt – nur die Darstellung wird gebündelt.
-    const consumers = sug.vehicles.filter((v) => WATER_CONSUMER[v.taskKind]).map((v) => ({
-      id: v.vehicleId || v.id,
-      label: `${v.vehicle.bezeichnung || v.vehicle.typ} – ${v.task}`,
-      lat: v.lat, lon: v.lon,
-      readyMin: Math.max(0, Math.round(v.readyMin || 0)),
-      tankL: v.vehicle.tank_l || 0,
-      kind: WATER_CONSUMER[v.taskKind],
-      lineId: v.lineId || null,
-      lineLabel: v.lineId && sug.lines ? `R${sug.lines.findIndex((l) => l.id === v.lineId) + 1}` : null,
-    }));
+    // 0.9.4 B: Bildung der Abnehmer liegt jetzt in Water.consumersFromSuggestions() (Unit-Test).
+    const consumers = Water.consumersFromSuggestions(sug);
     // 2) Entnahmestellen: vorhandene Punkte der App (OSM + manuell + Bearbeitungen/Verifizierung).
     //    Ohne OSM-Daten bleibt die Liste leer – es wird KEINE Entnahmestelle angenommen (Hinweis im Reiter).
     const sources = allWaterPoints();
@@ -2405,6 +2398,8 @@
         ...sum,
       });
       waterUnmet = unmet;
+      S.waterLage = { sug: S.sug, res };
+      renderWaterLage();
       // 0.9.1 (B): Die eine Entnahmestellen-Ebene übernimmt die Angaben des neuen Plans
       // (Typ, Ergiebigkeit, Vorrat bzw. Ablehnungsgrund).
       renderWater();
@@ -2414,10 +2409,40 @@
   }
 
   /** Nach jeder Vorschlagsrechnung: Eingabe neu setzen (rechnet sofort) oder Hinweis zeigen. */
+  /*
+   * WASSERLAGE IM REITER „LAGE“ (0.9.4 B). Messung 06.12.2026: In einer Lage mit knappem Wasser
+   * senken die Nachrücker die Deckung von 84 % auf 24 %, die zuerst eingeplanten Riegelfahrzeuge
+   * laufen früher trocken (LF KatS SE nach 28 statt 99 min) – sie entnehmen aus denselben Becken.
+   * Bis 0.9.3 stand ein Defizit nur im Reiter „Wasser“; die Einsatzleitung arbeitet aber im Reiter
+   * „Lage“. Jetzt steht dort eine Zeile mit Deckung, erstem Trockenlaufen und dem Anteil der
+   * Nachrücker am Bedarf. Die Zeile gehört zu genau einem Vorschlagsstand (S.sug); passt sie nicht
+   * mehr dazu, wird sie nicht gezeigt.
+   */
+  function renderWaterLage() {
+    const host = $("sug-wasser");
+    if (!host) return;
+    const wl = S.waterLage;
+    if (!wl || !S.sug || wl.sug !== S.sug) { host.innerHTML = ""; return; }
+    const { sim } = wl.res;
+    const k = sim.kpi;
+    const spaet = new Set(S.sug.vehicles.filter((v) => v.spaet).map((v) => v.vehicleId || v.id));
+    const nachr = sim.consumers.filter((c) => spaet.has(c.id));
+    const nachrLpm = Math.round(nachr.reduce((s, c) => s + (c.demandLpm || 0), 0));
+    const trocken = sim.consumers.filter((c) => c.firstDryMin !== null).sort((a, b) => a.firstDryMin - b.firstDryMin);
+    const geplantTrocken = trocken.filter((c) => !spaet.has(c.id));
+    const mangel = k.unmetLpm > 1 || trocken.length > 0;
+    const teile = [`<b>Wasser (Simulation mit Annahmen):</b> Bedarf ${Math.round(k.demandLpm)} l/min, gedeckt zu <b>${Math.round(k.coveragePct)} %</b> (ab ${Suggest.fmtMin(k.window[0])}).`];
+    if (trocken.length) teile.push(`${trocken.length} von ${sim.consumers.length} Abnehmern laufen trocken, das erste nach <b>${Suggest.fmtMin(trocken[0].firstDryMin)}</b> (${esc(trocken[0].label)}).`);
+    if (geplantTrocken.length && nachr.length) teile.push(`Davon von Anfang an eingeplant: ${geplantTrocken.length}, erstes nach ${Suggest.fmtMin(geplantTrocken[0].firstDryMin)}.`);
+    if (nachr.length) teile.push(`<b>${nachr.length} Nachrücker</b> brauchen zusammen ${nachrLpm} l/min und entnehmen aus denselben Becken wie die zuerst eingeplanten Fahrzeuge.`);
+    teile.push("Details im Reiter „Wasser“.");
+    host.innerHTML = msg(mangel ? "err" : "", teile.join(" "));
+  }
+
   function updateWater() {
     const input = waterInput();
     renderWaterHint(input);
-    if (!input || !input.consumers.length) return;
+    if (!input || !input.consumers.length) { S.waterLage = null; renderWaterLage(); return; }
     try {
       ensureWaterUI().setInput(input);
     } catch (e) {
@@ -2445,7 +2470,7 @@
       waterNoteLogged = true;
       Protocol.add("wasser_annahmen", {
         hinweis: P.wasser.hinweis, parameterversion: P.wasser.version, app_version: P.version,
-        grundlagen: "Fahrwege Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten/Zeiten sind Annahmen, nur ein Fahrzeug speist gleichzeitig in ein Becken ein (größter Engpass im Modell)",
+        grundlagen: "Fahrwege Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten/Zeiten sind Annahmen, drei Fahrzeuge speisen gleichzeitig in ein Becken ein (Festlegung Auftraggeber 29.11.2026)",
         quelle: "docs/assumptions.md, Abschnitt Wasserversorgung",
       });
       refreshProtocol();

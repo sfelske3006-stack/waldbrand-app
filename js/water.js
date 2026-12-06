@@ -1123,10 +1123,33 @@
     };
   }
 
+  /*
+   * Abnehmer aus den Fahrzeugvorschlägen (0.9.4 B; bis 0.9.3 inline in js/app.js waterInput()).
+   * Jedes Fahrzeug mit Rolle Riegel, Flanke oder Objektschutz wird ein Abnehmer mit SEINER EIGENEN
+   * Bereitschaftszeit (readyMin). Das gilt auch für Nachrücker (taskKind "Riegel", spaet: true):
+   * sie verbrauchen erst ab ihrem späten Eintreffen Wasser, nicht ab der Zeit der Linie.
+   * In eine eigene, DOM-freie Funktion verlegt, damit der Unit-Test denselben Code prüft wie die App.
+   */
+  const CONSUMER_KIND = { Riegel: "Riegel", Flanke: "Riegel", Objektschutz: "Objektschutz" };
+  function consumersFromSuggestions(sug) {
+    const lines = (sug && sug.lines) || [];
+    return ((sug && sug.vehicles) || []).filter((v) => CONSUMER_KIND[v.taskKind]).map((v) => ({
+      id: v.vehicleId || v.id,
+      label: `${v.vehicle.bezeichnung || v.vehicle.typ} – ${v.task}`,
+      lat: v.lat, lon: v.lon,
+      readyMin: Math.max(0, Math.round(v.readyMin || 0)),
+      tankL: v.vehicle.tank_l || 0,
+      kind: CONSUMER_KIND[v.taskKind],
+      lineId: v.lineId || null,
+      lineLabel: v.lineId && lines.length ? `R${lines.findIndex((l) => l.id === v.lineId) + 1}` : null,
+      spaet: !!v.spaet,
+    }));
+  }
+
   const Water = {
     STATES, STATE_LABEL, ROLE_LABEL, distM, makeProj, roadNet, classifySource, sourcesFromOsm, parseFlow, parseDiameter,
     vehicleClass, hasPump, eligibleSupplyVehicles, fillRate, unloadRate, driveMin, cycle, hoseDesign, hoseProfile, siteSafety,
-    consumerDemand, planSupply, simulate, run, vehicleAt, summary,
+    consumerDemand, consumersFromSuggestions, CONSUMER_KIND, planSupply, simulate, run, vehicleAt, summary,
   };
   root.Water = Water;
   if (typeof module !== "undefined" && module.exports) module.exports = Water;

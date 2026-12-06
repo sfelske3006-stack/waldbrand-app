@@ -1861,3 +1861,65 @@ Nachruecker – das Programm war richtig, der Test tageszeitabhaengig. Die Uhr s
 und im Legenden-Block jetzt fest (`page.clock.setFixedTime`, 05.12.2026 07:00 UTC). Die uebrigen
 e2e-Bloecke mit Beispielwetter pruefen keine Ergebnisse, die an einer Schwelle haengen; sie wurden
 nicht einzeln auf Tageszeitabhaengigkeit untersucht.
+
+## B: Traegt die Wasserversorgung die Nachruecker? – gemessen
+
+Messaufbau: dieselben acht Lagen wie Messung B in 0.9.3 (synthetische OSM-Daten `tests/synth-osm.mjs`
+in Lage 1–5, ohne OSM in 6–8; konstantes Wetter 27 °C, 30 % rF; 12 Ensemble-Laeufe), je Lage einmal
+mit und einmal ohne `suggestions.lateReinforceFirstLine`. Die Wasser-Eingabe ist wie in
+`waterInput()` gebaut (Abnehmer aus den Vorschlaegen, Entnahmestellen, Fahrzeuge mit geschaetzter
+Anfahrt, Rollen-Ausschluss, Wegenetz, DGM, Gefahrenzone). Zusatzlage **7b** = Lage 7 plus zwei von Hand
+erfasste Entnahmestellen (Hydrant 600 m und Saugstelle 1,5 km suedwestlich, also auf der
+brandabgewandten Seite), weil keine der acht Lagen Nachruecker UND Entnahmestellen hat.
+
+| Lage | Nachruecker | Bedarf l/min (ohne → mit) | Deckung (ohne → mit) | ungedeckt in 6 h | Becken | Pendelfahrzeuge |
+|---|---|---|---|---|---|---|
+| 1–6, 8 | 0 | unveraendert | unveraendert | unveraendert | unveraendert | unveraendert |
+| 7 (ohne OSM, keine Entnahmestelle) | 9 | 1.500 → 4.200 | 0 % → 1 % | 491.400 l → 1.340.400 l | 4 → 8 | 0 → 0 |
+| 7b (7 + Hydrant + Saugstelle) | 9 | 1.500 → 4.200 | **84 % → 24 %** | 73.200 l → 928.477 l | 4 → 8 | 14 → 62 |
+
+**Wirkung auf die von Anfang an eingeplanten Riegelfahrzeuge (Lage 7b):**
+
+| Fahrzeug | ungedeckt ohne → mit Nachruecker | erstes Trockenlaufen ohne → mit |
+|---|---|---|
+| HLF 20 SE (R1, Abschnitt 1) | 16.449 l → 71.700 l | 53 min → 41 min |
+| LF 20 SE (R1, Abschnitt 2) | 19.051 l → 71.800 l | 53 min → 40 min |
+| LF KatS SE (R1, Abschnitt 3) | 9.900 l → 82.400 l | **99 min → 28 min** |
+
+Befunde:
+- **Ja, die Nachruecker verschlechtern bei knappem Wasser die Versorgung der zuerst eingeplanten
+  Fahrzeuge.** Alle Abnehmer einer Linie haengen an denselben Becken; das Wassermodul verteilt ohne
+  Vorrang. In Lage 7 (gar keine Entnahmestelle) ist der Effekt nicht sichtbar, weil dort ohnehin jedes
+  Fahrzeug nach Leerfahren seines Tanks trocken ist.
+- Nachruecker rechnen mit ihrer **eigenen** Bereitschaftszeit (Lage 7: 31–40 min), nicht mit der Zeit
+  der Linie. Seit 0.9.4 liegt die Bildung der Abnehmer in `Water.consumersFromSuggestions()` und ist per
+  Unit-Test gesichert (`tests/auffanglinie.test.mjs`).
+- Nebenbefund, kein Fehler: In Lage 7 tauchen mit Nachruecker-Regel zwei andere Fahrzeuge als
+  Flankensicherung auf (LF 10 Buisdorf, LF 20 KatS Uckerath). Die beiden Fahrzeuge, die ohne die Regel
+  die Flanke sicherten (HLF 10 Happerschoss, LF 10 Winterscheid), sind jetzt Nachruecker; die Flanke
+  geht an die naechsten im Pool.
+- **Sichtbarkeit:** Bis 0.9.3 stand ein Defizit nur im Reiter „Wasser“ (Kennzahl rot, Diagnose
+  „Kritisch“). Jetzt steht im Reiter „Lage“ direkt unter den Alarmzeilen eine Zeile mit Deckung,
+  Zahl der trocken laufenden Abnehmer, erstem Trockenlaufen (getrennt: von Anfang an eingeplant) und dem
+  Bedarf der Nachruecker; rot, sobald ein Defizit oder ein Trockenlaufen vorliegt (e2e).
+- **An der Taktik ist nichts geaendert.** Moegliche Wege (Entscheidung Auftraggeber): Vorrang beim
+  Wasser fuer die zuerst eingeplanten Fahrzeuge, Nachruecker nur so weit, wie das Wasser reicht, oder
+  so lassen wie es ist.
+- Grenze der Messung: synthetische Lagen, die Entnahmestellen der Zusatzlage sind erfunden, alle
+  Werte des Wassermoduls sind Annahmen (Abschnitt „Neu in 0.6.0“).
+
+**Rechenzeit `Suggest.compute`** (Node, Median aus 5 Laeufen je Lage, 24 Ensemble-Laeufe, gleiche
+Maschine nacheinander):
+
+| Stand | Lage 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| 0.9.2 (4088d76) | 152 ms | 161 | 143 | 125 | 157 | 234 | 224 | 234 |
+| 0.9.3 (caba642) | 201 | 163 | 162 | 127 | 127 | 365 | 308 | 228 |
+| 0.9.4 (Arbeitsstand) | 151 | 179 | 114 | 87 | 159 | 285 | 363 | 250 |
+
+Die Streuung zwischen zwei Laeufen derselben Version liegt in derselben Groessenordnung wie der
+Unterschied zwischen den Versionen. Belastbar ist nur: hoechstens rund 0,15 s mehr in den Lagen ohne
+OSM, gegenueber 0,2–2 s fuer das Ensemble selbst.
+
+Korrigiert nebenbei: Der Protokolleintrag `wasser_annahmen` nannte noch „nur ein Fahrzeug speist
+gleichzeitig in ein Becken ein“ – seit 0.9.1 sind es drei (Festlegung 29.11.2026).

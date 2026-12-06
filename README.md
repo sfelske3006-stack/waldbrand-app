@@ -80,6 +80,19 @@ Die Teil-Legenden Rückzugsflächen und Wasser klappen mit; ein Reiterwechsel ä
 Nebenwirkung, gewollt: Ein Fahrzeugmarker, der unter der Legende liegt (Befund 0.9.3: kein
 `mouseover`, kein Hover-Fenster), ist bei eingeklappter Legende wieder erreichbar (e2e-Test).
 
+**B – Wasserversorgung der Nachrücker nachgerechnet, Wasserlage im Reiter „Lage“**
+
+Gemessen über die acht Testlagen aus 0.9.2/0.9.3 und eine Zusatzlage mit Entnahmestellen
+(Tabelle in docs/assumptions.md). Nachrücker gibt es nur in Lage 7. Dort fehlt ohne OSM jede
+Entnahmestelle, die Versorgung liegt mit und ohne Nachrücker bei 0–1 %. **In der Zusatzlage
+(Lage 7 plus Hydrant und Saugstelle) senken die Nachrücker die Deckung von 84 % auf 24 %**, und die
+zuerst eingeplanten Riegelfahrzeuge laufen früher trocken (LF KatS SE nach 28 statt 99 min), weil
+alle aus denselben Becken entnehmen. An der Taktik ist **nichts** geändert; die Entscheidung liegt
+beim Auftraggeber. Neu ist: Die Wasserlage steht als eigene Zeile im Reiter „Lage“ (Deckung, erstes
+Trockenlaufen, Bedarf der Nachrücker), rot bei Mangel. Bis 0.9.3 stand ein Defizit nur im Reiter
+„Wasser“. Nachrücker rechnen mit ihrer eigenen, späten Bereitschaftszeit (Unit-Test). Rechenzeit der
+Vorschläge: 0,1–0,4 s je Lage, Zuwachs durch die Nachrücker-Prüfung höchstens rund 0,15 s.
+
 Zusätzlich behoben: Der e2e-Test der Nachrücker (0.9.3 B) hing von der **Tageszeit** des Testlaufs ab,
 weil die Beispielwetterdaten einen Tagesgang haben. Die Testuhr steht jetzt fest auf 07:00 UTC.
 

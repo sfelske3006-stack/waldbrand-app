@@ -153,3 +153,24 @@ test("0.9.3 (B): die Zellregel ist dieselbe Funktion wie überall (lineCellOk/li
   assert.equal(r.bad, 1);
   assert.match(r.reason, /Mindestabstand 50 m/);
 });
+
+test("0.9.4 (B): Nachrücker sind Wasser-Abnehmer mit ihrer EIGENEN, späten Bereitschaftszeit", async () => {
+  const Water = require("../js/water.js");
+  const s = await plan(60);
+  const nachr = s.vehicles.filter((v) => v.spaet);
+  assert.ok(nachr.length >= 1, "Voraussetzung: es gibt Nachrücker");
+  const cons = Water.consumersFromSuggestions(s);
+  const byId = new Map(cons.map((c) => [c.id, c]));
+  for (const v of nachr) {
+    const c = byId.get(v.vehicleId);
+    assert.ok(c, `Nachrücker ${v.vehicleId} ist Abnehmer`);
+    assert.equal(c.kind, "Riegel");
+    assert.equal(c.spaet, true);
+    assert.equal(c.readyMin, Math.round(v.readyMin), "Bereitschaftszeit des Fahrzeugs, nicht der Linie");
+    assert.ok(c.readyMin + P.suggestions.lineMinLeadMin > s.lines[0].minArrivalMin, "später als die Linie es verlangt");
+  }
+  // Die rechtzeitig eingeplanten Fahrzeuge der Linie sind früher bereit als jeder Nachrücker.
+  const frueh = cons.filter((c) => !c.spaet && c.lineId === s.lines[0].id);
+  assert.ok(frueh.length >= 1);
+  assert.ok(Math.max(...frueh.map((c) => c.readyMin)) <= Math.min(...cons.filter((c) => c.spaet).map((c) => c.readyMin)));
+});

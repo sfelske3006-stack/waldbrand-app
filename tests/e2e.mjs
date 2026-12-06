@@ -2927,6 +2927,13 @@ try {
   check("0.9.3 (B): Lückenrechnung zählt die Nachrücker NICHT als rechtzeitig besetzt",
     /Nachrücker stehen zusätzlich auf der Linie/.test(nb.luecke) && /schließen die Lücke nicht rechtzeitig/.test(nb.luecke),
     nb.luecke.slice(0, 200));
+  // 0.9.4 (B): Wasserlage steht im Reiter „Lage“ – mit Deckung, Trockenlaufen und Nachrücker-Anteil.
+  // In dieser Lage gibt es keine Entnahmestelle (ohne OSM), also muss sie als Mangel (rot) erscheinen.
+  await pgN.waitForFunction(() => (document.querySelector("#sug-wasser")?.innerText || "").length > 0, null, { timeout: 30000 });
+  const wl = await pgN.evaluate(() => { const e = document.querySelector("#sug-wasser .msg"); return e ? { text: e.innerText, rot: e.classList.contains("err") } : null; });
+  check("0.9.4 (B): Wasserlage im Reiter „Lage“ mit Deckung, erstem Trockenlaufen und Nachrücker-Bedarf",
+    !!wl && wl.rot && /gedeckt zu \d+ %/.test(wl.text) && /laufen trocken, das erste nach/.test(wl.text) && /Nachrücker brauchen zusammen \d+ l\/min/.test(wl.text),
+    wl ? wl.text.slice(0, 220) : "keine Zeile");
   await pgN.context().close();
 } catch (e) {
   check("0.9.3 (B) Nachrücker in der Oberfläche", false, e.message);
