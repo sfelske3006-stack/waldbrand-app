@@ -6,6 +6,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import os from "node:os";
+import { execFileSync } from "node:child_process";
 const require = createRequire(import.meta.url);
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require("/opt/node22/lib/node_modules/playwright")); }
@@ -13,7 +15,34 @@ try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VERSION = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version;
 const ownRequests = [];
-const OUT = process.env.SHOT_DIR || path.join(root, "docs");
+/*
+ * 0.9.4 (E): Screenshots. Bis 0.9.3 schrieb JEDER Lauf docs/*.png als 24-Bit-PNG neu (4,8 MB → 17,8 MB);
+ * das musste nach jedem Lauf von Hand zurückgesetzt werden und rutschte mehrfach fast ins Repo.
+ * Jetzt:
+ *   - Standardlauf: Screenshots in ein frisches Verzeichnis unter dem System-Temp (Pfad wird
+ *     ausgegeben), docs/ bleibt unberührt.
+ *   - UPDATE_DOCS=1: Screenshots nach docs/, danach automatisch tools/quantize-docs-png.mjs
+ *     (256 Farben, braucht Python 3 mit Pillow).
+ *   - SHOT_DIR=<Verzeichnis>: Screenshots dorthin (wie bisher).
+ * Am Ende prüft der Lauf, dass keine versionierte Datei verändert wurde (außer docs/*.png bei
+ * UPDATE_DOCS=1).
+ */
+const UPDATE_DOCS = process.env.UPDATE_DOCS === "1";
+const OUT = UPDATE_DOCS ? path.join(root, "docs") : process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "waldbrand-e2e-shots-"));
+fs.mkdirSync(OUT, { recursive: true });
+console.log(`Screenshots: ${OUT}${UPDATE_DOCS ? " (UPDATE_DOCS=1, werden danach quantisiert)" : ""}`);
+// Zustand der versionierten Dateien vor dem Lauf (Änderungszeit + Größe). Ohne git (z. B. ZIP-Stand)
+// entfällt die Prüfung mit Hinweis.
+function versioniert() {
+  try {
+    const liste = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+    const m = new Map();
+    for (const f of liste) { try { const st = fs.statSync(path.join(root, f)); m.set(f, `${st.mtimeMs}/${st.size}`); } catch { m.set(f, "fehlt"); } }
+    const neu = execFileSync("git", ["ls-files", "-z", "--others", "--exclude-standard"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+    return { m, neu: new Set(neu) };
+  } catch { return null; }
+}
+const VORHER = versioniert();
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".bin": "application/octet-stream" };
 const server = http.createServer((req, res) => {
   const p = path.join(root, decodeURIComponent(req.url.split("?")[0]).replace(/\/$/, "/index.html"));
@@ -2779,7 +2808,7 @@ try {
   // Screenshot im Luftbild zur Beurteilung der Lesbarkeit
   await pg.evaluate(() => window.__wb.map.setView([50.8045, 7.3405], 14, { animate: false }));
   await pg.waitForTimeout(1500);
-  await pg.screenshot({ path: "docs/screenshot-ortsnamen.png" });
+  await pg.screenshot({ path: path.join(OUT, "screenshot-ortsnamen.png") });
   check("0.9.1 (O): Screenshot docs/screenshot-ortsnamen.png (deviceScaleFactor 2) erstellt", true, "");
 
   await c2.close();
@@ -3541,6 +3570,23 @@ console.log(`Blockierte externe Hosts im Test: ${[...blocked].join(", ") || "kei
 console.log(`Erklärbare Netzwerkfehler in der Konsole: ${explainable.length}`);
 await browser.close();
 server.close();
+if (UPDATE_DOCS) {
+  try { process.stdout.write(execFileSync("node", [path.join(root, "tools", "quantize-docs-png.mjs")], { encoding: "utf8" })); }
+  catch (e) { check("UPDATE_DOCS: Screenshots in docs/ auf 256 Farben quantisiert", false, `tools/quantize-docs-png.mjs fehlgeschlagen (Python 3 mit Pillow nötig): ${e.message.slice(0, 120)}`); }
+}
+// 0.9.4 (E): Der Lauf darf keine versionierte Datei verändern und keine neue Datei im Arbeitsbaum
+// hinterlassen (Ausnahme: docs/*.png bei UPDATE_DOCS=1).
+{
+  const NACHHER = versioniert();
+  if (!VORHER || !NACHHER) console.log("Hinweis: kein git-Arbeitsbaum, Prüfung „keine versionierte Datei verändert“ entfällt.");
+  else {
+    const erlaubt = (f) => UPDATE_DOCS && /^docs\/[^/]+\.png$/.test(f);
+    const geaendert = [...NACHHER.m].filter(([f, v]) => VORHER.m.get(f) !== v && !erlaubt(f)).map(([f]) => f);
+    const neu = [...NACHHER.neu].filter((f) => !VORHER.neu.has(f) && !erlaubt(f));
+    check("0.9.4 (E): der e2e-Lauf verändert keine versionierte Datei und legt keine neue im Arbeitsbaum an",
+      geaendert.length === 0 && neu.length === 0, [...geaendert, ...neu.map((f) => "neu: " + f)].slice(0, 8).join(", "));
+  }
+}
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} bestanden`);
 process.exit(failed.length ? 1 : 0);

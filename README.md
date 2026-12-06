@@ -19,9 +19,17 @@ Tests:
 
 ```bash
 npm test          # Unit- und Szenariotests: Berechnungskern (model.test.mjs), Ortssuche (search.test.mjs), Wasserversorgung (water.test.mjs), node --test
-npm run e2e       # Browser-Test mit Playwright/Chromium, Screenshots nach docs/ (u. a. screenshot-konturen.png, screenshot-raster.png, screenshot-fahrzeuge.png, screenshot-suche.png, screenshot-wasser.png, screenshot-trockenheit.png)
+npm run e2e       # Browser-Test mit Playwright/Chromium; Screenshots in ein Temp-Verzeichnis (Pfad steht in der ersten Zeile), docs/ bleibt unberührt
+UPDATE_DOCS=1 npm run e2e   # dasselbe, Screenshots aber nach docs/ und danach auf 256 Farben quantisiert (tools/quantize-docs-png.mjs, braucht Python 3 mit Pillow)
+SHOT_DIR=/pfad npm run e2e  # Screenshots in ein selbst gewähltes Verzeichnis
 npm run build:vorschau   # Einzeldatei-Vorschau dist/vorschau.html (für die Artifact-Seite)
 ```
+
+Seit 0.9.4 verändert weder `npm test` noch `npm run e2e` eine versionierte Datei. Der e2e-Lauf
+prüft das am Ende selbst (Änderungszeit und Größe aller Dateien aus `git ls-files`, dazu neue
+unversionierte Dateien) und schlägt fehl, wenn doch etwas geändert wurde; einzige Ausnahme sind die
+Screenshots in `docs/` bei `UPDATE_DOCS=1`. Bis 0.9.3 schrieb jeder Lauf `docs/*.png` als 24-Bit-PNG
+neu (4,8 MB → 18 MB), das musste von Hand zurückgesetzt werden.
 
 Stand 0.6.0: 101 Unit-/Szenariotests (78 Modell/Suche + 23 Wasserversorgung) und 108 Browser-Tests, alle bestanden.
 
@@ -139,6 +147,15 @@ Geändert:
 - Nachher: 0 Verdeckungen, 0 Fehltreffer des Zeigers (Messung und e2e mit `elementFromPoint`).
 - Nebenwirkung: Fahrzeugmarker liegen jetzt auch über Wasser-Beckenmarkern, Pumpenmarkern und dem
   Mittelpunktgriff der Brandfläche. Das Entflechten hält sie davon weiterhin fern.
+
+**E – Testlauf verändert keine versionierten Dateien mehr**
+
+`npm run e2e` schreibt die Screenshots standardmäßig in ein Temp-Verzeichnis. Neue Bilder für
+`docs/` gibt es nur noch mit `UPDATE_DOCS=1`; sie werden dann gleich mit
+`tools/quantize-docs-png.mjs` auf 256 Farben gebracht (18,04 MB → 4,78 MB bei 15 Bildern). Der Lauf
+prüft am Ende, dass keine versionierte Datei verändert und keine neue angelegt wurde. Diese Prüfung
+meldet auch eine Datei, die mit gleichem Inhalt neu geschrieben wurde (gegengeprüft). Die
+Screenshots in `docs/` sind mit diesem Weg auf den Stand 0.9.4 gebracht.
 
 ## Änderungen in Version 0.9.3
 
