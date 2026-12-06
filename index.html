@@ -35,14 +35,14 @@
   "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/validate.js", "js/app.js"]
 }
 </script>
-<script src="loader.js?v=0.9.3-prototyp"></script>
+<script src="loader.js?v=0.9.4-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version 0.9.3-prototyp</span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.4-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -97,8 +97,14 @@
         <span id="map-offview-text"></span>
         <button type="button" class="btn small" id="btn-offview-fit">Auf Lage zoomen</button>
       </div>
+      <!-- 0.9.4 (A), Festlegung Auftraggeber 06.12.2026: Legende ein-/ausklappbar wie Windfeld und
+           Werkzeugleiste. Eingeklappt bleibt nur die Kopfzeile; alles andere (auch „Konturen/Raster“
+           und die Teil-Legenden Rückzugsflächen und Wasser) liegt in #legend-body. -->
       <div class="legend" id="legend" aria-label="Legende">
-        <div class="lg-title">Legende Prognose</div>
+        <button type="button" class="lg-toggle" id="btn-legend-toggle" aria-expanded="true" aria-controls="legend-body">
+          <span class="lg-chev" aria-hidden="true"></span><span class="lg-title">Legende Prognose</span>
+        </button>
+        <div class="lg-body" id="legend-body">
         <div class="lg-mode" role="radiogroup" aria-label="Darstellung der Prognose">
           <button type="button" class="lg-btn" data-mode="kontur" role="radio" aria-checked="true">Konturen</button>
           <button type="button" class="lg-btn" data-mode="raster" role="radio" aria-checked="false">Raster 25 m</button>
@@ -119,6 +125,7 @@
         <!-- Legende des Wassermoduls (neu in 0.9.1): nennt die vier Rollen Riegel, Objekt, Pumpe
              und Verstärker im Klartext. Wird von js/water-ui.js gefüllt, sobald das Modul läuft. -->
         <div id="w-legend"></div>
+        </div>
       </div>
     </section>
 

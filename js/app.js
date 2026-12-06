@@ -600,6 +600,31 @@
   toolsToggle.onclick = () => setToolsOpen(!toolsOpen);
   applyToolsOpen();
 
+  /*
+   * LEGENDE EIN-/AUSKLAPPBAR (0.9.4 A, Festlegung Auftraggeber 06.12.2026). Gleiches Muster wie die
+   * Werkzeugleiste: Zustand auf dem Gerät (wb_legend_open), Voreinstellung ausgeklappt.
+   * Zweiter Grund (Befund 0.9.3): Ein Fahrzeugmarker genau unter der Legende bekommt kein
+   * mouseover, weil der Kasten die Maus abfängt. Eingeklappt ist die Stelle wieder erreichbar.
+   * Die Teil-Legenden (#sa-legend, #w-legend) liegen IN #legend-body und klappen mit; ihr Füllen
+   * und Einhängen beim Reiterwechsel ändert den Klappzustand nicht.
+   */
+  const legendBox = $("legend");
+  const legendBody = $("legend-body");
+  const legendToggle = $("btn-legend-toggle");
+  let legendOpen = store.get("wb_legend_open", true) !== false;
+  function applyLegendOpen() {
+    legendBody.hidden = !legendOpen;
+    legendBox.classList.toggle("collapsed", !legendOpen);
+    legendToggle.setAttribute("aria-expanded", legendOpen ? "true" : "false");
+    legendToggle.title = legendOpen ? "Legende einklappen (Karte freigeben)" : "Legende ausklappen (Farben, Konturen/Raster, Rückzugsflächen, Wasser)";
+  }
+  legendToggle.onclick = () => {
+    legendOpen = !legendOpen;
+    applyLegendOpen();
+    store.set("wb_legend_open", legendOpen);
+  };
+  applyLegendOpen();
+
   $("btn-draw").onclick = () => { if (S.mode === "poly") { setMode(null); S.tmpPts = []; drawTmp(); return; } S.tmpPts = []; drawTmp(); setMode("poly"); };
   $("btn-point").onclick = () => setMode(S.mode === "point" ? null : "point");
   // 0.9.2 (C2): Die Auswahl wirkt jetzt auch auf eine BEREITS erzeugte Kreisfläche – sie ist dort

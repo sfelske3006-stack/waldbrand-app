@@ -1827,3 +1827,37 @@ streng – der Test schlaegt dann an.
 - Die uebrigen Felder der Overpass-Antwort (`tags`, `id`, `type`) werden **nicht** gefiltert; sie
   gehen escaped in die Anzeige (Sicherheitsbefund 0.9.2, dort gemessen). Eine Positivliste fuer
   OSM-Tags waere ein eigener Schritt.
+
+# Neu in 0.9.4: Festlegungen des Auftraggebers vom 06.12.2026
+
+Wortlaut: „1. Ja, Legende einklappen“ – „2. Ja“ (Umfang 0.9.4: Wasserversorgung der Nachruecker
+nachrechnen, Wachenliste absichern).
+
+## A: Legende ein-/ausklappbar – gemessen
+
+| Zustand | Groesse (1280 × 800, Lage mit Prognose und Vorschlaegen) |
+|---|---|
+| ausgeklappt (Voreinstellung) | 250 × 422 px |
+| eingeklappt | 158 × 66 px (Kopfzeile = `--tap` 52 px + Innenabstand 2 × 6 px + Rand 2 px) |
+
+- Muster wie die Werkzeugleiste (`js/app.js`, `wb_tools_open`): Schluessel `wb_legend_open` im
+  localStorage, Zugriff ueber `store` (try/catch), Voreinstellung ausgeklappt. Das Windfeld speichert
+  seinen Zustand ebenfalls (`wb_wind_open`); alle drei verhalten sich damit gleich.
+- Eingeklappt verschwindet alles ausser der Kopfzeile, auch „Konturen / Raster 25 m“. Nach dem
+  Aufklappen ist der Umschalter unveraendert bedienbar (e2e).
+- `#sa-legend` und `#w-legend` liegen in `#legend-body`. `WaterUI.setLegend()` setzt nur deren
+  Inhalt; der Klappzustand bleibt beim Wechsel Wasser → Lage erhalten (e2e: 66 px in beiden Reitern).
+- **Befund 0.9.3 entschaerft, nicht beseitigt:** Unter der ausgeklappten Legende bekommt ein
+  Fahrzeugmarker weiterhin kein `mouseover` (e2e prueft die Ausgangslage mit `elementFromPoint`).
+  Eingeklappt erscheint das Hover-Fenster an derselben Stelle (e2e). Unter dem Windfeld gilt dasselbe;
+  auch das Windfeld ist einklappbar.
+
+## Testuhr fuer die Nachruecker-Lage (Befund beim Testlauf 06.12.2026)
+
+Der e2e-Block „0.9.3 (B)“ fiel am 06.12.2026 um 13 Uhr UTC durch, am 05.12.2026 gegen 07 Uhr UTC war
+er gruen. Ursache: `Weather.sampleWeather(now)` hat einen Tagesgang (Temperatur, Feuchte, Wind nach
+UTC-Stunde). Um 13 Uhr UTC kam in der synthetischen Lage die zweite Linie zustande, damit gab es keine
+Nachruecker – das Programm war richtig, der Test tageszeitabhaengig. Die Uhr steht in diesem Block
+und im Legenden-Block jetzt fest (`page.clock.setFixedTime`, 05.12.2026 07:00 UTC). Die uebrigen
+e2e-Bloecke mit Beispielwetter pruefen keine Ergebnisse, die an einer Schwelle haengen; sie wurden
+nicht einzeln auf Tageszeitabhaengigkeit untersucht.

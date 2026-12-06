@@ -115,6 +115,24 @@ button, select, input, textarea { font: inherit; color: inherit; }
   max-height: 60%; overflow-y: auto; overscroll-behavior: contain;
 }
 .lg-title { font-weight: 700; }
+/* 0.9.4 (A): Klappknopf der Legende, gleiche Bauart wie beim Windfeld (.wb-wind-toggle). Höhe --tap,
+   damit er mit Handschuhen zu treffen ist. Eingeklappt bleibt nur diese Zeile stehen. */
+.lg-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  min-height: var(--tap, 44px); padding: 0 4px; margin: 0;
+  background: transparent; color: inherit; border: 0; border-radius: 4px;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.lg-toggle:hover { background: color-mix(in srgb, var(--ink, #111820) 8%, transparent); }
+.lg-toggle:focus-visible { outline: 3px solid var(--focus, #0b4f8a); outline-offset: 2px; }
+.lg-chev {
+  flex: 0 0 auto; width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-top: 9px solid currentColor; transition: transform .12s linear;
+}
+.lg-toggle[aria-expanded="false"] .lg-chev { transform: rotate(-90deg); }
+.lg-body { display: grid; gap: 3px; }
+.lg-body[hidden] { display: none; }
+.legend.collapsed { overflow: visible; }
 .lg-row { display: flex; align-items: center; gap: 8px; }
 .sw { width: 26px; height: 14px; display: inline-block; border: 1px solid var(--ink); flex: none; }
 .sw-likely { background: rgba(192, 40, 28, .45); border: 2px solid rgb(192, 40, 28); }

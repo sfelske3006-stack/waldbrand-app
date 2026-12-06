@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.3-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.4-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -65,6 +65,23 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.4
+
+Festlegungen des Auftraggebers vom **06.12.2026** („Ja, Legende einklappen“; „Ja“ zum Umfang).
+Messwerte und Grenzen: [docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.4“.
+
+**A – Legende ein-/ausklappbar**
+
+Der Legendenkasten unten rechts (bis zu 422 px hoch) lässt sich wie Windfeld und Werkzeugleiste
+einklappen. Eingeklappt bleibt nur die Kopfzeile „Legende Prognose“ (66 px: Bedienhöhe 52 px für
+Handschuhe plus Rand). Voreinstellung ausgeklappt, Zustand bleibt auf dem Gerät (`wb_legend_open`).
+Die Teil-Legenden Rückzugsflächen und Wasser klappen mit; ein Reiterwechsel ändert den Zustand nicht.
+Nebenwirkung, gewollt: Ein Fahrzeugmarker, der unter der Legende liegt (Befund 0.9.3: kein
+`mouseover`, kein Hover-Fenster), ist bei eingeklappter Legende wieder erreichbar (e2e-Test).
+
+Zusätzlich behoben: Der e2e-Test der Nachrücker (0.9.3 B) hing von der **Tageszeit** des Testlaufs ab,
+weil die Beispielwetterdaten einen Tagesgang haben. Die Testuhr steht jetzt fest auf 07:00 UTC.
 
 ## Änderungen in Version 0.9.3
 

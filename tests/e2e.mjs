@@ -2873,6 +2873,11 @@ try {
 // Bereitschaftsstufe; die zweite scheitert am Mindestabstand.
 try {
   const pgN = await newPage();
+  // 0.9.4: Uhr festhalten. Die Beispieldaten haben einen Tagesgang (js/weather.js, sampleWeather:
+  // Temperatur, Feuchte, Wind nach UTC-Stunde). Ohne feste Uhr hing das Ergebnis dieser Lage von
+  // der Tageszeit des Testlaufs ab: um 07 Uhr UTC kam die zweite Linie nicht zustande (Nachrücker),
+  // um 13 Uhr UTC schon (gemessen 06.12.2026) – der Test war damit tageszeitabhängig.
+  await pgN.clock.setFixedTime(new Date("2026-12-05T07:00:00Z"));
   await ack(pgN);
   await pgN.evaluate(() => window.__wb.demReady());
   const latN = 50.8045, lonN = 7.3405, rN = 60;
@@ -3087,6 +3092,99 @@ try {
   await pgH.context().close();
 } catch (e) {
   check("0.9.3 (A) Hover-Fenster", false, e.message);
+}
+
+// ------------------------------------------------------------------ 0.9.4 (A) Legende einklappbar
+// Festlegung Auftraggeber 06.12.2026 („Ja, Legende einklappen“). Zweiter Grund (Befund 0.9.3): ein
+// Fahrzeugmarker genau unter der Legende bekam kein mouseover. Geprüft wird beides.
+try {
+  const pgL = await newPage();
+  await ack(pgL);
+  await pgL.evaluate(() => window.__wb.demReady());
+  const latL = 50.8045, lonL = 7.3405, rL = 400;
+  const ptsL = Array.from({ length: 10 }, (_, k) => [latL + (rL / 111195) * Math.cos((k / 10) * 2 * Math.PI), lonL + (rL / (111195 * Math.cos((latL * Math.PI) / 180))) * Math.sin((k / 10) * 2 * Math.PI)]);
+  await pgL.evaluate((p) => window.__wb.setPolygon(p), ptsL);
+  await pgL.click("#btn-wx-sample");
+  await pgL.click("#btn-run");
+  await pgL.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+  await pgL.waitForTimeout(800);
+
+  const zustand = () => pgL.evaluate(() => {
+    const box = document.getElementById("legend"), body = document.getElementById("legend-body"), t = document.getElementById("btn-legend-toggle");
+    const r = box.getBoundingClientRect();
+    return { hoehe: Math.round(r.height), breite: Math.round(r.width), offen: t.getAttribute("aria-expanded"), bodyHidden: body.hidden,
+      rect: { l: r.left, t: r.top, r: r.right, b: r.bottom } };
+  });
+  const z0 = await zustand();
+  check("0.9.4 (A): Legende ist beim ersten Öffnen ausgeklappt", z0.offen === "true" && !z0.bodyHidden, `${z0.breite}x${z0.hoehe} px`);
+
+  // Fahrzeugmarker unter die Mitte der Legende schieben (Karte verschieben, wie im Hover-Test)
+  const ziel = { x: Math.round((z0.rect.l + z0.rect.r) / 2), y: Math.round((z0.rect.t + z0.rect.b) / 2) };
+  let p = null;
+  for (let k = 0; k < 6; k++) {
+    p = await pgL.evaluate(([x0, y0]) => {
+      const m = window.__wb.map;
+      let mk = null;
+      m.eachLayer((l) => { if (!mk && l._icon && l._icon.querySelector && l._icon.querySelector(".veh-marker:not(.st-marker)") && l.getTooltip && l.getTooltip()) mk = l; });
+      if (!mk) return null;
+      const r = mk._icon.querySelector(".veh-marker").getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const dx = Math.round(x - x0), dy = Math.round(y - y0);
+      if (Math.abs(dx) <= 2 && Math.abs(dy) <= 2) return { fertig: true, x, y };
+      m.panBy([dx, dy], { animate: false });
+      return { fertig: false, x, y };
+    }, [ziel.x, ziel.y]);
+    if (!p) break;
+    await pgL.waitForTimeout(220);
+    if (p.fertig) break;
+  }
+  if (!p) throw new Error("kein Fahrzeugmarker gefunden");
+  const verdeckt = await pgL.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest(".legend"); }, [p.x, p.y]);
+  check("0.9.4 (A): Ausgangslage – Fahrzeugmarker liegt unter der ausgeklappten Legende", verdeckt);
+
+  await pgL.click("#btn-legend-toggle");
+  await pgL.waitForTimeout(150);
+  const z1 = await zustand();
+  check("0.9.4 (A): eingeklappt bleibt nur die Kopfzeile stehen", z1.offen === "false" && z1.bodyHidden && z1.hoehe <= 70,
+    `eingeklappt ${z1.breite}x${z1.hoehe} px (ausgeklappt ${z0.breite}x${z0.hoehe} px)`);
+
+  await pgL.mouse.move(Math.round(p.x) - 60, Math.round(p.y) - 60);
+  await pgL.mouse.move(Math.round(p.x), Math.round(p.y));
+  await pgL.waitForTimeout(350);
+  const hover = await pgL.evaluate(() => { const b = document.querySelector("#map .wb-hover"); return !!b && !b.hidden && b.innerText.length > 0; });
+  check("0.9.4 (A): Fahrzeugmarker an der früher verdeckten Stelle zeigt bei eingeklappter Legende das Hover-Fenster", hover);
+  await pgL.mouse.move(5, 760);
+
+  // Reiterwechsel ändert den Klappzustand nicht (Wasser hängt seine Teil-Legende ein)
+  await pgL.click("#tab-wasser");
+  await pgL.waitForTimeout(300);
+  const zW = await zustand();
+  await pgL.click("#tab-lage");
+  await pgL.waitForTimeout(200);
+  const zL = await zustand();
+  check("0.9.4 (A): Reiterwechsel Wasser → Lage lässt die Legende eingeklappt", zW.offen === "false" && zW.bodyHidden && zL.offen === "false" && zL.bodyHidden && zW.hoehe <= 70,
+    `Wasser ${zW.hoehe} px, Lage ${zL.hoehe} px`);
+
+  // Tastatur: Fokus auf den Knopf, Enter klappt auf
+  await pgL.focus("#btn-legend-toggle");
+  await pgL.keyboard.press("Enter");
+  await pgL.waitForTimeout(150);
+  const z2 = await zustand();
+  await pgL.click('.lg-btn[data-mode="raster"]');
+  await pgL.waitForTimeout(300);
+  const modus = await pgL.evaluate(() => document.getElementById("legend").dataset.mode);
+  await pgL.click('.lg-btn[data-mode="kontur"]');
+  check("0.9.4 (A): Enter klappt auf, Umschalter „Konturen/Raster“ funktioniert danach", z2.offen === "true" && !z2.bodyHidden && modus === "raster", `Modus nach Klick: ${modus}`);
+
+  // Zustand bleibt auf dem Gerät (wie Werkzeugleiste)
+  await pgL.click("#btn-legend-toggle");
+  await pgL.reload({ waitUntil: "load" });
+  await pgL.waitForTimeout(300);
+  const z3 = await zustand();
+  check("0.9.4 (A): eingeklappter Zustand bleibt nach Neuladen erhalten (wb_legend_open)", z3.offen === "false" && z3.bodyHidden);
+  await pgL.context().close();
+} catch (e) {
+  check("0.9.4 (A) Legende einklappbar", false, e.message);
 }
 
 // ------------------------------------------------------------------ 0.9.3 (C) Content-Security-Policy
