@@ -186,7 +186,7 @@
         d1: Math.max(1, dm.d1) / 100, d10: Math.max(1, dm.d10) / 100, d100: Math.max(1, dm.d100) / 100,
         lh: P.moisture.liveHerb / 100, lw: P.moisture.liveWoody / 100,
       };
-      const r = FM.rothermel(fm, M, w.windKmh * waf * FTMIN_PER_KMH, 0, P.tonPerAcreToLbFt2);
+      const r = FM.rothermel(fm, M, w.windKmh * waf * FTMIN_PER_KMH, 0, P.tonPerAcreToLbFt2, FM.windLimitOf ? FM.windLimitOf(P) : "keine");
       const f = flameFromRothermel(r, params(P));
       if (!best || f.flameM > best.flameM) {
         best = { flameM: f.flameM, windKmh: w.windKmh, hour: h, intensityKwM: f.intensityKwM, rosMMin: r.R * M_PER_FT };

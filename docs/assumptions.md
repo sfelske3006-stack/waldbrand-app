@@ -2050,3 +2050,68 @@ vermehrt.
 
 Grenze: synthetische Lagen, die Entnahmestellen in 7b sind erfunden, alle Werte des Wassermoduls
 sind Annahmen.
+
+## B – Ausbreitungsmodell gegen behave (US Forest Service) – gemessen
+
+Referenz: behave (github.com/firelab/behave, Commit 3ca33d5), die Rechenbibliothek von BehavePlus.
+Laut LICENCE.md von Bundesbediensteten erstellt und gemeinfrei (17 U.S.C. § 105). Der Treiber
+(`tools/behave-referenz/driver.cpp`) setzt den Wind direkt in Flammenhöhe (DirectMidflame), Wind direkt
+hangaufwärts, und liest die Kopfrate in Richtung der stärksten Ausbreitung.
+
+Raster der Eingaben (1.680 Fälle): FM 1, 2, 3, 5, 8, 9, 10; 1-h-Feuchte 3/6/9/12 % (10 h +1, 100 h +2
+Punkte); Lebendfeuchte 60/120 %; Wind in Flammenhöhe 0/88/264/440/880 ft/min (0–16 km/h); tan
+Hangneigung 0/0,3/0,6; Windbegrenzung aus und an.
+
+**Vor der Korrektur (Stand 0.9.4)**, größte Abweichung der Kopfrate gegen behave:
+
+| FM | behave mit Begrenzung | behave ohne Begrenzung | Reaktionsintensität |
+|---|---|---|---|
+| 1 | +33,9 % | −52,3 % | −0,1 % |
+| 2 | 0,0 % | 0,0 % | −0,2 % |
+| 3 | +0,1 % | +0,1 % | +0,2 % |
+| 5 | +21,0 % | −3,0 % | −0,2 % |
+| 8 | +31,9 % | −26,3 % | +0,1 % |
+| 9 | +0,3 % | +0,3 % | +0,2 % |
+| 10 | +0,2 % | +0,2 % | +0,1 % |
+
+Alle Abweichungen über 0,5 % (30 Fälle) betreffen Fälle, in denen die Windbegrenzung greift.
+Ursache: Die App begrenzte nur den Wind (U ≤ 0,9 · I_R) und addierte den Hang danach. behave
+begrenzt den effektiven Wind aus Wind und Hang zusammen (`SurfaceFire::applyWindSpeedLimit`). In
+der Voreinstellung ist die Begrenzung bei behave ausgeschaltet (`isWindLimitEnabled_ = false`, „an
+option, off by default“).
+
+**Nach der Korrektur (0.9.5)**: In beiden Modi und für alle 7 Modelle liegt die Abweichung bei
+höchstens 0,3 %. Die Begrenzung greift in denselben Fällen wie bei behave (Unit-Test). Die Rest-
+abweichung ist vermutlich die fehlende Größenklassen-Gewichtung (behave gewichtet die Nettobeladung
+mit `sizeSortedFractionOfSurfaceArea`). Geprüft ist das nicht.
+
+Umsetzung im Raster: Mit `"rothermel1972"` ist jede Kante auf R0 · (1 + phi_grenz) begrenzt. Dabei
+ist phi_grenz = C · (0,9 · I_R)^B · (β/β_op)^−E. Das gilt nach dem Hangzuschlag, ohne und mit
+Geländewind. Mit `"keine"` entfällt die Obergrenze.
+
+**[V] Entscheidung 0.9.5: Voreinstellung `"keine"`** wie behave. Begründung: Referenz und
+Vorsichtsprinzip. Eine zu schnelle Prognose ist für die Einsatzplanung der kleinere Fehler.
+Die Literaturlage ist nicht abschließend geprüft (Andrews, Cruz, Rothermel 2013,
+Int. J. Wildland Fire 22, halten die Begrenzung für zu streng; nur aus Literaturkenntnis, **zu prüfen**).
+Rückweg: `PARAMS.rothermel.windLimit = "rothermel1972"`.
+
+Ab welchem 10-m-Wind die alte Grenze greift (Wind-Reduktionsfaktor offen 0,4, Wald 0,2):
+
+| Klasse | FM | 1-h-Feuchte 4 % | 8 % | Mehr bei 40 / 60 km/h (8 %) |
+|---|---|---|---|---|
+| Grünland, Acker, unbekannt | 1 | 36 km/h | 31 km/h | +64 % / +277 % |
+| Gebüsch | 5 | 109 km/h | 42 km/h | 0 % / +65 % |
+| Mischwald | 8 | 85 km/h | 70 km/h | 0 % / 0 % |
+| Laubwald | 9 | 222 km/h | 183 km/h | 0 % |
+| Nadelwald | 10 | 513 km/h | 446 km/h | 0 % |
+
+Absolute Werte FM 1, 6 % Feuchte: 40 km/h → 126 m/min (vorher 90), 50 km/h → 200 m/min (90),
+60 km/h → 291 m/min (90). Mit Begrenzung blieb die Rate ab etwa 35 km/h konstant bei 90 m/min.
+Ohne Begrenzung entsprechen 60 km/h einer Ausbreitung von 29 % der Windgeschwindigkeit. Das ist
+vermutlich eher zu schnell. Deshalb erscheint der Hinweis im Ergebnis.
+
+Grenzen: Geprüft ist nur der Punkt-Kern `rothermel()`. Nicht geprüft sind die Ellipse
+(Anderson 1983), die Addition von Wind und Hang je Kante statt vektorieller Kombination
+(behave rechnet Wind quer zum Hang vektoriell), die Feuchteherleitung und das Raster. Die
+Fixture-Werte gelten nur für die Anderson-Modelle der App.
+

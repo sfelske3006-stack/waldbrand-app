@@ -10,10 +10,14 @@
  *         (keine Größenklassen-Gewichtung g_i nach Albini 1976b).
  *       - Hangeffekt (phiS = 5.275 * beta^-0.3 * tan^2) wird je Rasterkante in travelTime()
          ergänzt, wenn ein DGM geladen ist (siehe dort). Ohne DGM: eben (tanSlope = 0).
- *       - Windbegrenzung U <= 0.9 * I_R (Rothermel 1972), ohne spätere Korrekturen.
- *     WICHTIG: Gleichungen aus der Literatur übertragen (Rothermel 1972, INT-115; Albini 1976,
- *     INT-30; Andrews 2018, RMRS-GTR-371). Abgleich mit Referenzwerten der Primärquelle
- *     (z. B. BehavePlus-Tabellen) ist OFFEN. tests/model.test.mjs prüft nur Plausibilität.
+ *       - Windbegrenzung (0.9.5 B): Voreinstellung "keine" wie die Referenzbibliothek behave
+ *         (PARAMS.rothermel.windLimit). Wahlweise "rothermel1972": Wind + Hang zusammen <= Effekt
+ *         eines effektiven Winds von 0,9 * I_R (wie behave mit eingeschalteter Begrenzung).
+ *     Gleichungen aus der Literatur übertragen (Rothermel 1972, INT-115; Albini 1976,
+ *     INT-30; Andrews 2018, RMRS-GTR-371). 0.9.5 B: rothermel() gegen die Referenzbibliothek
+ *     behave (US Forest Service, github.com/firelab/behave) abgeglichen, 1680 Fälle (7 Modelle,
+ *     Feuchte, Wind, Hang, beide Windbegrenzungen): max. 0,3 % Abweichung (tests/behave.test.mjs).
+ *     Das prüft die Umsetzung, nicht die Treffsicherheit des Modells.
  *  2. Ellipsenform nach Anderson (1983): Längen-Breiten-Verhältnis aus Wind in Flammenhöhe.
  *     Ausbreitung in Richtung theta vom Zündpunkt (hinterer Brennpunkt):
  *     R(theta) = R_head * (1 - e) / (1 - e * cos(theta)).
@@ -51,9 +55,10 @@
    * @param uMidFtMin Wind in Flammenhöhe in ft/min
    * @param tanSlope Tangens der Hangneigung (Rasterrechnung: 0, Hang wird in travelTime je Kante ergänzt)
    * @param tpa Umrechnung ton/acre -> lb/ft²
-   * @returns {R (ft/min Kopffeuer), R0 (ohne Wind/Hang), IR, phiW, phiS, effWindFtMin, beta, slopeK}
+   * @param windLimit "keine" (Voreinstellung, wie behave) oder "rothermel1972"
+   * @returns {R (ft/min Kopffeuer), R0 (ohne Wind/Hang), IR, phiW, phiS, phiLim, windLimitExceeded, effWindFtMin, beta, slopeK}
    */
-  function rothermel(fm, M, uMidFtMin, tanSlope, tpa) {
+  function rothermel(fm, M, uMidFtMin, tanSlope, tpa, windLimit = "keine") {
     const parts = [
       { live: false, w: fm.w[0] * tpa, s: fm.sav1, m: M.d1 },
       { live: false, w: fm.w[1] * tpa, s: 109, m: M.d10 },
@@ -61,7 +66,7 @@
       { live: true, w: fm.w[3] * tpa, s: fm.savLH, m: M.lh },
       { live: true, w: fm.w[4] * tpa, s: fm.savLW, m: M.lw },
     ].filter((p) => p.w > 0);
-    const zero = { R: 0, R0: 0, IR: 0, phiW: 0, phiS: 0, effWindFtMin: 0, beta: 0, slopeK: 0, C: 0, B: 0, E: 0, ratio: 1 };
+    const zero = { R: 0, R0: 0, IR: 0, phiW: 0, phiS: 0, phiLim: Infinity, windLimitExceeded: false, effWindFtMin: 0, beta: 0, slopeK: 0, C: 0, B: 0, E: 0, ratio: 1 };
     if (!parts.length) return zero;
     const depth = fm.depth;
     const mxDead = fm.mx / 100;
@@ -126,13 +131,28 @@
     const C = 7.47 * Math.exp(-0.133 * Math.pow(sigma, 0.55));
     const B = 0.02526 * Math.pow(sigma, 0.54);
     const E = 0.715 * Math.exp(-3.59e-4 * sigma);
-    const U = Math.min(Math.max(0, uMidFtMin), 0.9 * IR); // Windbegrenzung
-    const phiW = U > 0 ? C * Math.pow(U, B) * Math.pow(ratio, -E) : 0;
+    // Windbegrenzung (0.9.5 B, Abgleich mit behave): "keine" (Voreinstellung von behave) oder
+    // "rothermel1972": Der GESAMTE Wind- und Hangeffekt phiW + phiS wird auf den Wert begrenzt, den
+    // ein effektiver Wind von 0,9 * I_R ergäbe (wie behave mit eingeschalteter Begrenzung).
+    // phiLim = Infinity, wenn keine Begrenzung gilt.
+    const kW = C * Math.pow(ratio, -E);
+    const uIn = Math.max(0, uMidFtMin);
+    const phiLim = windLimit === "rothermel1972" ? kW * Math.pow(0.9 * IR, B) : Infinity;
     const slopeK = 5.275 * Math.pow(beta, -0.3); // Hangkoeffizient (Rothermel 1972)
     const phiS = slopeK * (tanSlope || 0) * (tanSlope || 0);
+    const phiWRoh = uIn > 0 ? kW * Math.pow(uIn, B) : 0;
+    const phiW = Math.min(phiWRoh, phiLim);
+    const phiSum = Math.min(phiWRoh + phiS, phiLim);
+    const windLimitExceeded = phiWRoh + phiS > phiLim;
+    const U = phiW < phiWRoh ? 0.9 * IR : uIn;
     const R0 = (IR * xi) / heatSink;
-    const R = R0 * (1 + phiW + phiS);
-    return { R, R0, IR, phiW, phiS, effWindFtMin: U, beta, slopeK, C, B, E, ratio };
+    const R = R0 * (1 + phiSum);
+    return { R, R0, IR, phiW, phiS, phiLim, windLimitExceeded, effWindFtMin: U, beta, slopeK, C, B, E, ratio };
+  }
+
+  /** Windbegrenzung aus den Parametern (Voreinstellung "keine", siehe rothermel()). */
+  function windLimitOf(P) {
+    return (P && P.rothermel && P.rothermel.windLimit) || "keine";
   }
 
   /** Längen-Breiten-Verhältnis nach Anderson (1983), Wind in Flammenhöhe in mi/h. */
@@ -199,7 +219,9 @@
     const rates = [];
     const info = [];
     const r0 = [];
+    const rmax = [];
     const slopeK = new Float32Array(nc);
+    const wl = windLimitOf(P);
     // Dürre-Effekt aus der Wettervorgeschichte (0.9.0, js/fuelhistory.js): begrenzter Faktor auf die
     // Reaktionsintensität und damit auf die Rate (Rothermel 1972: R ~ I_R bei gleicher Packungsdichte).
     // hist = undefined/null -> kIR = 1, Rechnung bitgenau wie bisher.
@@ -221,16 +243,21 @@
       const headRad = (headDeg * Math.PI) / 180;
       const arr = new Float32Array(nc * 16);
       const r0h = new Float32Array(nc);
+      const rmaxh = new Float32Array(nc).fill(Infinity);
       const heads = [];
+      const ueberGrenze = []; // Klassen, bei denen der Wind die Grenze 0,9 * I_R (Rothermel 1972) übersteigt
       for (let c = 0; c < nc; c++) {
         const cls = P.fuelClasses[classList[c]];
         if (!cls || !cls.model) { heads.push(0); continue; }
         const fm = P.fuelModels[cls.model];
         const waf = P.waf[cls.waf] ?? 0.4;
         const uMidKmh = wind10Kmh * waf;
-        const r = rothermel(fm, M, uMidKmh * FTMIN_PER_KMH, 0, P.tonPerAcreToLbFt2);
+        const r = rothermel(fm, M, uMidKmh * FTMIN_PER_KMH, 0, P.tonPerAcreToLbFt2, wl);
         const headMMin = r.R * M_PER_FT * kIR;
         r0h[c] = r.R0 * M_PER_FT * kIR;
+        // Obergrenze je Kante (Wind + Hang) bei Windbegrenzung "rothermel1972", sonst Infinity
+        if (Number.isFinite(r.phiLim)) rmaxh[c] = r.R0 * (1 + r.phiLim) * M_PER_FT * kIR;
+        if (r.IR > 0 && uMidKmh * FTMIN_PER_KMH > 0.9 * r.IR) ueberGrenze.push(classList[c]);
         slopeK[c] = r.slopeK;
         const e = eccentricity(lengthToWidth(uMidKmh / 1.609344));
         heads.push(headMMin);
@@ -243,9 +270,10 @@
       }
       rates.push(arr);
       r0.push(r0h);
-      info.push({ hour: h, headDeg, moisture: dm, heads });
+      rmax.push(rmaxh);
+      info.push({ hour: h, headDeg, moisture: dm, heads, ueberGrenze });
     }
-    return { rates, info, r0, slopeK };
+    return { rates, info, r0, slopeK, rmax };
   }
 
   /**
@@ -343,6 +371,12 @@
             const addD = R0h[fd] * sK[fd] * t2;
             rd += addD;
             rs += srcBurn ? R0h[fs] * sK[fs] * t2 : addD;
+            // Windbegrenzung "rothermel1972": Wind + Hang zusammen begrenzt (wie behave)
+            const RM = slope.rmax && slope.rmax[h];
+            if (RM) {
+              if (rd > RM[fd]) rd = RM[fd];
+              if (srcBurn && rs > RM[fs]) rs = RM[fs]; else if (!srcBurn) rs = rd;
+            }
           }
         }
         const dt = dist[k] * 0.5 / rs + dist[k] * 0.5 / rd;
@@ -361,7 +395,7 @@
    * Minimum-Travel-Time mit lokalem Wind und lokaler Feuchte je Zelle (Geländewind).
    * field: TerrainWind.makeRunField(...); weatherHours, P, pert wie precomputeRates.
    * Rate von Zelle i in Richtung k: Kopfrate(lokaler Wind, lokale Feuchte) * (1-e)/(1-e*cos(Winkel)),
-   * Kopfrate = R0 * (1 + phiW(U)), phiW = C U^B ratio^-E (Rothermel 1972, Windbegrenzung U <= 0,9 I_R),
+   * Kopfrate = R0 * (1 + phiW(U)), phiW = C U^B ratio^-E (Rothermel 1972; Windbegrenzung siehe rothermel()),
    * e aus dem lokalen Wind in Flammenhöhe (Anderson 1983). Hangzuschlag wie travelTime() (R0 der Zelle).
    * Da Dijkstra die Zellen in nicht fallender Zeit abarbeitet, wächst die Stunde monoton: lokale Werte
    * werden je Stunde lazy berechnet und beim Stundenwechsel verworfen.
@@ -373,6 +407,7 @@
     const elev = slopeOpt && grid.elev ? grid.elev : null;
     const maxTan = elev ? (slopeOpt.maxTan ?? Infinity) : 0;
     const MP = P.terrain.moisture;
+    const wl = windLimitOf(P);
     const bin = MP.binPct || 0.25;
     const nb = Math.ceil((MP.maxDry * 2 + MP.maxWet * 2) / bin) + 3; // Stärke bis 2 abgedeckt
     const off = Math.ceil((MP.maxDry * 2) / bin) + 1;
@@ -401,34 +436,36 @@
     const slopeK = new Float32Array(nc);
     for (let c = 0; c < nc; c++) {
       if (!fms[c]) continue;
-      const r = rothermel(fms[c], moistOf(0, 0), 0, 0, P.tonPerAcreToLbFt2);
+      const r = rothermel(fms[c], moistOf(0, 0), 0, 0, P.tonPerAcreToLbFt2, wl);
       burnable[c] = r.R0 > 0 ? 1 : 0;
       slopeK[c] = r.slopeK;
     }
     // Tabelle je Stunde: [c * nb + bin] -> R0 (ft/min), IR, C, B, E, ratio (lazy)
-    const tR0 = new Float64Array(nc * nb), tIR = new Float64Array(nc * nb), tK = new Float64Array(nc * nb), tB = new Float64Array(nc * nb);
+    const tR0 = new Float64Array(nc * nb), tL = new Float64Array(nc * nb), tK = new Float64Array(nc * nb), tB = new Float64Array(nc * nb);
     const tStamp = new Int32Array(nc * nb).fill(-1);
     // lokale Werte je Zelle für die aktuelle Stunde
     const cHead = new Float32Array(n), cEcc = new Float32Array(n), cUx = new Float32Array(n), cUy = new Float32Array(n), cR0 = new Float32Array(n);
+    const cMax = new Float32Array(n); // Obergrenze je Kante (Windbegrenzung "rothermel1972"), sonst Infinity
     const stamp = new Int32Array(n).fill(-1);
     let curH = -1;
     function ensure(i) {
       if (stamp[i] === curH) return;
       stamp[i] = curH;
       const c = fuel[i];
-      if (!burnable[c]) { cHead[i] = 0; cR0[i] = 0; cEcc[i] = 0; cUx[i] = 0; cUy[i] = 1; return; }
+      if (!burnable[c]) { cHead[i] = 0; cR0[i] = 0; cMax[i] = 0; cEcc[i] = 0; cUx[i] = 0; cUy[i] = 1; return; }
       const o = field.cell(i);
       let b = Math.round(o.dM / bin) + off;
       if (b < 0) b = 0; else if (b >= nb) b = nb - 1;
       const key = c * nb + b;
       if (tStamp[key] !== curH) {
-        const r = rothermel(fms[c], moistOf(curH, (b - off) * bin), 0, 0, P.tonPerAcreToLbFt2);
-        tR0[key] = r.R0; tIR[key] = r.IR; tK[key] = r.C * Math.pow(r.ratio, -r.E); tB[key] = r.B; tStamp[key] = curH;
+        const r = rothermel(fms[c], moistOf(curH, (b - off) * bin), 0, 0, P.tonPerAcreToLbFt2, wl);
+        tR0[key] = r.R0; tL[key] = r.phiLim; tK[key] = r.C * Math.pow(r.ratio, -r.E); tB[key] = r.B; tStamp[key] = curH;
       }
       const uMidKmh = o.spd * wafs[c];
-      const U = Math.min(Math.max(0, uMidKmh * FTMIN_PER_KMH), 0.9 * tIR[key]);
-      const phiW = U > 0 ? tK[key] * Math.pow(U, tB[key]) : 0;
+      const U = Math.max(0, uMidKmh * FTMIN_PER_KMH);
+      const phiW = U > 0 ? Math.min(tK[key] * Math.pow(U, tB[key]), tL[key]) : 0;
       cR0[i] = tR0[key] * M_PER_FT * kIR;
+      cMax[i] = tR0[key] * (1 + tL[key]) * M_PER_FT * kIR;
       cHead[i] = tR0[key] * (1 + phiW) * M_PER_FT * kIR;
       cEcc[i] = eccentricity(lengthToWidth(uMidKmh / 1.609344));
       cUx[i] = o.ux; cUy[i] = o.uy;
@@ -511,6 +548,8 @@
             const addD = cR0[nIdx] * slopeK[fd] * t2;
             rd += addD;
             rs += srcBurn ? cR0[i] * slopeK[fs] * t2 : addD;
+            if (rd > cMax[nIdx]) rd = cMax[nIdx];
+            if (!srcBurn) rs = rd; else if (rs > cMax[i]) rs = cMax[i];
           }
         }
         const dt = dist[k] * 0.5 / rs + dist[k] * 0.5 / rd;
@@ -571,7 +610,7 @@
     // Hang nur mit Höhenraster und wenn nicht ausdrücklich abgeschaltet
     const useSlope = !!grid.elev && input.slope !== false;
     const maxTan = P.dem && P.dem.maxTanSlope !== undefined ? P.dem.maxTanSlope : Infinity;
-    const slopeOf = (pre) => (useSlope ? { r0: pre.r0, slopeK: pre.slopeK, maxTan } : null);
+    const slopeOf = (pre) => (useSlope ? { r0: pre.r0, slopeK: pre.slopeK, maxTan, rmax: windLimitOf(P) === "keine" ? null : pre.rmax } : null);
 
     // Geländewind (lokaler Wind + Feuchte je Zelle). Aus: unveränderter Pfad (bitgenau wie 0.3.0).
     const tOpt = terrainOptions(input, P);
@@ -624,6 +663,13 @@
     for (let i = 0; i < n; i++) { tPossible[i] = ord[i * mMax + mP - 1]; tLikely[i] = ord[i * mMax + mL - 1]; }
     return {
       horizons, runs, counts, earliest, reference, perturbations, tPossible, tLikely, quantileRuns: { possible: mP, likely: mL },
+      // Windbegrenzung (0.9.5 B): Modus und Stunden/Klassen, in denen der Wind die Grenze von
+      // Rothermel (1972) übersteigt (Referenzlauf). Bei "keine" kann die Rate dort überschätzt sein.
+      windLimit: {
+        mode: windLimitOf(P),
+        klassen: [...new Set(refPre.info.flatMap((x) => x.ueberGrenze))],
+        stunden: refPre.info.filter((x) => x.ueberGrenze.length).map((x) => x.hour),
+      },
       refInfo: refPre.info, durationMs: Date.now() - t0, slopeUsed: useSlope, maxTanSlope: useSlope ? maxTan : null,
       // Wettervorgeschichte/Trockenheit (0.9.0): was tatsächlich in die Rechnung eingegangen ist
       drought: hist
@@ -695,7 +741,7 @@
   }
 
   const FireModel = {
-    rothermel, lengthToWidth, eccentricity, equilibriumMoisture, deadMoisture,
+    rothermel, windLimitOf, lengthToWidth, eccentricity, equilibriumMoisture, deadMoisture,
     precomputeRates, travelTime, travelTimeTerrain, terrainOptions, runEnsemble, metrics, reachTime, rng, OFFSETS,
   };
   root.FireModel = FireModel;

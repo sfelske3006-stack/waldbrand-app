@@ -101,6 +101,31 @@ Schwerpunkt die Prüfung des Ausbreitungsmodells gegen eine Referenz. Messwerte:
   auch die schnellsten Tankfahrzeuge eingeplant (Anfahrt 19 und 22 min), die ohne Nachrücker
   pendeln würden. Die Becken sind dadurch erst nach 27,0 statt 23,7 min bereit.
 
+**B – Ausbreitungsmodell gegen die Referenzbibliothek behave geprüft**
+
+- Referenz: behave, die Rechenbibliothek von BehavePlus (US Forest Service, Missoula Fire Sciences
+  Laboratory, github.com/firelab/behave, gemeinfrei). Verglichen wurden 1.680 Fälle: die 7
+  verwendeten Brennstoffmodelle (FM 1, 2, 3, 5, 8, 9, 10), 4 Totfeuchten, 2 Lebendfeuchten, 5
+  Windstärken in Flammenhöhe, 3 Hangneigungen, jeweils mit und ohne Windbegrenzung.
+- Gleichungen: Kopfrate und Reaktionsintensität weichen höchstens 0,3 % ab. Die fehlende
+  Größenklassen-Gewichtung (Albini 1976b) wirkt bei diesen Modellen kaum.
+- **Abweichung gefunden und behoben: Windbegrenzung.** Bisher wurde nur der Wind auf 0,9 · I_R
+  begrenzt, der Hangzuschlag kam obendrauf (bis +34 % gegenüber behave). behave rechnet ohne
+  Begrenzung, wenn man nichts einstellt; bis 0.9.4 lag die App dort bis −52 % darunter (Gras, starker Wind).
+- Neu: `PARAMS.rothermel.windLimit`. Voreinstellung `"keine"` wie behave. Mit `"rothermel1972"`
+  werden Wind und Hang zusammen begrenzt, wie bei behave mit eingeschalteter Begrenzung, auch je
+  Rasterkante. Beide Varianten stimmen auf 0,3 % mit behave überein.
+- **Wirkung:** Nur Grünland, Acker und unbekannte Flächen (FM 1, ab etwa 31–36 km/h Wind in 10 m)
+  und Gebüsch (FM 5, ab etwa 42 km/h bei feuchterem Brennstoff) rechnen jetzt schneller. Gras bei
+  6 % Feuchte: bei 40 km/h 126 statt 90 m/min, bei 60 km/h 291 statt 90 m/min. Wald (FM 8, 9, 10)
+  bleibt bis 70 km/h unverändert.
+- Übersteigt der Wind die alte Grenze, erscheint im Ergebnis ein Hinweis: Die Ausbreitung kann
+  überschätzt sein. Das Protokoll hält Modus, Klassen und Stunden fest (`windbegrenzung`).
+- Grenze: Der Abgleich prüft, ob die Gleichungen richtig umgesetzt sind. Ob das Modell die
+  Ausbreitung in deutschen Wäldern trifft, prüft er nicht. Das Modell bleibt unvalidiert.
+- Referenzwerte: `tests/fixtures/behave-rothermel.json`, Test `tests/behave.test.mjs`,
+  Treiber zum Neuerzeugen: `tools/behave-referenz/`.
+
 ## Änderungen in Version 0.9.4
 
 Festlegungen des Auftraggebers vom **06.12.2026** („Ja, Legende einklappen“; „Ja“ zum Umfang).
@@ -1082,7 +1107,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt, Leaflet 1.9.4 lokal unter `vendor
 - **Geländewind nur vereinfacht** (diagnostische Korrektur, kein Strömungsmodell): **kein massenkonsistentes Windfeld** (WindNinja o. ä. wäre eine Option für Phase 3), **keine Wirbel und Leewalzen**, **keine feuerinduzierten Winde**, **keine Inversionen/Kaltluftseen**, Talwind nicht getrennt von Hangwind, Einstrahlung wolkenlos angenommen. Alle Gewichte und Grenzen sind Annahmen.
 - **Föhn wird nicht modelliert und ist hier nicht relevant**: Echter Föhn (warmer, trockener Fallwind nach Überströmen eines Gebirges) tritt im Bergischen Land / Rhein-Sieg-Kreis nicht in nennenswerter Form auf; föhnartige Effekte am Mittelgebirgsrand sind möglich, aber nicht abgebildet.
 - **Hangneigung vereinfacht** (DGM1 NRW, 25 m): je Rasterkante Steigung = Höhendifferenz / Kantenlänge; bergauf Zuschlag R0 · 5,275 · β^−0,3 · tan² (Rothermel 1972) **addiert** zur Wind-Ellipsenrate, Steigung begrenzt auf tan 0,7 (≈ 35°, Annahme); bergab keine Verlangsamung (konservativ). Keine vektorielle Kombination von Wind und Hang (effektiver Windvektor nach Rothermel/Albini: Phase 2); Hang-/Talwinde nur vereinfacht über den Geländewind (siehe unten). Das DGM deckt nur Neunkirchen-Seelscheid + 5 km ab; außerhalb wird eben gerechnet (Warnung). Ohne DGM-Datei rechnet die App wie bisher ohne Hang und zeigt „Hangneigung nicht berücksichtigt“.
-- **Rothermel vereinfacht**: Gewichtung nur über Oberflächenanteile (keine Größenklassen-Gewichtung nach Albini 1976b), Windbegrenzung nach Rothermel 1972. Gleichungen aus der Literatur übertragen, nicht aus einer geprüften Bibliothek. Plausibilitätsabgleich: Für die Anderson-Modelle 1, 2, 3, 8, 9, 10 liegen die Raten bei 8 % Feuchte und 5 mi/h innerhalb ±10 % der Anderson-Tabellenwerte, FM5 ca. −20 %. Die Referenzwerte selbst sind ebenfalls aus Literaturkenntnis übernommen und gegen die Primärquelle **zu prüfen**.
+- **Rothermel**: Gewichtung nur über Oberflächenanteile (keine Größenklassen-Gewichtung nach Albini 1976b). Seit 0.9.5 gegen die Referenzbibliothek behave (US Forest Service) abgeglichen: 1.680 Fälle, max. 0,3 % Abweichung bei Kopfrate und Reaktionsintensität. **Keine Windbegrenzung** (Voreinstellung wie behave, `PARAMS.rothermel.windLimit`). Bei starkem Wind auf Gras und Gebüsch kann die Rate dadurch überschätzt sein; das Ergebnis zeigt dann einen Hinweis. Der Abgleich prüft die Umsetzung der Gleichungen, nicht die Treffsicherheit.
 - **Brennstoffzuordnung** OSM → Anderson-13 (Nadelwald FM10, Laubwald FM9, Mischwald FM8, Grünland/Acker FM1, Gebüsch/Heide FM5, Siedlung/Wasser nicht brennbar) ist eine **Annahme** und muss mit Forst (z. B. Wald und Holz NRW) abgestimmt werden. Nordamerikanische Modelle sind nur begrenzt übertragbar.
 - **Brennstofffeuchte**: ohne Vorgeschichte Gleichgewichtsfeuchte nach Simard (1968) + Regenzuschlag (Annahme), Lebendfeuchte fest 90/120 %. Mit eingeschalteter Vorgeschichte (0.9.0) stündliche Fortschreibung über 30–60 Vortage und jahreszeitliche Lebendfeuchte, begrenzt auf ± 6 / 8 / 12 %-Punkte gegenüber der bisherigen Herleitung (Lebendfeuchte ± 60 %-Punkte).
 - **Trockenheit / Vorgeschichte** (0.9.0): Punktwetter eines Modellgitterpunkts, kein Bodenwassermodell, keine Schneedecke, keine Überwinterung des DC, keine flächige Differenzierung. **Der DC-Startwert verschiebt das Ergebnis nach 60 Tagen noch um 121 Punkte.** Das FWI-System ist für kanadische Nadelwälder kalibriert und für deutsche Mischwälder nicht validiert; die Trockenheitsampel ist **keine amtliche Waldbrandgefahrenstufe** (DWD-WBI nicht angebunden). Regenbenetzung, Lebendfeuchte und alle Kopplungsgrenzen sind Annahmen.

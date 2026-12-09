@@ -67,7 +67,7 @@
     <li><b>Hangneigung nur vereinfacht</b>: Mit geladenem Geländemodell (DGM1 NRW, auf 25 m gemittelt) erhält die Ausbreitung bergauf einen Zuschlag nach Rothermel; Wind und Hang werden nur addiert, nicht als Vektoren kombiniert; bergab keine Verlangsamung; Hang- und Talwinde nur über den vereinfachten Geländewind. Ohne DGM wird die Hangneigung nicht berücksichtigt (Warnung im Ergebnis).</li>
     <li><b>Brennstoffkarte</b> aus OpenStreetMap kann veraltet, unvollständig oder falsch sein. Die Zuordnung zu nordamerikanischen Brennstoffmodellen (Anderson 13) ist eine Annahme und nicht mit Forst/Feuerwehr abgestimmt.</li>
     <li><b>Wetterdaten</b> sind Modell- oder Stationswerte, keine Messung am Brandort.</li>
-    <li><b>Vereinfachtes Rothermel-Modell</b> (ohne Größenklassen-Gewichtung), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
+    <li><b>Rothermel-Modell</b> (ohne Größenklassen-Gewichtung; Kopfrate gegen die Referenzbibliothek behave des US Forest Service geprüft, Abweichung ≤ 0,3 %; das prüft nur die Umsetzung der Gleichungen, nicht die Treffsicherheit), <b>ohne Windbegrenzung</b> (bei starkem Wind auf Gras kann die Rate überschätzt sein, Hinweis im Ergebnis), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
     <li><b>Manuelle Eingriffe auf der Karte</b> (ab 0.8.0): Der Windpfeil unten links setzt den synoptischen 10-m-Wind; das ist ein <b>vom Bediener gesetzter Eingangswert, keine Messung und keine Vorhersage</b>. Jede Überschreibung ist gekennzeichnet („*“ in der Wettertabelle, Vermerk in Protokoll und Export) und mit „Zurück auf echtes Wetter“ aufhebbar. Von Hand gesetzte Fahrzeuge werden mit derselben Prüfung bewertet wie die Vorschläge; das Platzieren bleibt immer erlaubt, die Warnung geht ins Protokoll. Rückgängig gilt nur für die von Hand gesetzten Fahrzeuge, nicht für Windänderungen und Linienanpassungen. Alle Zahlen der Bedienung (Rastung, Zuordnungsradius, Verlängerung, Verschiebung) sind Annahmen.</li>
     <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen“.</li>
     <li><b>Rollen der Fahrzeuge sind getrennt</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug trägt genau <b>eine</b> Rolle. Fahrzeuge mit einer Aufgabe im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – werden <b>nicht zusätzlich</b> für die Wasserversorgung verplant; die Wasserversorgung bedient sich nur aus den Fahrzeugen, die danach übrig sind. Bis 0.9.0 erschien dasselbe Fahrzeug in beiden Reitern in zwei Rollen. Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung unterbesetzt“ mit Fahrzeugzahl – es wird <b>keine</b> schwächere Kette stillschweigend gerechnet.</li>
@@ -250,7 +250,7 @@
     <li><b>Fahrzeuge/Wachen</b>: Neunkirchen-Seelscheid aus ffnkse.de; übrige Kommunen des Rhein-Sieg-Kreises aus Websuche (Feuerwehr-/Kommunalseiten, bos-fahrzeuge.info, Presse). <b>Ungeprüft, aus Websuche</b> (Originalseiten in der Erstellungsumgebung nicht abrufbar); Quellentyp je Fahrzeug in der Liste; Tankvolumen überwiegend Normwerte (gekennzeichnet). Wachenkoordinaten aus GEOBASIS.NRW-Gebäudereferenzen (dl-de/zero-2-0).</li>
     <li><b>Gemeindeteile</b>: Gemarkungen aus ALKIS (Geobasis NRW, dl-de/zero-2-0). Eine Gemarkung „Neunkirchen“ gibt es nicht; die Zuordnung der Gemarkungen zu den Gemeindeteilen (Seelscheid, Söntgerath → Seelscheid; Wolperath, Eischeid, Herkenrath → Neunkirchen) ist über Gemarkungen hergeleitet und vom Auftraggeber (Feuerwehr Neunkirchen-Seelscheid) am 22.11.2026 bestätigt. Bereitschaftszeiten 25/40 min: Vorgabe Auftraggeber (22.11.2026).</li>
     <li><b>Google Maps</b>: nur Anzeige, wenn ein API-Key in config.js eingetragen ist. Keine Auswertung der Google-Bilder.</li>
-    <li><b>Modell</b>: Rothermel (1972) INT-115; Albini (1976) INT-30; Anderson (1982) INT-122; Anderson (1983) INT-305. Gleichungen aus der Literatur übertragen, Abgleich mit Primärquelle offen.</li>
+    <li><b>Modell</b>: Rothermel (1972) INT-115; Albini (1976) INT-30; Anderson (1982) INT-122; Anderson (1983) INT-305. Gleichungen aus der Literatur übertragen; Kopfrate, Reaktionsintensität und Windbegrenzung für die 7 verwendeten Brennstoffmodelle mit behave (US Forest Service, gemeinfrei) abgeglichen (1680 Fälle, max. 0,3 % Abweichung; tests/behave.test.mjs).</li>
     <li><b>Geländewind</b>: Abschattungsmaß Sx nach Winstral, Elder &amp; Davis (2002); Luv-/Leehang angelehnt an MicroMet (Liston &amp; Elder 2006); Sonnenstand nach den NOAA-Formeln „General Solar Position Calculations“. Gewichte, Grenzen, Hangwind- und Feuchtewerte sind eigene Annahmen (zu prüfen).</li>
   </ul>`;
 
@@ -864,6 +864,19 @@
     refreshProtocol();
   }
 
+  /**
+   * Hinweis, wenn der Wind in Flammenhöhe die Grenze von Rothermel (1972) übersteigt (0.9.5 B).
+   * "keine" (Voreinstellung wie behave): Rate dort eher überschätzt; "rothermel1972": eher unterschätzt.
+   */
+  function windLimitWarning(wl) {
+    if (!wl || !wl.klassen || !wl.klassen.length) return null;
+    const namen = wl.klassen.map((k) => `„${(P.fuelClasses[k] && P.fuelClasses[k].label) || k}“`).join(", ");
+    const std = wl.stunden.length === 1 ? `Stunde ${wl.stunden[0] + 1}` : `${wl.stunden.length} Stunden`;
+    return wl.mode === "rothermel1972"
+      ? `Starker Wind (${std}): Für ${namen} ist die Ausbreitung durch die Windbegrenzung nach Rothermel (1972) gedeckelt – sie kann unterschätzt sein.`
+      : `Starker Wind (${std}): Für ${namen} liegt der Wind über der Grenze nach Rothermel (1972). Gerechnet ohne Windbegrenzung (wie die Referenz behave) – die Ausbreitung kann dort überschätzt sein.`;
+  }
+
   /** Basisfeuchte je Prognosestunde und Dürre-Faktoren für FireModel.runEnsemble. */
   function droughtForHours(hours, warnings) {
     const out = { aktiv: false, grund: "", moistureSeries: null, drought: null, legacy: null, state: S.fh || null };
@@ -1127,6 +1140,8 @@
       });
     } finally { prog.hidden = true; }
     const metrics = FireModel.metrics(result, inp.grid, inp.ignition, P);
+    const wlw = windLimitWarning(result.windLimit);
+    if (wlw) inp.warnings.push(wlw);
     const reach = {};
     if (inp.osmApplied) {
       for (const [k, m] of Object.entries(inp.osmApplied.objects)) {
@@ -1146,7 +1161,8 @@
       gelaende: inp.terrain,
       gelaendewind: twProto(result.terrainWind),
       trockenheit: fhProto(inp, result),
-      parameter: { grid: P.grid, ensemble: P.ensemble, waf: P.waf, moisture: P.moisture, dem: { maxTanSlope: P.dem.maxTanSlope }, terrain: result.terrainWind?.active ? P.terrain : null },
+      windbegrenzung: result.windLimit || null,
+      parameter: { grid: P.grid, ensemble: P.ensemble, waf: P.waf, moisture: P.moisture, rothermel: P.rothermel, dem: { maxTanSlope: P.dem.maxTanSlope }, terrain: result.terrainWind?.active ? P.terrain : null },
       polygon: S.poly, warnungen: inp.warnings,
       ergebnis: { flaechen: metrics.perH, hauptrichtung: metrics.mainDirDeg, spitzenrate_m_min: metrics.peakRosMMin, erreichbarkeit: reach },
       rechenzeit_ms: result.durationMs,
@@ -1481,7 +1497,7 @@
     const ov = Object.keys(S.overrides);
     return `<div class="meta">
       <div>Berechnet: <b>${fmtTime(run.finishedAt)}</b>, Prognosebeginn ${fmtTime(run.startTime)}</div>
-      <div>Modell: <b>${esc(P.modelName)}</b>, Version ${esc(P.version)}, ${run.result.runs} Ensemble-Läufe + Referenzlauf, Raster ${P.grid.cellM} m, ${fmtNum(run.result.durationMs / 1000, 1)} s</div>
+      <div>Modell: <b>${esc(P.modelName)}</b>, Version ${esc(P.version)}, ${run.result.runs} Ensemble-Läufe + Referenzlauf, Raster ${P.grid.cellM} m, ${fmtNum(run.result.durationMs / 1000, 1)} s; Windbegrenzung: ${run.result.windLimit && run.result.windLimit.mode === "rothermel1972" ? "nach Rothermel (1972)" : "keine (wie behave)"}</div>
       <div>Wetter: <b>${esc(wx ? wx.source : "nur manuelle Eingabe")}</b>${wx ? `, abgerufen ${fmtTime(wx.fetchedAt)}, Alter bei Rechnung ${fmtNum(Weather.ageHours(wx, run.startTime) * 60, 0)} min` : ""}${ov.length ? `; manuell überschrieben: ${ov.map(labelOf).join(", ")}` : ""}</div>
       <div>Brennstoff: <b>${S.osm ? `OSM, Datenstand ${esc(S.osm.timestamp || "unbekannt")}` : `einheitlich ${esc(P.fuelClasses[selFuel.value].label)}`}</b> (Zuordnung: Annahme)</div>
       <div>Geländewind: ${twText(run)}</div>

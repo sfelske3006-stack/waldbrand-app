@@ -220,6 +220,12 @@
     },
     tonPerAcreToLbFt2: TPA,
 
+    // Windbegrenzung im Rothermel-Modell (0.9.5 B, Abgleich mit der Referenzbibliothek behave des
+    // US Forest Service, firelab/behave). [V] "keine" = Voreinstellung von behave.
+    // "rothermel1972": Wind + Hang zusammen begrenzt auf den Effekt eines Winds von 0,9 * I_R
+    // (wie behave mit eingeschalteter Begrenzung). Ergebnisse des Abgleichs: docs/assumptions.md.
+    rothermel: { windLimit: "keine" },
+
     // Kartenanzeige der Prognose (nur Darstellung, beeinflusst die Rechnung nicht)
     display: {
       defaultMode: "kontur", // "kontur" (geglättete Isochronen) oder "raster" (25-m-Kästchen)
