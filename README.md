@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.4-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.5-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -73,6 +73,33 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.5
+
+Festlegungen des Auftraggebers vom **09.12.2026**: „Vorrang Erstfahrzeuge“ beim Wasser; als nächster
+Schwerpunkt die Prüfung des Ausbreitungsmodells gegen eine Referenz. Messwerte:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.5“.
+
+**A – Vorrang beim Wasser für die zuerst eingeplanten Fahrzeuge**
+
+- Reicht das Wasser nicht, bekommen die von Anfang an eingeplanten Abnehmer es zuerst. Nachrücker
+  erhalten nur, was danach übrig bleibt, auch beim Nachfüllen des eigenen Tanks.
+- Am selben Becken: Nachrücker entnehmen nur Wasser oberhalb einer Reserve für die Erstfahrzeuge
+  (deren Bedarf für 5 min, `PARAMS.wasser.bedarf.vorrangReserveMin`, Annahme). Ohne Reserve nahmen
+  sie den Überschuss einer Entleerung sofort weg, und eine Minute später fehlte er den Erstfahrzeugen.
+- Zwischen den Becken: Pendelfahrzeuge fahren zuerst ein Becken an, das Erstfahrzeuge versorgt und
+  Platz für ihre Ladung hat. Gemessen hängen Nachrücker meist an eigenen Becken; ein Vorrang nur
+  innerhalb eines Beckens hätte dort nichts bewirkt.
+- Ohne Nachrücker rechnet das Modul exakt wie bis 0.9.4 (Unit-Test; 8 von 9 Messlagen unverändert).
+- Anzeige: Reiter „Lage“ und Tooltip am Wasser-Abnehmer nennen die Nachrücker „nachrangig“;
+  das Protokoll (`wasser_annahmen`) hält die Regel fest. Abschalten: `vorrangErstfahrzeuge: false`.
+- Wirkung in der Messlage 7b (Hydrant und Saugstelle, 9 Nachrücker), ungedeckte Wassermenge der
+  zuerst eingeplanten Fahrzeuge: LF KatS SE 82.400 → 22.100 l, HLF 20 SE 71.700 → 48.300 l,
+  LF 20 SE 71.800 → 50.500 l; die beiden Flankenfahrzeuge je rund 80.000 → 25.000 l.
+- **Nicht behoben, zur Entscheidung:** Das LF KatS SE läuft weiterhin nach 28 statt 99 min trocken.
+  Ursache ist nicht mehr die Wasserverteilung, sondern die Fahrzeugzuteilung: Als Nachrücker werden
+  auch die schnellsten Tankfahrzeuge eingeplant (Anfahrt 19 und 22 min), die ohne Nachrücker
+  pendeln würden. Die Becken sind dadurch erst nach 27,0 statt 23,7 min bereit.
 
 ## Änderungen in Version 0.9.4
 

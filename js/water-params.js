@@ -28,6 +28,15 @@
       tankNachfuellAbFuellstand: 0.5,
       // [A] Hinweis, wenn der Schlauchweg Becken -> Abnehmer länger ist
       maxAbstandBeckenM: 400,
+      // [V] Festlegung Auftraggeber 09.12.2026 („Vorrang Erstfahrzeuge“): Reicht das Wasser im Becken
+      // nicht, bekommen die von Anfang an eingeplanten Abnehmer es zuerst; Nachrücker (spaet) erhalten
+      // nur, was danach übrig bleibt, auch beim Nachfüllen des eigenen Tanks. false = anteilig wie bis 0.9.4.
+      vorrangErstfahrzeuge: true,
+      // [A] Reserve für die Erstfahrzeuge: Nachrücker entnehmen nur Wasser OBERHALB des Bedarfs der
+      // Erstfahrzeuge am Becken für diese Zeit (l/min x min, höchstens das Beckenvolumen). Ohne Reserve
+      // nahmen Nachrücker den Überschuss einer Entleerung sofort weg, und eine Minute später fehlte er
+      // den Erstfahrzeugen (Unit-Test 0.9.5 A). 5 min ≈ Abstand zweier Entleerungen bei knapper Lage.
+      vorrangReserveMin: 5,
     },
 
     // ---------------------------------------------------------------- Entnahmestellen

@@ -1045,7 +1045,7 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
   // kommt aus seinem src (Cache-Busting) und steht zusätzlich sichtbar in der Kopfzeile.
   const v = html.match(/<script src="loader\.js\?v=([^"]+)"><\/script>/)[1];
   const vKopf = html.match(/id="hdr-version">Version ([^<]+)</)[1].trim();
-  assert.equal(P.version, "0.9.4-prototyp");
+  assert.equal(P.version, "0.9.5-prototyp");
   assert.equal(v, P.version); assert.equal(vKopf, P.version); assert.equal(pkg.version, P.version);
   assert.match(html, /TESTVERSION – nicht für den Einsatz/);
   const man = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]);

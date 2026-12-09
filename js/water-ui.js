@@ -526,7 +526,8 @@
         const zeile = (c) => {
           const b = plan.basins.find((x) => (x.consumerIds || []).includes(c.id));
           const zulauf = b && b.supply && b.supply.hose ? `${nf(b.supply.hose.flowLpm)} l/min über die Förderstrecke` : b ? "nur Pendelverkehr" : "kein Becken zugeordnet";
-          return `${esc(c.label)}: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}, ${esc(zulauf)}`
+          // 0.9.5 (A): Nachrücker erhalten Wasser nachrangig (Festlegung Auftraggeber 09.12.2026)
+          return `${esc(c.label)}${c.rang === 1 ? " <b>(Nachrücker, Wasser nachrangig)</b>" : ""}: ${nf(c.demandLpm)} l/min ab ${fmtTime(c.readyMin)}, ${esc(zulauf)}`
             + `, ${b ? `${nf(Water.distM(c, b) * W.schlauch.umwegFaktor)} m zum Pufferbecken ${esc(b.id)}` : "kein Becken"}`;
         };
         const tip = gebuendelt

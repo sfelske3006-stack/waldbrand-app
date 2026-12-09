@@ -3023,7 +3023,7 @@ try {
   await pgN.waitForFunction(() => (document.querySelector("#sug-wasser")?.innerText || "").length > 0, null, { timeout: 30000 });
   const wl = await pgN.evaluate(() => { const e = document.querySelector("#sug-wasser .msg"); return e ? { text: e.innerText, rot: e.classList.contains("err") } : null; });
   check("0.9.4 (B): Wasserlage im Reiter „Lage“ mit Deckung, erstem Trockenlaufen und Nachrücker-Bedarf",
-    !!wl && wl.rot && /gedeckt zu \d+ %/.test(wl.text) && /laufen trocken, das erste nach/.test(wl.text) && /Nachrücker brauchen zusammen \d+ l\/min/.test(wl.text),
+    !!wl && wl.rot && /gedeckt zu \d+ %/.test(wl.text) && /laufen trocken, das erste nach/.test(wl.text) && /Nachrücker brauchen zusammen \d+ l\/min/.test(wl.text) && /nachrangig/.test(wl.text),
     wl ? wl.text.slice(0, 220) : "keine Zeile");
   await pgN.context().close();
 } catch (e) {

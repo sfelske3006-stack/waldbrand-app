@@ -1997,3 +1997,56 @@ z-index = Bildschirm-y + Offset):
 Sie weichen den Fahrzeugmarkern aus oder werden ausgeblendet (`obstacleSelector` in js/app.js). In
 den Messlagen gab es keine Ueberlappung. Ob sie nach jeder Verschiebung eines Warnmarkers neu
 ausweichen, ist nicht gesondert geprueft.
+
+# Neu in 0.9.5: Festlegungen des Auftraggebers vom 09.12.2026
+
+## A – Vorrang beim Wasser fuer die zuerst eingeplanten Fahrzeuge
+
+Festlegung: „Vorrang Erstfahrzeuge“. Umsetzung in `js/water.js` (`simulate`), Parameter in
+`js/water-params.js`:
+
+| Parameter | Wert | Status |
+|---|---|---|
+| `bedarf.vorrangErstfahrzeuge` | true | [V] Festlegung 09.12.2026 |
+| `bedarf.vorrangReserveMin` | 5 min | [A] Annahme: etwa der Abstand zweier Entleerungen bei knapper Lage |
+
+Regeln:
+1. Rang 0 = von Anfang an eingeplant, Rang 1 = Nachruecker (`spaet`).
+2. Am Becken wird Rang 0 zuerst bedient. Rang 1 erhaelt nur Wasser oberhalb der Reserve
+   (Bedarf der aktiven Rang-0-Abnehmer am Becken × 5 min, hoechstens das Beckenvolumen von 5.000 l).
+   Dasselbe gilt fuer das Nachfuellen des eigenen Tanks.
+3. Ein Becken hat Rang 0, sobald es mindestens einen Rang-0-Abnehmer versorgt. Pendelfahrzeuge
+   fahren zuerst ein Rang-0-Becken an, das Platz fuer ihre Ladung hat (Volumen − Fuellstand −
+   bereits zugesagte Ladungen ≥ min(Ladung, 2.000 l)). Nur wenn keins Platz hat, ein Rang-1-Becken.
+   Beim Beckenwechsel eines wartenden Fahrzeugs gilt dieselbe Reihenfolge.
+4. Gibt es keine Nachruecker, ist alles wie bis 0.9.4 (Unit-Test, exakter Vergleich).
+
+**Messung** (`scratchpad/mess-wasser.mjs`, dieselben neun Lagen wie 0.9.4 B, 12 Ensemble-Laeufe):
+Lagen 1–7 und 8 mit und ohne Nachruecker-Regel unveraendert. Lage 7 aendert sich nicht, weil dort
+ohne Entnahmestelle kein Wasser zu verteilen ist. Lage 7b (mit Nachruecker), je Fahrzeug
+ungedeckte Menge und erstes Trockenlaufen:
+
+| Abnehmer | ohne Nachruecker | 0.9.4 (anteilig) | 0.9.5 (Vorrang) |
+|---|---|---|---|
+| HLF 20 SE (R1, Abschnitt 1) | 16.449 l, 53 min | 71.700 l, 41 min | 48.291 l, 47 min |
+| LF 20 SE (R1, Abschnitt 2) | 19.051 l, 53 min | 71.800 l, 40 min | 50.509 l, 42 min |
+| LF KatS SE (R1, Abschnitt 3) | 9.900 l, 99 min | 82.400 l, 28 min | 22.098 l, 28 min |
+| LF 10 Buisdorf (Flanke) | – | 80.600 l, 91 min | 24.800 l, 94 min |
+| LF 20 KatS Uckerath (Flanke) | – | 79.400 l, 95 min | 26.600 l, 104 min |
+
+Gesamt ungedeckt (alle 14 Abnehmer) 928.477 → 923.898 l: Das Wasser wird anders verteilt, nicht
+vermehrt.
+
+**Warum nicht der Stand „ohne Nachruecker“ erreicht wird** (gemessen, Becken und Pendelfahrzeuge):
+- Ohne Nachruecker pendeln 14 Fahrzeuge, das erste trifft nach 19 min ein, Becken bereit nach
+  23,7 min. Mit Nachrueckern sind die Fahrzeuge mit 19 und 22 min Anfahrt selbst Nachruecker; das
+  erste Pendelfahrzeug trifft nach 22 min ein, Becken bereit nach 27,0 min. Das LF KatS SE (Tank
+  1.000 l, ab 25 min) ist deshalb nach 28 min leer, bevor sein Becken Wasser hat.
+- Rang-1-Becken bekommen weiter Wasser, sobald kein Rang-0-Becken Platz hat (rund 105.000 l in 6 h).
+  Das ist gewollt: Wasser, das die Erstfahrzeuge nicht aufnehmen koennen, bleibt nicht ungenutzt.
+- Offene Entscheidung: Sollen wasserfuehrende Fahrzeuge, die fuer den Pendelverkehr gebraucht werden,
+  Vorrang vor dem Einsatz als Nachruecker haben? Das ist eine Frage der Fahrzeugzuteilung
+  (`js/rollen.js`, `js/suggest.js`), nicht der Wasserverteilung.
+
+Grenze: synthetische Lagen, die Entnahmestellen in 7b sind erfunden, alle Werte des Wassermoduls
+sind Annahmen.

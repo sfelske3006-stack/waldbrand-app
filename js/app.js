@@ -2445,6 +2445,7 @@
    * WASSERLAGE IM REITER „LAGE“ (0.9.4 B). Messung 06.12.2026: In einer Lage mit knappem Wasser
    * senken die Nachrücker die Deckung von 84 % auf 24 %, die zuerst eingeplanten Riegelfahrzeuge
    * laufen früher trocken (LF KatS SE nach 28 statt 99 min) – sie entnehmen aus denselben Becken.
+   * Seit 0.9.5 (Festlegung 09.12.2026) erhalten Nachrücker das Wasser nachrangig (js/water.js).
    * Bis 0.9.3 stand ein Defizit nur im Reiter „Wasser“; die Einsatzleitung arbeitet aber im Reiter
    * „Lage“. Jetzt steht dort eine Zeile mit Deckung, erstem Trockenlaufen und dem Anteil der
    * Nachrücker am Bedarf. Die Zeile gehört zu genau einem Vorschlagsstand (S.sug); passt sie nicht
@@ -2466,7 +2467,9 @@
     const teile = [`<b>Wasser (Simulation mit Annahmen):</b> Bedarf ${Math.round(k.demandLpm)} l/min, gedeckt zu <b>${Math.round(k.coveragePct)} %</b> (ab ${Suggest.fmtMin(k.window[0])}).`];
     if (trocken.length) teile.push(`${trocken.length} von ${sim.consumers.length} Abnehmern laufen trocken, das erste nach <b>${Suggest.fmtMin(trocken[0].firstDryMin)}</b> (${esc(trocken[0].label)}).`);
     if (geplantTrocken.length && nachr.length) teile.push(`Davon von Anfang an eingeplant: ${geplantTrocken.length}, erstes nach ${Suggest.fmtMin(geplantTrocken[0].firstDryMin)}.`);
-    if (nachr.length) teile.push(`<b>${nachr.length} Nachrücker</b> brauchen zusammen ${nachrLpm} l/min und entnehmen aus denselben Becken wie die zuerst eingeplanten Fahrzeuge.`);
+    // 0.9.5 (A): Festlegung Auftraggeber 09.12.2026 – Nachrücker erhalten Wasser nachrangig.
+    const nachrTrocken = trocken.filter((c) => spaet.has(c.id)).length;
+    if (nachr.length) teile.push(`<b>${nachr.length} Nachrücker</b> brauchen zusammen ${nachrLpm} l/min und erhalten Wasser <b>nachrangig</b> (erst, wenn die zuerst eingeplanten Fahrzeuge versorgt sind)${nachrTrocken ? `; ${nachrTrocken} davon laufen trocken` : ""}.`);
     teile.push("Details im Reiter „Wasser“.");
     host.innerHTML = msg(mangel ? "err" : "", teile.join(" "));
   }
@@ -2503,6 +2506,8 @@
       Protocol.add("wasser_annahmen", {
         hinweis: P.wasser.hinweis, parameterversion: P.wasser.version, app_version: P.version,
         grundlagen: "Fahrwege Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten/Zeiten sind Annahmen, drei Fahrzeuge speisen gleichzeitig in ein Becken ein (Festlegung Auftraggeber 29.11.2026)",
+        vorrang_erstfahrzeuge: P.wasser.bedarf.vorrangErstfahrzeuge
+          ? `ja: Nachrücker erhalten Wasser nachrangig, Reserve der Erstfahrzeuge ${P.wasser.bedarf.vorrangReserveMin} min (Festlegung Auftraggeber 09.12.2026)` : "nein: anteilig",
         quelle: "docs/assumptions.md, Abschnitt Wasserversorgung",
       });
       refreshProtocol();

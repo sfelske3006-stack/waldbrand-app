@@ -515,3 +515,56 @@ test("0.9.2 (C3): Becken startet leer (level 0) und wird erst ab readyMin bereit
   assert.equal(b.level[0] < 1 && 0 < b.readyMin, true);
   assert.ok(Math.max(...b.level) > 0, "Becken füllt sich nach dem Aufbau");
 });
+
+// ------------------------------------------------------------------------------------------------ 0.9.5 (A)
+// Festlegung Auftraggeber 09.12.2026: „Vorrang Erstfahrzeuge“. Reicht das Wasser nicht, bekommen die
+// von Anfang an eingeplanten Abnehmer es zuerst; Nachrücker (spaet) nur, was übrig bleibt.
+function vorrangLauf(vorrang, nachrX, basins = null) {
+  const W = params({ bedarf: { vorrangErstfahrzeuge: vorrang } });
+  const consumers = [
+    cons("E1", 0, 0, 20), cons("E2", 60, 0, 20), cons("E3", 120, 0, 20),
+    cons("N1", nachrX, 0, 30, "Riegel", { spaet: true }), cons("N2", nachrX + 60, 0, 30, "Riegel", { spaet: true }), cons("N3", nachrX + 120, 0, 30, "Riegel", { spaet: true }),
+  ];
+  const vehicles = [veh("t1", "TLF 3000", 3000, 2000, 12), veh("t2", "TLF 3000", 3000, 2000, 14), veh("t3", "TLF 4000", 4000, 2000, 16)];
+  const res = Water.run(base(W, { consumers, vehicles, sources: [hydrant("h", -300, -2500)], basins }));
+  checkBalance(res.sim, W);
+  const by = new Map(res.sim.consumers.map((c) => [c.id, c]));
+  const summe = (ids) => ids.reduce((a, id) => a + by.get(id).unmetL, 0);
+  return { erst: summe(["E1", "E2", "E3"]), nachr: summe(["N1", "N2", "N3"]), by, res };
+}
+
+test("0.9.5 (A): Vorrang Erstfahrzeuge – Nachrücker am SELBEN Becken bekommen nur, was übrig bleibt", () => {
+  // ein von Hand gesetztes Becken (automatisch würde die Gruppe auf mehrere Becken verteilt)
+  const ein = [{ id: "B1", ...at(160, -60) }];
+  const an = vorrangLauf(true, 200, ein), aus = vorrangLauf(false, 200, ein);
+  const becken = new Set(an.res.plan.consumers.map((c) => c.basinId));
+  assert.equal(becken.size, 1, `Erwartet ein gemeinsames Becken, gefunden ${[...becken].join(",")}`);
+  assert.ok(aus.erst > 0, "Szenario muss knapp sein, sonst prüft der Test nichts");
+  assert.ok(an.erst < aus.erst * 0.8, `Erstfahrzeuge ungedeckt mit Vorrang ${Math.round(an.erst)} l, anteilig ${Math.round(aus.erst)} l`);
+  assert.ok(an.nachr > aus.nachr, `Nachrücker tragen das Defizit: ${Math.round(an.nachr)} l gegen ${Math.round(aus.nachr)} l`);
+  // Die Lieferung liegt unter dem Bedarf der Erstfahrzeuge: dann bleibt für Nachrücker NICHTS übrig
+  // (Reserve W.bedarf.vorrangReserveMin). Ohne Reserve nahmen sie den Überschuss einer Entleerung weg.
+  assert.ok(["N1", "N2", "N3"].every((id) => an.by.get(id).fromBasinL < 1), ["N1", "N2", "N3"].map((id) => Math.round(an.by.get(id).fromBasinL)).join(", "));
+  assert.ok(an.by.get("N1").nachrangig && !an.by.get("E1").nachrangig);
+  assert.ok(an.res.sim.diagnosis.some((d) => /Nachrücker, erhält Wasser nachrangig/.test(d.text)));
+});
+
+test("0.9.5 (A): Vorrang Erstfahrzeuge – auch wenn die Nachrücker an EIGENEN Becken hängen (Pendelverkehr)", () => {
+  const an = vorrangLauf(true, 1500), aus = vorrangLauf(false, 1500);
+  const bE = new Set(an.res.plan.consumers.filter((c) => !c.spaet).map((c) => c.basinId));
+  const bN = new Set(an.res.plan.consumers.filter((c) => c.spaet).map((c) => c.basinId));
+  assert.ok([...bE].every((b) => !bN.has(b)), "Erwartet getrennte Becken für Erstfahrzeuge und Nachrücker");
+  assert.ok(aus.erst > 0, "Szenario muss knapp sein");
+  assert.ok(an.erst < aus.erst, `Erstfahrzeuge ungedeckt mit Vorrang ${Math.round(an.erst)} l, ohne ${Math.round(aus.erst)} l`);
+  assert.ok(an.nachr > aus.nachr, `Nachrücker ${Math.round(an.nachr)} l gegen ${Math.round(aus.nachr)} l`);
+});
+
+test("0.9.5 (A): ohne Nachrücker rechnet die Vorrangregel exakt wie bis 0.9.4", () => {
+  const lauf = (vorrang) => {
+    const W = params({ bedarf: { vorrangErstfahrzeuge: vorrang } });
+    const consumers = [cons("E1", 0, 0, 20), cons("E2", 60, 0, 20), cons("E3", 1500, 0, 25), cons("E4", 1560, 0, 30)];
+    const vehicles = [veh("t1", "TLF 3000", 3000, 2000, 12), veh("t2", "TLF 4000", 4000, 2000, 16)];
+    return Water.run(base(W, { consumers, vehicles, sources: [hydrant("h", -300, -2500)] })).sim.consumers.map((c) => [c.id, c.unmetL, c.firstDryMin]);
+  };
+  assert.deepEqual(lauf(true), lauf(false));
+});

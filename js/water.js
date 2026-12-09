@@ -471,6 +471,9 @@
       // 0.9.2 (C1): Zuordnung zur Riegellinie, nur für die Bündelung der Kartenmarker. Geht NICHT in
       // die Rechnung ein – jeder Abschnitt bleibt ein eigener Abnehmer mit eigenem Bedarf.
       lineId: c.lineId ?? null, lineLabel: c.lineLabel ?? null,
+      // 0.9.5 (A): Rang beim Wasser. 0 = von Anfang an eingeplant, 1 = Nachrücker (spaet). Nur wirksam
+      // mit W.bedarf.vorrangErstfahrzeuge (Festlegung Auftraggeber 09.12.2026).
+      spaet: !!c.spaet, rang: W.bedarf.vorrangErstfahrzeuge && c.spaet ? 1 : 0,
     }));
     // Entnahmestellen
     const allSources = (input.sources || []).filter((p) => !p.deleted).map((p) => classifySource(p, W));
@@ -644,6 +647,11 @@
     }));
     const sIdx = new Map(Sx.map((x, i) => [x.s.id, i]));
     const C = plan.consumers.map((c) => ({ c, tank: c.tankL, bi: c.basinId !== null && c.basinId !== undefined ? bIdx.get(c.basinId) : -1, servedL: 0, fromBasinL: 0, fromTankL: 0, unmetL: 0, firstDry: null, s_unmet: new Float64Array(N) }));
+    const reserveB = new Float64Array(B.length); // je Schritt: Reserve der Erstfahrzeuge je Becken (l)
+    // stabile Reihenfolge: erst Rang 0, dann Rang 1, innerhalb eines Rangs wie geplant
+    // (ein Plan ohne Rangangabe, z. B. aus älteren Tests, rechnet wie bis 0.9.4: alle Rang 0)
+    const rangOf = (c) => (c.c.rang === 1 ? 1 : 0);
+    const CNachRang = C.filter((c) => rangOf(c) === 0).concat(C.filter((c) => rangOf(c) === 1));
     const hoses = [];
     // Bereitschaft der Becken: erstes Eintreffen eines zugeordneten Versorgungsfahrzeugs + Aufbau
     const vehById = new Map(plan.vehicles.map((v) => [v.id, v]));
@@ -680,9 +688,24 @@
     function demandAt(bi, t) { let d = 0; for (const c of C) if (c.bi === bi && t >= c.c.readyMin) d += c.c.demandLpm; return d; }
     function hoseQ(bi, t) { let q = 0; for (const h of hoses) if (h.bi === bi && t >= h.start) q += h.q; return q; }
 
+    /*
+     * 0.9.5 (A), Festlegung Auftraggeber 09.12.2026: Vorrang beim Wasser auch ZWISCHEN den Becken.
+     * Gemessen (Lage 7b): Die Nachrücker hängen meist an EIGENEN Becken (B3–B6), die zuerst
+     * eingeplanten Fahrzeuge an anderen (B1, B2, B7, B8). Ein Vorrang nur innerhalb eines Beckens
+     * änderte daher nichts; das Wasser verteilen die Pendelfahrzeuge. Ein Becken hat Rang 0, sobald
+     * es mindestens einen von Anfang an eingeplanten Abnehmer versorgt. Pendelfahrzeuge fahren zuerst
+     * ein Becken mit Rang 0 an, das noch Platz für ihre Ladung hat; nur wenn es keins gibt, eines
+     * der Nachrücker.
+     */
+    const bRang = B.map((_, i) => (C.some((c) => c.bi === i && rangOf(c) === 0) || !C.some((c) => c.bi === i) ? 0 : 1));
+    const gibtNachrBecken = shuttleTargets.some((i) => bRang[i] === 1);
+    const platz = (i, x) => B[i].cap - B[i].level - B[i].committed >= Math.min(x.load || x.v.tankL || 0, 2000);
     function chooseBasin(x, from, t) {
       let best = -1, bestScore = Infinity;
-      for (const i of shuttleTargets) {
+      const vorrang = shuttleTargets.filter((i) => bRang[i] === 0 && platz(i, x));
+      // Ohne Nachrücker-Becken bleibt alles wie bis 0.9.4 (alle Becken Kandidaten).
+      const kandidaten = gibtNachrBecken && vorrang.length ? vorrang : shuttleTargets;
+      for (const i of kandidaten) {
         const travel = driveMin(from, B[i].b, W);
         const ta = t + travel;
         const net = demandAt(i, ta) - hoseQ(i, ta);
@@ -802,26 +825,45 @@
         }
         S.maxQueue = Math.max(S.maxQueue, S.queue.length);
       }
-      // 2) Abnehmer: Becken anteilig, Rest aus eigenem Tank; Nachfüllen des Tanks bei vollem Becken
-      const needB = new Float64Array(B.length);
-      for (const c of C) if (t >= c.c.readyMin && c.bi >= 0) needB[c.bi] += c.c.demandLpm * dt;
-      const fracB = B.map((Bb, i) => (needB[i] > 0 && t >= Bb.readyMin ? Math.min(1, Bb.level / needB[i]) : 0));
+      // 2) Abnehmer: Becken nach Rang, innerhalb eines Rangs anteilig; Rest aus eigenem Tank;
+      //    Nachfüllen des Tanks bei vollem Becken.
+      //    0.9.5 (A), Festlegung Auftraggeber 09.12.2026: Rang 0 (von Anfang an eingeplant) wird zuerst
+      //    bedient, Rang 1 (Nachrücker) nur aus dem, was danach im Becken bleibt. Bis 0.9.4 teilten sich
+      //    alle Abnehmer eines Beckens das Wasser anteilig; dann liefen die zuerst eingeplanten Fahrzeuge
+      //    wegen der Nachrücker früher trocken (Messung 0.9.4 B, Lage 7b: LF KatS SE nach 28 statt 99 min).
+      const needB = [new Float64Array(B.length), new Float64Array(B.length)];
+      for (const c of C) if (t >= c.c.readyMin && c.bi >= 0) needB[rangOf(c)][c.bi] += c.c.demandLpm * dt;
+      for (let i = 0; i < B.length; i++) reserveB[i] = Math.min(B[i].cap, (needB[0][i] / dt) * (W.bedarf.vorrangReserveMin || 0));
+      const fracB = [new Float64Array(B.length), new Float64Array(B.length)];
+      B.forEach((Bb, i) => {
+        if (t < Bb.readyMin) return;
+        let frei = Bb.level;
+        for (const r of [0, 1]) {
+          if (needB[r][i] <= 0) continue;
+          // Nachrücker: nur, was über der Reserve der Erstfahrzeuge liegt (W.bedarf.vorrangReserveMin)
+          if (r === 1) frei = Math.max(0, frei - reserveB[i]);
+          fracB[r][i] = Math.min(1, frei / needB[r][i]);
+          frei -= needB[r][i] * fracB[r][i];
+        }
+      });
       for (const c of C) {
         if (t < c.c.readyMin) continue;
         const need = c.c.demandLpm * dt;
         let fromB = 0;
-        if (c.bi >= 0) { fromB = need * fracB[c.bi]; B[c.bi].level -= fromB; B[c.bi].s_out[k] += fromB / dt; B[c.bi].s_dem[k] += c.c.demandLpm; }
+        if (c.bi >= 0) { fromB = need * fracB[rangOf(c)][c.bi]; B[c.bi].level -= fromB; B[c.bi].s_out[k] += fromB / dt; B[c.bi].s_dem[k] += c.c.demandLpm; }
         const fromT = Math.min(need - fromB, c.tank);
         c.tank -= fromT;
         const unmet = need - fromB - fromT;
         c.fromBasinL += fromB; c.fromTankL += fromT; c.servedL += fromB + fromT; c.unmetL += unmet; c.s_unmet[k] = unmet / dt;
         if (unmet > 1e-6 && c.firstDry === null) c.firstDry = t;
       }
-      for (const c of C) {
+      for (const c of CNachRang) { // 0.9.5 (A): Tanks der Erstfahrzeuge zuerst nachfüllen
         if (c.bi < 0 || t < c.c.readyMin) continue;
         const Bb = B[c.bi];
         if (t < Bb.readyMin || Bb.level < Bb.cap * W.bedarf.tankNachfuellAbFuellstand) continue;
-        const r = Math.min(W.bedarf.tankNachfuellLpm * dt, c.c.tankL - c.tank, Bb.level - Bb.cap * W.bedarf.tankNachfuellAbFuellstand);
+        // Nachrücker füllen ihren Tank nur aus Wasser oberhalb der Reserve der Erstfahrzeuge
+        const unten = Math.max(Bb.cap * W.bedarf.tankNachfuellAbFuellstand, rangOf(c) === 1 ? reserveB[c.bi] : 0);
+        const r = Math.min(W.bedarf.tankNachfuellLpm * dt, c.c.tankL - c.tank, Bb.level - unten);
         if (r > 0) { c.tank += r; Bb.level -= r; Bb.s_out[k] += r / dt; }
       }
       for (const Bb of B) if (Bb.level < 1e-9) Bb.level = 0;
@@ -918,7 +960,7 @@
             budget = 0;
             if (x.stuck >= W.pendel.beckenwechselNachMin) {
               const alt = shuttleTargets.filter((i) => i !== bi && B[i].cap - B[i].level - B[i].committed >= Math.min(x.load, 2000) && t >= B[i].readyMin)
-                .sort((i, j) => driveMin(Bb.b, B[i].b, W) - driveMin(Bb.b, B[j].b, W) || i - j)[0];
+                .sort((i, j) => (gibtNachrBecken ? bRang[i] - bRang[j] : 0) || driveMin(Bb.b, B[i].b, W) - driveMin(Bb.b, B[j].b, W) || i - j)[0];
               if (alt !== undefined) {
                 Bb.active = Bb.active.filter((i) => i !== x.idx); Bb.committed = Math.max(0, Bb.committed - x.load);
                 x.target = { t: "b", i: alt }; B[alt].committed += x.load; x.stuck = 0;
@@ -991,7 +1033,7 @@
       id: x.v.id, role: x.v.role, state: x.s_state, lat: x.s_lat, lon: x.s_lon, load: x.s_load, stateMin: x.stateMin, deliveredL: x.deliveredL,
       cycles: x.cycles, waitSrcMin: x.waitSrcMin, waitBasinMin: x.waitBasinMin,
     }));
-    const consumers = C.map((c) => ({ id: c.c.id, label: c.c.label, demandLpm: c.c.demandLpm, servedL: c.servedL, fromBasinL: c.fromBasinL, fromTankL: c.fromTankL, unmetL: c.unmetL, firstDryMin: c.firstDry, unmet: c.s_unmet }));
+    const consumers = C.map((c) => ({ id: c.c.id, label: c.c.label, spaet: !!c.c.spaet, nachrangig: c.c.rang === 1, demandLpm: c.c.demandLpm, servedL: c.servedL, fromBasinL: c.fromBasinL, fromTankL: c.fromTankL, unmetL: c.unmetL, firstDryMin: c.firstDry, unmet: c.s_unmet }));
 
     // ---------------- Engpasskennwerte Pendelverkehr: Anteil Wartezeit an der Einsatzzeit (nach Eintreffen)
     let actMin = 0, wSrc = 0, wBas = 0;
@@ -1045,7 +1087,7 @@
       if (r.readyMin === Infinity && b.demandLpm > 0) D.push({ level: "kritisch", code: "becken_ohne_versorgung", basinId: b.id, text: `Becken ${b.id} ohne Versorgung (kein Fahrzeug bzw. keine Entnahmestelle).` });
       if (tankersN && r.waitMin / tankersN > G.beckenWartenMin && !basinBottleneck) D.push({ level: "info", code: "becken_warten", basinId: b.id, text: `Am Becken ${b.id} warten Pendelfahrzeuge im Mittel ${Math.round(r.waitMin / tankersN)} min.` });
     }
-    for (const c of consumers) if (c.firstDryMin !== null) D.push({ level: "warnung", code: "abnehmer_trocken", consumerId: c.id, text: `${c.label}: erste Unterversorgung nach ${fmtT(c.firstDryMin)} (ungedeckt gesamt ca. ${Math.round(c.unmetL / 100) * 100} l).` });
+    for (const c of consumers) if (c.firstDryMin !== null) D.push({ level: "warnung", code: "abnehmer_trocken", consumerId: c.id, text: `${c.label}${c.nachrangig ? " (Nachrücker, erhält Wasser nachrangig)" : ""}: erste Unterversorgung nach ${fmtT(c.firstDryMin)} (ungedeckt gesamt ca. ${Math.round(c.unmetL / 100) * 100} l).` });
     if (!D.some((d) => d.level === "kritisch")) D.unshift({ level: "ok", code: "gedeckt", text: `Bedarf im eingeschwungenen Zustand (ab ${fmtT(w0)}) zu ${Math.round(kpi.coveragePct)} % gedeckt (Simulation mit Annahmen).` });
     const order = { kritisch: 0, warnung: 1, ok: 2, info: 3 };
     D.sort((a, b) => order[a.level] - order[b.level]);
