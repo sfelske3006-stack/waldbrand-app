@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.5-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.6-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -73,6 +73,29 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.6
+
+Festlegungen des Auftraggebers vom **23.12.2026**: keine Windbegrenzung im Ausbreitungsmodell
+(bleibt wie in 0.9.5), „Pendeln zuerst“, danach Wind und Hang vektoriell. Messwerte:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.6“.
+
+**A – Pendeln zuerst: gebrauchte Tankfahrzeuge werden nicht als Nachrücker gebunden**
+
+- Die App rechnet zusätzlich einen Wasserplan ohne Nachrücker. Fahrzeuge, die dort pendeln oder
+  pumpen, im Vorschlag aber Nachrücker, Flanke oder Reserve sind, werden freigehalten. Flanke und
+  Reserve gehören dazu, weil Nachrücker andere Fahrzeuge dorthin verdrängen.
+- Freigehalten wird nur, wenn das erste Becken der zuerst eingeplanten Fahrzeuge dadurch mindestens
+  1 min früher bereit ist (`pendelMinGewinnMin`, Annahme). Fehlt ihnen dann insgesamt mehr Wasser
+  **und** läuft das erste früher trocken, bleibt der Vorschlag unverändert.
+- Einsatzaufgaben, Pflichtfahrzeuge und Grundschutz bleiben unberührt (Unit-Test).
+- Anzeige: Hinweis unter den Einsatzvorschlägen mit Fahrzeugen und Vorher-Nachher-Werten; Protokoll
+  (`vorschlaege`, Feld `pendeln_zuerst`) auch dann, wenn die Regel nicht greift, mit Grund.
+  Abschalten: `PARAMS.suggestions.pendelVorNachruecker: false`.
+- Wirkung in 11 Varianten der Messlage 7b: 8 mit Nachrückern, in 4 greift die Regel. Dort ist das
+  Becken nach 23,7 statt 27,0 min bereit. Die Fehlmenge der zuerst eingeplanten Fahrzeuge sinkt
+  nur um 1–3 %. Das erste Trockenlaufen kommt in 3 Lagen später (1, 3 und 12 min), in einer
+  **9 min früher** (57 statt 66 min). Der Wassermangel mit Nachrückern ist damit nicht behoben.
 
 ## Änderungen in Version 0.9.5
 

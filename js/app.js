@@ -1635,7 +1635,25 @@
       }
     }
     const old = S.sug;
-    const res = Suggest.compute(run.grid, run.result, useOsm, run.ignition, S.vehicles, P, run.metrics.mainDirDeg, S.sugState, { stations: S.stations, maxAnfahrtMin: S.maxAnf, grundschutzOverride: S.gsOverride, grenzen: S.grenzen, teilMode: S.teilMode });
+    // 0.9.6 (A): „Pendeln zuerst“ (Festlegung Auftraggeber 23.12.2026) – Rollen.mitPendelVorrang rechnet
+    // die Vorschläge und hält Fahrzeuge frei, die sonst dem Pendelverkehr fehlen. Von Hand gesetzte
+    // Becken gehören zur alten Rechnung und gehen hier nicht ein (updateWater() setzt sie ohnehin zurück).
+    const compute = (o) => Suggest.compute(run.grid, run.result, useOsm, run.ignition, S.vehicles, P, run.metrics.mainDirDeg, S.sugState, { stations: S.stations, maxAnfahrtMin: S.maxAnf, grundschutzOverride: S.gsOverride, grenzen: S.grenzen, teilMode: S.teilMode, ...o });
+    let res, pendelInfo;
+    try {
+      const v = Rollen.mitPendelVorrang({
+        compute, aktiv: P.suggestions.pendelVorNachruecker, minGewinnMin: P.suggestions.pendelMinGewinnMin,
+        waterInput: (sug) => waterInput(sug), runWater: (input) => Water.run({ ...input, W: P.wasser || window.WASSER_PARAMS }),
+      });
+      res = v.sug; pendelInfo = v.info;
+    } catch (e) { // Wassermodul nicht rechenbar: Vorschläge trotzdem zeigen, Grund im Protokoll
+      console.error(e);
+      res = compute({}); pendelInfo = { angewendet: false, grund: `nicht gerechnet (${e.message})`, fahrzeuge: [] };
+    }
+    if (pendelInfo.angewendet) {
+      const a = pendelInfo.vorher, b = pendelInfo.nachher;
+      res.notes.push(`Pendeln zuerst: Ohne diese Freihaltung wäre das erste Becken der zuerst eingeplanten Fahrzeuge ${a.beckenMin === null ? "gar nicht" : `erst nach ${Math.round(a.beckenMin)} min`} bereit, jetzt nach ${Math.round(b.beckenMin)} min. Ungedeckt bei diesen Fahrzeugen: ${a.unmetL} → ${b.unmetL} l, erstes trocken: ${a.dryMin === null ? "nie" : `${Math.round(a.dryMin)} min`} → ${b.dryMin === null ? "nie" : `${Math.round(b.dryMin)} min`} (Simulation mit Annahmen).`);
+    }
     updateTeilStatus(res.lineInfo.teil);
     if (!useOsm && osm) {
       // nur manuelle Entnahmestellen vorhanden: Wasserinfo trotzdem ergänzen
@@ -1650,7 +1668,7 @@
     Protocol.add(isRecompute ? "vorschlaege_neu" : "vorschlaege", {
       linien: res.lines.map((l) => ({ id: l.id, laenge_m: Math.round(l.lengthM), frueheste_ankunft_moeglich_min: Math.round(l.minArrivalMin), vorlauf_nach_bereitschaft_min: l.leadMin !== undefined ? Math.round(l.leadMin) : null, begruendung: l.reason, gesperrt: !!l.locked })),
       fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
-      hinweise: res.notes, warnungen: res.alerts, differenz: d,
+      hinweise: res.notes, warnungen: res.alerts, differenz: d, pendeln_zuerst: pendelInfo,
       gemeindeteil: res.lineInfo.teil ? { teil: res.lineInfo.teil.teil, innerhalb: res.lineInfo.teil.innerhalb, quelle: res.lineInfo.teil.quelle, annahme: res.lineInfo.teil.annahme, modus: S.teilMode } : null,
       riegel_pruefung: { bereitschaft_min: res.lineInfo.readyMin, bereitschaft_text: res.lineInfo.readyText, zweite_pruefgrenze: res.lineInfo.second, anfahrt_min: res.lineInfo.anfahrtMin, anfahrt_quelle: res.lineInfo.anfahrtSource, anfahrt_text: res.lineInfo.anfahrtText, aufbau_min: res.lineInfo.setupMin, gefunden: res.lineInfo.found, verworfen: res.lineInfo.rejected, begruendung: res.lineInfo.reason },
       anfahrt: { methode: "Luftlinie × Umwegfaktor ÷ Geschwindigkeit + Ausrückzeit (geschätzt, kein Routing)", umwegfaktor: P.anfahrt.umwegfaktor, max_anfahrt_min: res.dispatch.maxAnfahrtMin, ohne_koordinate: res.dispatch.noCoord, zu_weit: res.dispatch.tooFar, zu_spaet: res.dispatch.late, pflichtfahrzeuge: res.dispatch.pflicht },
@@ -2290,8 +2308,8 @@
    * Adapter App -> Modul: baut die Eingabe für Water.run() aus dem aktuellen Lagebild.
    * Alle Zeiten in Minuten nach Alarm/Prognosebeginn (wie im übrigen Lagebild).
    */
-  function waterInput() {
-    const run = S.run, sug = S.sug;
+  function waterInput(sug = S.sug) {
+    const run = S.run;
     if (!run || !sug) return null;
     const g = run.grid;
     // 1) Abnehmer aus den Fahrzeugvorschlägen, jeder mit seiner eigenen Bereitschaftszeit (readyMin)
@@ -2320,7 +2338,7 @@
     //    Wasserversorgung gesperrt – ein Fahrzeug erscheint nur an einer Stelle. Bis 0.9.0 waren
     //    Bereitstellungsraum und der Vorschlag „Wasserversorgung“ hier noch verfügbar (Doppelrolle).
     //    Fahrzeuge der Kommune Neunkirchen-Seelscheid schließt das Modul zusätzlich selbst aus.
-    const exclude = Rollen.waterExclude(currentRollen());
+    const exclude = Rollen.waterExclude(sug === S.sug ? currentRollen() : Rollen.assign(sug, P));
     // 5) Befahrbare Wege aus dem OSM-Raster (1 = Straße, 2 = Wald-/Wirtschaftsweg). Ohne OSM: keine
     //    Befahrbarkeitsprüfung (Becken-Standorte und Zugänge sind dann ungeprüft).
     let roads = null, roadCells = 0;

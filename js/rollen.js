@@ -132,7 +132,64 @@
     };
   }
 
-  const Rollen = { BEREICH_LABEL, STUFE_LABEL, stufeOf, assign, rolleOf, waterExclude };
+  /** Versorgung der zuerst eingeplanten Abnehmer (ohne Nachrücker) aus dem Ergebnis von Water.run(). */
+  function erstVersorgung(res) {
+    const erst = res.sim.consumers.filter((c) => !c.spaet);
+    const dry = erst.map((c) => c.firstDryMin).filter((t) => t !== null && t !== undefined);
+    const ids = new Set(erst.map((c) => c.id));
+    const becken = new Set(res.plan.consumers.filter((c) => ids.has(c.id)).map((c) => c.basinId));
+    const bereit = res.sim.basins.filter((b) => becken.has(b.id) && Number.isFinite(b.readyMin)).map((b) => b.readyMin);
+    // null = tritt im Prognosezeitraum nicht ein (JSON-tauglich für das Protokoll)
+    return {
+      unmetL: Math.round(erst.reduce((s, c) => s + (c.unmetL || 0), 0)),
+      dryMin: dry.length ? Math.min(...dry) : null,
+      beckenMin: bereit.length ? Math.min(...bereit) : null,
+    };
+  }
+
+  /**
+   * „PENDELN ZUERST“ (0.9.6 A, Festlegung Auftraggeber 23.12.2026): Wasserführende Fahrzeuge, die der
+   * Pendelverkehr zu den zuerst eingeplanten Fahrzeugen braucht, werden nicht als Nachrücker vergeben,
+   * solange das Becken sonst zu spät bereit ist.
+   *
+   * Ablauf: 1. Vorschlag wie bisher. Ohne Nachrücker oder Entnahmestelle ist nichts zu tun.
+   *         2. Vergleichsplan OHNE Nachrücker: Wen setzt das Wassermodul dort als Pendel-/Pumpenfahrzeug
+   *            ein? Wer davon im Vorschlag mit Nachrückern woanders steht, wird freigehalten: als Nachrücker
+   *            selbst oder, weil Nachrücker andere Fahrzeuge verdrängen, als Flanke oder Reserve (gemessen:
+   *            ein TLF 3000 stand als Reserve im Bereitstellungsraum, während die Becken trocken liefen).
+   *         3. Vorschlag mit freigehaltenen Fahrzeugen. Er gilt, wenn das erste Becken der zuerst
+   *            eingeplanten Fahrzeuge dadurch mindestens minGewinnMin früher bereit ist. Ausnahme:
+   *            Fehlt ihnen dann insgesamt mehr Wasser UND läuft das erste früher trocken, bleibt es
+   *            beim Vorschlag aus Schritt 1 (die Regel soll ihnen helfen, nicht schaden).
+   * @param o {compute(opts), waterInput(sug), runWater(input), aktiv, minGewinnMin}
+   * @returns {sug, info}
+   */
+  function mitPendelVorrang(o) {
+    const sug = o.compute({});
+    const nein = (grund, extra) => ({ sug, info: { angewendet: false, grund, fahrzeuge: [], ...extra } });
+    if (o.aktiv === false) return nein("ausgeschaltet");
+    if (!(sug.vehicles || []).some((v) => v.spaet)) return nein("keine Nachrücker");
+    const in1 = o.waterInput(sug);
+    if (!in1 || !(in1.sources || []).length) return nein("keine Entnahmestelle");
+    const r1 = o.runWater(in1);
+    if (!r1.plan.sources.length) return nein("keine nutzbare Entnahmestelle");
+    const v1 = erstVersorgung(r1);
+    const rZ = o.runWater(o.waterInput(o.compute({ ohneNachruecker: true })));
+    // gebunden = Nachrücker, Flanke oder Reserve; Einsatzaufgaben (Stufe 1) und Grundschutz bleiben unberührt
+    const gebunden = new Map((sug.vehicles || []).filter((v) => v.spaet || v.taskKind === "Flanke" || v.role === "Reserve").map((v) => [String(v.vehicleId), v.task]));
+    const frei = rZ.plan.vehicles.filter((v) => v.role !== "reserve" && gebunden.has(v.id)).map((v) => v.id);
+    if (!frei.length) return nein("kein Fahrzeug fehlt wegen der Nachrücker im Pendelverkehr");
+    const sug2 = o.compute({ pendelReserve: new Set(frei) });
+    const v2 = erstVersorgung(o.runWater(o.waterInput(sug2)));
+    const zahlen = { vorher: v1, nachher: v2 };
+    const frueher = v2.beckenMin !== null && (v1.beckenMin === null || v1.beckenMin - v2.beckenMin >= (o.minGewinnMin ?? 1));
+    if (!frueher) return nein("Becken wird durch Freihalten nicht nennenswert früher bereit", zahlen);
+    const trocken = (v) => (v.dryMin === null ? Infinity : v.dryMin);
+    if (v2.unmetL > v1.unmetL && trocken(v2) < trocken(v1)) return nein("Freihalten verschlechtert die Versorgung der zuerst eingeplanten Fahrzeuge", zahlen);
+    return { sug: sug2, info: { angewendet: true, grund: "", fahrzeuge: frei, ...zahlen } };
+  }
+
+  const Rollen = { BEREICH_LABEL, STUFE_LABEL, stufeOf, assign, rolleOf, waterExclude, erstVersorgung, mitPendelVorrang };
   root.Rollen = Rollen;
   if (typeof module !== "undefined" && module.exports) module.exports = Rollen;
 })(typeof globalThis !== "undefined" ? globalThis : this);

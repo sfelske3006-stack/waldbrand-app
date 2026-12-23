@@ -3030,6 +3030,40 @@ try {
   check("0.9.3 (B) Nachrücker in der Oberfläche", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.6 (A) „Pendeln zuerst“ (Festlegung Auftraggeber 23.12.2026)
+// Echte Fahrzeugliste, synthetische Lage: Nadelwald, Hydrant 600 m und Saugstelle 1,5 km südwestlich
+// (erfunden). Geprüft wird die Verdrahtung in der App; die Regel selbst steht in tests/pendeln.test.mjs.
+try {
+  const pgP = await newPage();
+  await pgP.clock.setFixedTime(new Date("2026-12-05T07:00:00Z")); // Beispielwetter hat einen Tagesgang
+  await ack(pgP);
+  await pgP.evaluate(() => window.__wb.demReady());
+  await pgP.waitForFunction(() => !!window.__wb.grenzenReady(), null, { timeout: 15000 });
+  await pgP.click("#btn-wx-sample");
+  const pz = await pgP.evaluate(async () => {
+    const la = 50.8045, lo = 7.3405, W = window.__wb, S = W.state, mLon = 111195 * Math.cos((la * Math.PI) / 180);
+    const f = document.querySelector("#sel-fuel"); f.value = "nadelwald"; f.dispatchEvent(new Event("change"));
+    const at = (d) => ({ lat: la - d / Math.SQRT2 / 111195, lon: lo - d / Math.SQRT2 / mLon });
+    S.manualWater.push({ id: "manuell/h", ...at(600), kind: "Hydrant", source: "manuell", verified: true }, { id: "manuell/s", ...at(1500), kind: "Saugstelle", source: "manuell", verified: true });
+    W.setPolygon(Array.from({ length: 12 }, (_, k) => [la + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo + (60 / mLon) * Math.sin((k / 6) * Math.PI)]));
+    await W.run();
+    const info = Protocol.all().filter((e) => e.typ === "vorschlaege").pop().daten.pendeln_zuerst;
+    W.water().setInput(W.waterInput());
+    const plan = W.water().result.plan;
+    return {
+      info, text: document.querySelector("#suggestions").innerText,
+      inLage: S.sug.vehicles.filter((v) => info.fahrzeuge.includes(v.vehicleId)).length,
+      imWasser: info.fahrzeuge.map((id) => (plan.vehicles.find((v) => v.id === id) || {}).role),
+    };
+  });
+  check("0.9.6 (A) Pendeln zuerst: Tanker ohne Rolle in „Lage“, im Reiter „Wasser“ eingesetzt, Hinweis und Protokoll",
+    pz.info.angewendet && pz.info.fahrzeuge.length >= 1 && pz.inLage === 0 && pz.imWasser.every((r) => r && r !== "reserve") && /Für den Pendelverkehr freigehalten/.test(pz.text) && /Pendeln zuerst:/.test(pz.text),
+    JSON.stringify(pz.info) + ` Rollen: ${pz.imWasser}`);
+  await pgP.context().close();
+} catch (e) {
+  check("0.9.6 (A) Pendeln zuerst in der Oberfläche", false, e.message);
+}
+
 // ------------------------------------------------------------------ 0.9.3 (A) Hover-Fenster am Fahrzeug
 // Nutzermeldung 05.12.2026: „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster,
 // dieses ist aber oft durch andere Fenster verdeckt.“

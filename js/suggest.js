@@ -873,6 +873,19 @@
       pool.splice(q, 1);
     }
 
+    // ---------------- 0.9.6 (A): „Pendeln zuerst“ (Festlegung Auftraggeber 23.12.2026). Fahrzeuge, die der
+    // Pendelverkehr zu den zuerst eingeplanten Fahrzeugen braucht (opts.pendelReserve, ermittelt in
+    // Rollen.mitPendelVorrang), verlassen hier den Pool: kein Nachrücker, keine Flanke, keine Reserve im
+    // Bereitstellungsraum. Sie bekommen in „Lage“ KEINE Rolle und bleiben damit für „Wasser“ frei
+    // (Rollentrennung). Einsatzaufgaben und Grundschutz sind an dieser Stelle schon vergeben und gehen vor.
+    const pendelVorgesehen = [];
+    for (let q = pool.length - 1; q >= 0; q--) {
+      if (!opts.pendelReserve || !opts.pendelReserve.has(String(pool[q].id)) || isPflicht(pool[q])) continue;
+      pendelVorgesehen.unshift(pool[q]);
+      pool.splice(q, 1);
+    }
+    if (pendelVorgesehen.length) notes.push(`Für den Pendelverkehr freigehalten, deshalb kein Nachrücker (Festlegung Auftraggeber 23.12.2026): ${pendelVorgesehen.map((v) => `${v.bezeichnung || v.typ} (bereit nach ${Math.round(rdy.get(v.id).ready)} min)`).join(", ")}. Sie versorgen die zuerst eingeplanten Fahrzeuge, siehe Reiter „Wasser“.`);
+
     // ---------------- Verbleibende wasserführende Fahrzeuge sinnvoll einsetzen, statt sie als Reserve zu parken
     // (Annahme 0.4.2): 1. Linien bis maxVehiclesPerLine verstärken, 2. Flanken sichern. Sicherheitsprüfung
     // (sicherer Standort, rechtzeitige Bereitschaft) unverändert; wer sie nicht erfüllt, bleibt Reserve.
@@ -928,7 +941,7 @@
       return !!(allLines[0] && r && r.ready + (S.lineMinLeadMin || 0) > allLines[0].minArrivalMin);
     };
     const nachrueck = { moeglich: false, platz: 0, besetztVorher: 0, kandidaten: 0, zugeordnet: 0, zelleGesperrt: 0, letzterGrund: "" };
-    if ((S.lateReinforceFirstLine ?? true) && allLines.length && !zweiteStufeDa) {
+    if ((S.lateReinforceFirstLine ?? true) && !opts.ohneNachruecker && allLines.length && !zweiteStufeDa) {
       const l0 = allLines[0];
       const xy0 = lineXY(l0);
       const halbM = (S.sectionPerVehicleM || 100) / 2;
@@ -1070,7 +1083,7 @@
       for (const s of pflichtStaged) alerts.push(`ACHTUNG: Pflichtfahrzeug ${s.v.bezeichnung || s.v.id}: keine sichere Aufgabe und kein sicherer Bereitstellungsraum gefunden (${whyOf(s.v)}).`);
     }
     for (const x of veh) { if (late.has(x.vehicleId)) x.lateFor = late.get(x.vehicleId); if (isPflicht(x.vehicle)) x.pflicht = true; }
-    const planned = new Set([...veh.map((s) => s.vehicleId), ...gsIds.keys()]);
+    const planned = new Set([...veh.map((s) => s.vehicleId), ...gsIds.keys(), ...pendelVorgesehen.map((v) => v.id)]);
     for (const s of locked.values()) if (s.type === "fahrzeug") planned.add(s.vehicleId);
     const unassigned = avail.filter((v) => !planned.has(v.id) && !notNeeded.includes(v));
     if (unassigned.length) notes.push(`Nicht eingeplant (kein Löschwasser bzw. Ausstattung offen, für Vegetationsbrand nicht vorgesehen): ${unassigned.map((v) => v.bezeichnung || v.typ).join(", ")}.`);
@@ -1082,6 +1095,8 @@
       lines: allLines, vehicles: [...lockedVeh, ...veh], notes, alerts, stage, stageInfo, lineInfo, objects, demand: { tasks: tasks.length, unmet }, ctx,
       // 0.9.3 Punkt B: Zahlen zur Verstärkung der ersten Linie durch zu späte Fahrzeuge
       nachrueck: { ...nachrueck, zweiteStufe: zweiteStufeDa },
+      // 0.9.6 (A): für den Pendelverkehr freigehaltene Fahrzeuge (Kennungen)
+      pendelVorgesehen: pendelVorgesehen.map((v) => v.id),
       grundschutz: gs.assignments,
       dispatch: { firePoint: [fLat, fLon], maxAnfahrtMin: maxAnf, estimates: est, readiness: rdy, teil: teil || null, noCoord: noCoord.map((v) => v.id), tooFar: tooFar.map((v) => v.id), late: Object.fromEntries(late), pflicht: [...pflicht], notNeeded: notNeeded.map((v) => v.id) },
     };

@@ -18,7 +18,7 @@
   const TPA = 0.0459137; // 1 ton/acre (US short ton) in lb/ft²
 
   const PARAMS = {
-    version: "0.9.5-prototyp",
+    version: "0.9.6-prototyp",
     modelName: "Rothermel-1972-Raster-MTT (vereinfachte Eigenimplementierung)",
 
     // Prognosehorizonte in Stunden (Spezifikation 2.3)
@@ -345,6 +345,12 @@
       shuttleKmh: 25,
       // Fahrzeugtypen, die als Löschfahrzeug für Riegel/Objektschutz vorgeschlagen werden
       suppressionTypes: ["HLF 20", "LF 20", "LF KatS", "LF 10", "TLF 3000", "TLF 4000", "MLF"],
+      // [V] FESTLEGUNG AUFTRAGGEBER 23.12.2026 („Pendeln zuerst“, 0.9.6): Fahrzeuge, die der Pendelverkehr
+      // zu den zuerst eingeplanten Fahrzeugen braucht, werden nicht als Nachrücker (oder dadurch als
+      // Flanke/Reserve) gebunden, solange das Becken sonst später bereit ist (Rollen.mitPendelVorrang).
+      // false = Zuteilung wie bis 0.9.5.
+      pendelVorNachruecker: true,
+      pendelMinGewinnMin: 1, // [A] erst ab so viel früherer Beckenbereitschaft wird freigehalten
       // Fahrzeugtypen ohne Löschwasser: nie Riegel/Objektschutz/Pendel (Präfix-Vergleich)
       noWaterTypes: ["ELW", "KdoW", "MTF", "MTW", "DLK", "DL", "GW", "RW"],
       // Großtanker/Wassertransport: nur Wasserversorgung/Pendelverkehr, dort bevorzugt (Annahme; Präfixvergleich)

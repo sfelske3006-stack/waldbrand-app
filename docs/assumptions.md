@@ -2115,3 +2115,44 @@ Grenzen: Geprüft ist nur der Punkt-Kern `rothermel()`. Nicht geprüft sind die 
 (behave rechnet Wind quer zum Hang vektoriell), die Feuchteherleitung und das Raster. Die
 Fixture-Werte gelten nur für die Anderson-Modelle der App.
 
+# Neu in 0.9.6: Festlegungen des Auftraggebers vom 23.12.2026
+
+- **[V] Windbegrenzung: keine.** Die Voreinstellung `"keine"` aus 0.9.5 ist damit bestätigt.
+- **[V] „Pendeln zuerst“**: Wasserführende Fahrzeuge, die für den Pendelverkehr nötig sind, werden
+  nicht als Nachrücker vergeben, solange das Becken sonst zu spät bereit ist.
+- **[V] Wind und Hang vektoriell** kombinieren wie behave (Teil B).
+
+## A – Pendeln zuerst
+
+Umsetzung: `Rollen.mitPendelVorrang` (js/rollen.js), `opts.pendelReserve` und `opts.ohneNachruecker`
+in `Suggest.compute`. Auslegung der Festlegung, vom Auftraggeber noch nicht bestätigt:
+- „nötig“ = im Wasserplan ohne Nachrücker als Pendel-, Pumpen- oder Verstärkerfahrzeug eingesetzt.
+- „nicht als Nachrücker“ gilt auch für Flanke und Reserve, wenn Nachrücker das Fahrzeug dorthin
+  verdrängen. Gemessen: Das TLF 3000 (Anfahrt 19 min) stand als Reserve im Bereitstellungsraum.
+- „zu spät“ = das erste Becken wäre ohne Freihalten mindestens 1 min später bereit
+  (`pendelMinGewinnMin`, [A]).
+- [A] Schutzregel: kein Freihalten, wenn die Fehlmenge steigt UND das erste Fahrzeug früher trocken ist.
+
+Messung (`node tools/mess-nachruecker.mjs`, Lage 7b, 12 Läufe, Werte der zuerst eingeplanten
+Fahrzeuge: ungedeckt / erstes trocken / erstes Becken bereit). r = Startradius, Teil = Gemeindeteil.
+Nur Varianten, in denen die Regel greift; freigehalten wird jeweils das TLF 3000 Siegburg Ost:
+
+| Variante | ohne Nachrücker | 0.9.5 | Pendeln zuerst |
+|---|---|---|---|
+| r 60, Teil automatisch | 122.300 l / 79 / 23,7 min | 195.875 l / 66 / 27,0 min | 190.031 l / 57 / 23,7 min |
+| r 100, Seelscheid | 127.327 l / 60 / 23,7 min | 201.606 l / 28 / 27,0 min | 199.935 l / 31 / 23,7 min |
+| r 60, Seelscheid, ohne Geländewind | 130.800 l / 60 / 23,7 min | 215.187 l / 28 / 27,0 min | 212.205 l / 40 / 23,7 min |
+| r 60, automatisch, Wind 16 km/h | 312.800 l / 70 / 23,7 min | 357.047 l / 58 / 27,0 min | 353.886 l / 59 / 23,7 min |
+
+In 4 weiteren Varianten gibt es Nachrücker, aber kein gebrauchtes Fahrzeug ist gebunden. In 3 gibt es
+keine Nachrücker. Dort ist das Ergebnis unverändert.
+
+**Befund:** Die Regel stellt die frühe Beckenbereitschaft wieder her, der Abstand zum Stand „ohne
+Nachrücker“ bleibt aber groß. Der größte Teil der Fehlmenge hängt also nicht an diesem einen
+Tankfahrzeug. Die Ursache des Rests ist nicht untersucht.
+
+**Nicht reproduzierbar:** Das Messskript von 0.9.4/0.9.5 lag nicht im Repo und ist verloren. Die neu
+gebaute Lage 7b liefert andere Werte als die Tabelle in „Neu in 0.9.5“ (1–6 statt 9 Nachrücker). Die
+Tabellen sind deshalb nicht miteinander vergleichbar. Das Skript liegt jetzt in `tools/`.
+
+Grenze: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
