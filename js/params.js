@@ -47,8 +47,8 @@
     dem: {
       url: "data/dgm25.json", // Metadaten; Binärdatei laut meta.file im selben Verzeichnis
       // Hangfaktor nach Rothermel (1972): phiS = 5.275 * beta^-0.3 * tan²(Neigung).
-      // VEREINFACHTE ANNAHME: Zuschlag R0 * phiS bergauf je Rasterkante zur Wind-Ellipsenrate
-      // addiert (nicht vektoriell kombiniert, Phase 2); bergab keine Verlangsamung.
+      // Seit 0.9.6 vektoriell mit dem Wind kombiniert wie behave (FireModel.windHang). ANNAHME,
+      // konservativ und abweichend von behave: Der Hang bremst nie (auch nicht bergab).
       // Annahme: Obergrenze tan = 0,7 (ca. 35°); steiler wird nicht weiter extrapoliert.
       maxTanSlope: 0.7,
       // Darstellung der Offline-Schummerung (nur Anzeige)

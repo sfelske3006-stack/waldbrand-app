@@ -3045,7 +3045,8 @@ try {
     const f = document.querySelector("#sel-fuel"); f.value = "nadelwald"; f.dispatchEvent(new Event("change"));
     const at = (d) => ({ lat: la - d / Math.SQRT2 / 111195, lon: lo - d / Math.SQRT2 / mLon });
     S.manualWater.push({ id: "manuell/h", ...at(600), kind: "Hydrant", source: "manuell", verified: true }, { id: "manuell/s", ...at(1500), kind: "Saugstelle", source: "manuell", verified: true });
-    W.setPolygon(Array.from({ length: 12 }, (_, k) => [la + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo + (60 / mLon) * Math.sin((k / 6) * Math.PI)]));
+    W.setTeil("Seelscheid");
+    W.setPolygon(Array.from({ length: 12 }, (_, k) => [la + (150 / 111195) * Math.cos((k / 6) * Math.PI), lo + (150 / mLon) * Math.sin((k / 6) * Math.PI)]));
     await W.run();
     const info = Protocol.all().filter((e) => e.typ === "vorschlaege").pop().daten.pendeln_zuerst;
     W.water().setInput(W.waterInput());

@@ -57,16 +57,16 @@ fachlich bestätigt ist.
 | Projektion | lokale äquidistante Näherung | – | Abweichung von EPSG:25832 |
 | Gelände | DGM | DGM1 NRW, Flächenmittel auf ca. 25 m (EPSG:4326), Neunkirchen-Seelscheid + 5 km | Datenquelle amtlich; Mittelung und Ausschnitt: Annahme |
 | Gelände | Höhe je Zelle | bilinear aus dem 25-m-DGM an der Zellmitte | Annahme |
-| Hang | Steigung je Kante | Höhendifferenz / Kantenlänge in Laufrichtung (16er-Nachbarschaft) | **vereinfachte Annahme** |
-| Hang | Hangfaktor | φS = 5,275 · β^−0,3 · tan² (Rothermel 1972), Zuschlag R0 · φS bergauf | Literatur, übertragen |
-| Hang | Kombination mit Wind | additiv zur Ellipsenrate in Laufrichtung, nicht vektoriell | **vereinfachte Annahme**, vektorielle Kombination Phase 2 |
-| Hang | bergab | keine Verlangsamung (Grundrate) | Annahme (konservativ) |
-| Hang | Obergrenze `dem.maxTanSlope` | tan 0,7 (≈ 35°); steilere Kanten wie 35° | Annahme |
+| Hang | Steigung je Zelle (seit 0.9.6) | Neigung und Exposition nach Horn (3 × 3 Zellen) | Literatur, übertragen |
+| Hang | Hangfaktor | φS = 5,275 · β^−0,3 · tan² (Rothermel 1972), Kopfrate R0 · (1 + φ) mit φ = Vektorsumme aus φW und φS | Literatur, übertragen |
+| Hang | Kombination mit Wind (seit 0.9.6) | vektoriell wie behave, Ellipse aus dem effektiven Wind | gegen behave geprüft (2.100 Fälle) |
+| Hang | bergab, Wind gegen den Hang | keine Verlangsamung: nie unter der Rate in der Ebene | Annahme (konservativ) |
+| Hang | Obergrenze `dem.maxTanSlope` | tan 0,7 (≈ 35°); steilere Zellen wie 35° | Annahme |
 | Hang | außerhalb DGM / fehlende Höhe | eben, mit Warnung | Annahme |
 | Anzeige | Schummerung offline | Horn, Licht aus 315°/45°, Überhöhung 1,5 | nur Darstellung |
 | Anzeige | Standarddarstellung `display.defaultMode` | Konturen; Umschalter Konturen/Raster in der Legende, Wahl im localStorage | Vorgabe |
 | Anzeige | Konturen | Marching Squares auf Zeitfeldern (lineare Interpolation; nicht erreichte Zellen, Werte jenseits 6 h und Rasterrand: halber Weg; Brandflächenzellen: Front ab Zellrand), Chaikin 2 Iterationen, Douglas-Peucker 0,2 Zellen (5 m) | nur Darstellung |
-| Anzeige | Flächenabweichung Kontur/Raster | Tests: ≤ 3 % für Flächen ab 100 Zellen (6,25 ha), max. 0,1–3 %; unter 100 Zellen bis ca. 35 % (einzelne Zellen sind als Kontur nicht flächentreu darstellbar). Hinweis in der Legende ab 5 % | gemessen (tests/model.test.mjs) |
+| Anzeige | Flächenabweichung Kontur/Raster | Tests seit 0.9.6: < 5 % ab 200 Zellen (12,5 ha), < 6 % ab 100 Zellen (größter Wert −5,1 % bei 163 Zellen); unter 100 Zellen bis ca. 35 % (einzelne Zellen sind als Kontur nicht flächentreu darstellbar). Hinweis in der Legende ab 5 % | gemessen (tests/model.test.mjs) |
 | Anzeige | Rasteransicht | Zellumrisse entlang der Zellränder (flächentreu), Referenzlauf nur als Linie | nur Darstellung |
 
 ## Befunde 0.3.0 (Fehleranalyse zum Nutzer-Screenshot)
@@ -119,7 +119,7 @@ fachlich bestätigt ist.
 
 | Parameter | Wert | Quelle / Status |
 |---|---|---|
-| Schalter | `enabled` (UI „Geländewind: an/aus“); aus = Rechnung wie 0.3.0, bitgenau (Prüfsummentest) | Vorgabe |
+| Schalter | `enabled` (UI „Geländewind: an/aus“); aus = einheitlicher Wind (Prüfsummentest, seit 0.9.6 neue Prüfsumme) | Vorgabe |
 | Glättung | Box-Filter Radius 2 Zellen, 3 Durchläufe (≈ Gauß) auf Höhe; Sx 2 Durchläufe; Strukturtensor Fenster ±150 m | Annahme |
 | Abschattung Sx | max. Horizontwinkel in Luv-Richtung bis 300 m (16 Sektoren, linear interpoliert), Normierung 15°, Gewicht 0,25 | Methode: Winstral, Elder & Davis (2002), J. Hydrometeorology 3; Werte Annahme |
 | TPI | Höhe − Mittel im Quadrat ±400 m, Normierung 40 m, Gewicht 0,15 | Methode verbreitet (Weiss 2001, **zu prüfen**); Werte Annahme |
@@ -2133,26 +2133,79 @@ in `Suggest.compute`. Auslegung der Festlegung, vom Auftraggeber noch nicht best
   (`pendelMinGewinnMin`, [A]).
 - [A] Schutzregel: kein Freihalten, wenn die Fehlmenge steigt UND das erste Fahrzeug früher trocken ist.
 
-Messung (`node tools/mess-nachruecker.mjs`, Lage 7b, 12 Läufe, Werte der zuerst eingeplanten
-Fahrzeuge: ungedeckt / erstes trocken / erstes Becken bereit). r = Startradius, Teil = Gemeindeteil.
-Nur Varianten, in denen die Regel greift; freigehalten wird jeweils das TLF 3000 Siegburg Ost:
+Messung im Endstand 0.9.6 (`node tools/mess-nachruecker.mjs`, Lage 7b, 12 Läufe, Werte der zuerst
+eingeplanten Fahrzeuge: ungedeckt / erstes trocken / erstes Becken bereit). r = Startradius. „ohne Regel“ =
+Zuteilung wie 0.9.5, aber mit der berichtigten Ellipse aus Teil B. Nur Varianten, in denen die Regel
+greift (6 von 11, alle mit Gemeindeteil Seelscheid); in den übrigen 5 gibt es keine Nachrücker:
 
-| Variante | ohne Nachrücker | 0.9.5 | Pendeln zuerst |
+| Variante | ohne Nachrücker | ohne Regel | Pendeln zuerst |
 |---|---|---|---|
-| r 60, Teil automatisch | 122.300 l / 79 / 23,7 min | 195.875 l / 66 / 27,0 min | 190.031 l / 57 / 23,7 min |
-| r 100, Seelscheid | 127.327 l / 60 / 23,7 min | 201.606 l / 28 / 27,0 min | 199.935 l / 31 / 23,7 min |
-| r 60, Seelscheid, ohne Geländewind | 130.800 l / 60 / 23,7 min | 215.187 l / 28 / 27,0 min | 212.205 l / 40 / 23,7 min |
-| r 60, automatisch, Wind 16 km/h | 312.800 l / 70 / 23,7 min | 357.047 l / 58 / 27,0 min | 353.886 l / 59 / 23,7 min |
+| r 60 | 126.150 l / 60 / 23,7 min | 201.562 l / 28 / 27,0 min | 202.918 l / 40 / 23,7 min |
+| r 100 | 127.334 l / 60 / 23,7 min | 198.255 l / 28 / 27,0 min | 197.982 l / 31 / 23,7 min |
+| r 60, ohne Geländewind | 129.902 l / 60 / 23,7 min | 200.971 l / 28 / 27,0 min | 209.696 l / 40 / 23,7 min |
+| r 100, ohne Geländewind | 127.385 l / 73 / 23,7 min | 204.200 l / 28 / 27,0 min | 199.486 l / 35 / 23,7 min |
+| r 60, Wind 16 km/h | 127.253 l / 60 / 23,7 min | 201.231 l / 28 / 27,0 min | 193.104 l / 31 / 23,7 min |
+| r 150, Wind 10 km/h | 130.700 l / 60 / 23,7 min | 205.600 l / 28 / 27,0 min | 200.554 l / 31 / 23,7 min |
 
-In 4 weiteren Varianten gibt es Nachrücker, aber kein gebrauchtes Fahrzeug ist gebunden. In 3 gibt es
-keine Nachrücker. Dort ist das Ergebnis unverändert.
+Freigehalten wird jeweils das TLF 3000 Siegburg Ost, in der letzten Variante zusätzlich das TLF 4000
+Buisdorf. Vor Teil B griff die Regel in 4 anderen Varianten; in einer davon lief das erste Fahrzeug
+9 min früher trocken (57 statt 66 min) bei 3 % weniger Fehlmenge. Das ist also möglich.
 
-**Befund:** Die Regel stellt die frühe Beckenbereitschaft wieder her, der Abstand zum Stand „ohne
-Nachrücker“ bleibt aber groß. Der größte Teil der Fehlmenge hängt also nicht an diesem einen
-Tankfahrzeug. Die Ursache des Rests ist nicht untersucht.
+**Befund:** Die Regel stellt die frühe Beckenbereitschaft wieder her. Das erste Trockenlaufen kommt 3 bis
+12 min später, die Fehlmenge ändert sich nur um −4 bis +4 %. Der Abstand zum Stand „ohne Nachrücker“
+bleibt groß, der größte Teil der Fehlmenge hängt also nicht an diesen Tankfahrzeugen. Die Ursache des
+Rests ist nicht untersucht.
 
 **Nicht reproduzierbar:** Das Messskript von 0.9.4/0.9.5 lag nicht im Repo und ist verloren. Die neu
-gebaute Lage 7b liefert andere Werte als die Tabelle in „Neu in 0.9.5“ (1–6 statt 9 Nachrücker). Die
+gebaute Lage 7b liefert andere Werte als die Tabelle in „Neu in 0.9.5“ (mit dem Code vor Teil B 1–6 statt 9 Nachrücker). Die
 Tabellen sind deshalb nicht miteinander vergleichbar. Das Skript liegt jetzt in `tools/`.
 
 Grenze: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
+
+## B – Wind und Hang vektoriell, Einheitenfehler in der Ellipse
+
+**Befund (Fehler, behoben):** `lengthToWidth()` erhielt den Wind in mi/h, nutzte aber die
+Koeffizienten 0,2566 und 0,1548 für m/s. behave rechnet in mi/h mit 0,1147 und 0,0692
+(`FireSize::calculateSurfaceFireLengthToWidthRatio`); das Verhältnis ist 0,447, also der Faktor von mi/h
+nach m/s. Der Fehler bestand seit der ersten Version. Der Abgleich in 0.9.5 hat ihn nicht gefunden,
+weil er nur die Kopfrate umfasste; die Ellipse war dort als ungeprüft vermerkt.
+
+| Wind in Flammenhöhe | L/B bis 0.9.5 | L/B ab 0.9.6 |
+|---|---|---|
+| 3 mi/h | 1,91 | 1,30 |
+| 5 mi/h | 3,19 | 1,59 |
+| 10 mi/h | 8,00 (Obergrenze) | 2,78 |
+
+**Wind und Hang:** φ = |φW · Windrichtung + φS · hangaufwärts|, Kopfrate R0 · (1 + φ) in Richtung der
+Summe, effektiver Wind U = (φ / kW)^(1/B), daraus die Ellipse (`FireModel.windHang`). Abgleich mit
+behave (Commit 3ca33d5, `tools/behave-referenz/driver-vektor.cpp`): 2.100 Fälle, 7 Modelle, eine
+Feuchte (6/7/8 %, lebend 90 %), 5 Windstufen, 4 Hangneigungen, 5 Windrichtungen, mit und ohne
+Windbegrenzung. Toleranzen im Test: Kopfrate und L/B 1 %, Rate in beliebiger Richtung 2 %.
+
+**Bewusste Abweichung [A]:** Die Rate ist in keiner Richtung kleiner als in der Ebene bei gleichem Wind.
+behave bremst bergab und bei Wind gegen den Hang. Beibehalten wird damit die bisherige Regel
+„bergab keine Verlangsamung“. Wirkung gegenüber reinem behave: 0 bis +11 % Fläche (Tabelle).
+
+Referenzlauf nach 2 h, mit Geländemodell und Geländewind, ein Brennstoff im ganzen Gebiet. Fläche in ha:
+
+| Lage | 0.9.5 | nur Vektor, alte Ellipse | 0.9.6 | reines behave |
+|---|---|---|---|---|
+| Nadelwald 12 km/h | 2,6 | 2,4 | 3,7 | 3,7 |
+| Mischwald 25 km/h | 1,4 | 1,4 | 1,6 | 1,6 |
+| Grünland 18 km/h | 252,9 | 254,1 | 595,2 | 553,3 |
+| Mischwald 10 km/h | 1,0 | 1,0 | 1,0 | 1,0 |
+| Nadelwald 20 km/h | 3,8 | 3,4 | 4,9 | 4,6 |
+| Laubwald 30 km/h | 5,6 | 5,7 | 9,1 | 8,2 |
+
+Fast die gesamte Änderung kommt aus der berichtigten Ellipse, nicht aus der Vektorsumme. Die Weite in
+Hauptrichtung ändert sich kaum (Laubwald 313 → 288 m, sonst höchstens 1 %).
+
+**Geänderte Tests:** Prüfsumme „Geländewind aus“ neu erzeugt; zwei Vorschlagstests mit weniger Wind
+(15 → 10 und 14 → 12 km/h), weil sonst Fahrzeuge zu spät sind bzw. beide Prüfgrenzen dieselbe Linie
+ergeben; Toleranz der Konturfläche für 100–200 Zellen von 5 auf 6 % (gemessen −5,1 % bei 163 Zellen).
+
+**Flächen- und Wassertabellen aus früheren Versionen** in dieser Datei und im README sind mit der alten
+Ellipse gerechnet und nicht nachgeführt.
+
+Grenzen: Der Abgleich prüft die Umsetzung, nicht die Treffsicherheit. Das Verhalten auf realen
+Bränden ist nicht geprüft.

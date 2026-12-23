@@ -54,7 +54,7 @@
    * Hangneigung und Exposition nach Horn (1981) aus g.elev (3x3-Fenster).
    * g.slope = tan(Neigung) (dimensionslos), g.aspect = Richtung des Gefälles (bergab) in Grad
    * (0 = Nord, 90 = Ost), NaN wo keine Höhe vorliegt. Fehlende Nachbarn werden durch die
-   * Mittelzelle ersetzt. Nur Anzeige/Kennzahlen; das Modell nutzt Höhendifferenzen je Kante.
+   * Mittelzelle ersetzt. Seit 0.9.6 nutzt auch das Modell diese Werte (FireModel.hangFeld).
    */
   function terrain(g) {
     const { nx, ny, cell, elev } = g;

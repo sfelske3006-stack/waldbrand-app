@@ -66,7 +66,7 @@ test("0.9.5 (B): Voreinstellung ist 'keine' Windbegrenzung (wie behave); Rasterp
   assert.ok(Math.max(...b.rates[0]) <= b.rmax[0][0] * (1 + 1e-6));
 });
 
-test("0.9.5 (B): Raster mit Hang – 'rothermel1972' begrenzt Wind + Hang je Kante, 'keine' nicht", () => {
+test("0.9.5 (B): Raster mit Hang – 'rothermel1972' begrenzt Wind + Hang je Zelle, 'keine' nicht", () => {
   const list = Object.keys(P.fuelClasses).filter((k) => P.fuelClasses[k].model === 1).slice(0, 1);
   const wh = [{ windKmh: 60, windDirDeg: 270, tempC: 30, rh: 20, rain24h: 0, rain72h: 0 }];
   const pert = { dMoist: 0, windFactor: 1, dDir: 0 };
@@ -76,10 +76,38 @@ test("0.9.5 (B): Raster mit Hang – 'rothermel1972' begrenzt Wind + Hang je Kan
   const lauf = (wl) => {
     const PP = { ...P, rothermel: { windLimit: wl } };
     const pre = F.precomputeRates(wh, list, PP, pert);
-    const slope = { r0: pre.r0, slopeK: pre.slopeK, maxTan: 1, rmax: wl === "keine" ? null : pre.rmax };
+    const slope = { pre, hang: F.hangFeld(grid, 1) };
     return F.travelTime(grid, list, pre.rates, Int32Array.from([0]), 1e9, slope)[nx - 1];
   };
   const tKeine = lauf("keine"), tLim = lauf("rothermel1972");
   assert.ok(Number.isFinite(tKeine) && Number.isFinite(tLim));
   assert.ok(tLim > tKeine * 1.05, `mit Begrenzung langsamer: ${tLim} vs ${tKeine}`);
+});
+
+// ------------------------------------------------------------------ 0.9.6 (B) Wind quer zum Hang, Ellipse
+const VEK = JSON.parse(readFileSync(new URL("./fixtures/behave-vektor.json", import.meta.url), "utf8"));
+const vek = VEK.zeilen.map((z) => Object.fromEntries(VEK.spalten.map((k, i) => [k, z[i]])));
+const RAD = Math.PI / 180;
+
+test("0.9.6 (B): Kopfrate, Richtung, Ellipse und Rate in beliebiger Richtung wie behave (alle 2100 Fälle)", () => {
+  assert.equal(vek.length, 2100);
+  let n = 0;
+  for (const z of vek) {
+    const r = F.rothermel(P.fuelModels[z.fm], z, z.u, z.tan, P.tonPerAcreToLbFt2, z.lim ? "rothermel1972" : "keine");
+    const kW = r.C * Math.pow(r.ratio, -r.E), phiW = z.u > 0 ? kW * Math.pow(z.u, r.B) : 0;
+    // y = hangaufwärts, Richtungen im Uhrzeigersinn
+    const o = F.windHang(phiW, Math.sin(z.wd * RAD), Math.cos(z.wd * RAD), r.phiS, 0, 1, kW, r.B, r.phiLim, {});
+    const R = r.R0 * (1 + o.phi), e = o.ecc;
+    const Rpsi = (R * (1 - e)) / (1 - e * (o.ux * Math.sin(z.psi * RAD) + o.uy * Math.cos(z.psi * RAD)));
+    const info = JSON.stringify(z);
+    assert.ok(Math.abs(R / z.R - 1) < 0.01, `R ${R}: ${info}`);
+    assert.ok(Math.abs(1 / Math.sqrt(1 - e * e) / z.lb - 1) < 0.01, `L/B ${1 / Math.sqrt(1 - e * e)}: ${info}`);
+    if (e > 0) { // ohne Wind und Hang gibt es keine Richtung
+      const d = Math.abs(((Math.atan2(o.ux, o.uy) / RAD - z.dir + 540) % 360) - 180);
+      // behave setzt Winkel unter 0,5 Grad auf 0
+      assert.ok(d < 0.6, `Richtung ${Math.atan2(o.ux, o.uy) / RAD}: ${info}`); n++;
+    }
+    assert.ok(Math.abs(Rpsi / z.Rpsi - 1) < 0.02, `Rpsi ${Rpsi}: ${info}`);
+  }
+  assert.ok(n > 1900, String(n));
 });
