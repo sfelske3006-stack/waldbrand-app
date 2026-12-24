@@ -645,3 +645,46 @@ test("0.9.7: „erstes Leerlaufen“ wird auch bei mehreren Becken erkannt (Fehl
   assert.ok(leer.every((b) => b.firstEmptyMin !== null), JSON.stringify(res.sim.basins.map((b) => [b.id, b.firstFillMin, b.minLevel, b.firstEmptyMin])));
   assert.ok(res.sim.diagnosis.some((d) => d.code === "becken_leer"));
 });
+
+// ------------------------------------------------------------------------------------------------ 0.9.8
+// Art einer von Hand gesetzten Entnahmestelle (Vorgabe Auftraggeber 24.12.2026: „Typauswahl einbauen“).
+const hand = (edit = {}) => ({ id: "manuell/1", ...at(-300, -1500), kind: "manuell erfasst", source: "manuell", verified: true, ...edit });
+
+test("0.9.8: jede wählbare Art wird richtig eingestuft (Saugbetrieb, Vorrat, Status)", () => {
+  const W = params(), stufe = (key, wert) => { const r = Water.manuelleArt(key, wert); assert.equal(r.ok, true, r.fehler); return Water.classifySource(hand(r.edit), W); };
+  const soll = {
+    hydrant: ["hydrant", false, Infinity, 800], suction_point: ["offen", true, Infinity, null], waterway_river: ["offen", true, Infinity, null],
+    waterway_stream: ["offen", true, Infinity, null], natural_water: ["offen", true, Infinity, null],
+    fire_water_pond: ["behaelter", true, 100000, null], water_tank: ["behaelter", true, 100000, null],
+  };
+  assert.deepEqual(Water.MANUELL_TYPEN.map((t) => t.key).sort(), Object.keys(soll).sort());
+  for (const [k, v] of Object.entries(soll)) { const c = stufe(k); assert.deepEqual([c.typ, c.needsPump, c.volumeL, c.capLpm], v, k); assert.ok(c.usable, k); }
+  assert.deepEqual(["suction_point", "waterway_river", "waterway_stream", "natural_water"].map((k) => stufe(k).status), ["ausreichend", "ausreichend", "unsicher", "unsicher"]);
+  assert.equal(stufe("waterway_river").label, "Fluss", "kein „Zugang am Weg“ behaupten");
+  const h = stufe("hydrant", "1200"), b = stufe("water_tank", " 38 ");
+  assert.equal(h.capLpm, 1200); assert.match(h.capWhy, /manuell/); assert.deepEqual(h.annahmen, []);
+  assert.equal(b.volumeL, 38000); assert.match(b.statusWhy, /38 m³ \(manuell\)/);
+});
+
+test("0.9.8: ungültige Angaben werden gemeldet, ein Wechsel der Art lässt keine alte Zahl stehen", () => {
+  for (const [k, w] of [["hydrant", "5"], ["hydrant", "0"], ["hydrant", "-800"], ["hydrant", "abc"], ["hydrant", "1e9"], ["water_tank", "0"], ["water_tank", "1.200"], ["water_tank", "37,5"], ["water_tank", "?"], ["quatsch", ""]]) {
+    const r = Water.manuelleArt(k, w); assert.equal(r.ok, false, `${k} ${w}`); assert.ok(r.fehler && !r.edit);
+  }
+  const a = { ...hand(), ...Water.manuelleArt("hydrant", 1200).edit }, b = { ...a, ...Water.manuelleArt("water_tank", "").edit };
+  assert.equal(b.lpm, null);
+  assert.equal(Water.classifySource(b, params()).volumeL, 100000);
+  const c = { ...a, ...Water.manuelleArt("", "").edit };
+  assert.equal(Water.classifySource(c, params()).typ, "unbekannt");
+  assert.equal(c.kind, "manuell erfasst");
+  // Art ohne Zahlenfeld: eine übergebene Zahl wird nicht übernommen
+  assert.deepEqual([Water.manuelleArt("suction_point", "900").edit.lpm, Water.manuelleArt("suction_point", "900").edit.volumeM3], [null, null]);
+});
+
+test("0.9.8: Hinweis im Plan nur für Handpunkte ohne Art", () => {
+  const W = params(), plan = (sources) => Water.run(base(W, { consumers: [cons("E1", 0, 0, 20)], vehicles: [veh("t1", "TLF 3000", 3000, 2000, 12)], sources })).plan.warnings.filter((w) => /Art nicht gewählt/.test(w));
+  assert.equal(plan([hand()]).length, 1);
+  const zwei = plan([hand(), { ...hand(), id: "manuell/2" }]); // ein Hinweis für alle Punkte
+  assert.equal(zwei.length, 1); assert.match(zwei[0], /bei 2 von Hand gesetzten/);
+  assert.equal(plan([hand(Water.manuelleArt("suction_point").edit)]).length, 0);
+  assert.equal(plan([hydrant("h", -300, -1500)]).length, 0);
+});

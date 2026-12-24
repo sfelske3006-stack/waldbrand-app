@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.7-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.8-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -73,6 +73,30 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.8
+
+Auftrag vom **24.12.2026** („Typauswahl einbauen“). Messwerte: [docs/assumptions.md](docs/assumptions.md),
+Abschnitt „Neu in 0.9.8“.
+
+**Art der Entnahmestelle wählen**
+
+- **Fehler bis 0.9.7:** Eine von Hand gesetzte Entnahmestelle hatte keine Art. Auch eine Saugstelle rechnete
+  wie ein Hydrant mit 800 l/min, mit einem Fahrzeug gleichzeitig und ohne Pumpe.
+- Nach dem Antippen der Karte fragt ein Dialog nach der Art: Hydrant, Saugstelle, Fluss, Bach, See oder Teich,
+  Löschwasserteich, Löschwasserbehälter oder Unbekannt. Nichts ist vorausgewählt.
+- **Freiwillige Angabe:** Ergiebigkeit in l/min beim Hydranten, Volumen in m³ bei Löschwasserteich und
+  -behälter. Nur ganze Zahlen ohne Punkt und Komma. Ohne Angabe gelten die bisherigen Annahmen (800 l/min, 100 m³).
+- **Nachträglich ändern:** Punkt antippen, „Art wählen“ oder „Art ändern“. Das gilt auch für Punkte, die vor 0.9.8
+  gesetzt wurden.
+- Ohne Art rechnet die App wie bisher. Der Reiter „Wasser“ warnt dann.
+- Die Auswahl wird auf dem Gerät gespeichert, steht im Protokoll und geht in den GeoJSON-Export ein.
+- **Fehler behoben:** Kartenfenster (Entnahmestelle, Pufferbecken, Förderstrecke, Suchtreffer) lagen unter
+  Windfeld, Legende und Werkzeugknöpfen. Ihre Knöpfe waren dort nicht antippbar, auch „Vor Ort verifiziert“ und
+  „Löschen“. Solange ein Fenster offen ist, blendet die App diese Felder samt Zoom und Maßstab aus. Suchfeld und
+  Quellenangabe bleiben.
+- **Grenze:** Eine neue oder geänderte Entnahmestelle rechnet nur die Wasserversorgung neu. Die Fahrzeugvorschläge
+  bleiben, bis „Vorschläge neu berechnen“ gedrückt wird (Verhalten wie bisher).
 
 ## Änderungen in Version 0.9.7
 
@@ -704,7 +728,7 @@ prüfen – der Test „Einbindung: Pflicht-Attribution …“ vergleicht sie mi
    „Wasserentnahmestellen“ der App (dieselben Punkte, dort liegt das Bearbeiten/Verifizieren); beim Verlassen des
    Reiters wird zurückgeschaltet.
 6. **Entnahmestellen** kommen aus denselben Punkten wie bisher: OSM (ungeprüft, gestrichelter Rand und „?“) plus die
-   von Hand gesetzten (Werkzeug „Entnahmestelle setzen“, als verifiziert markiert). Symbole: eckig = Hydrant,
+   von Hand gesetzten (Werkzeug „Entnahmestelle setzen“, als verifiziert markiert; seit 0.9.8 mit Wahl der Art). Symbole: eckig = Hydrant,
    rund = offenes Gewässer/Saugstelle, gefüllt = Behälter/Teich, gepunktet = Typ offen.
 7. **Export/Ausdruck**: Der GeoJSON-Export enthält zusätzlich `pufferbecken`, `schlauchleitung`, `pendelroute`,
    `wasserabnehmer` und bei jeder `entnahmestelle` die Einstufung des Moduls (`ergiebigkeit_lpm`, `grundlage`,

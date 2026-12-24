@@ -35,14 +35,14 @@
   "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/validate.js", "js/app.js"]
 }
 </script>
-<script src="loader.js?v=0.9.7-prototyp"></script>
+<script src="loader.js?v=0.9.8-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version 0.9.7-prototyp</span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.8-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -387,6 +387,20 @@
       <button id="btn-wsch-add" class="btn" type="button">Stützstelle hinzufügen</button>
       <button id="btn-wsch-apply" class="btn primary" type="button">Übernehmen</button>
       <button id="btn-wsch-close" class="btn" type="button">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-water" class="modal" role="dialog" aria-modal="true" aria-labelledby="wart-title" hidden>
+  <div class="modal-box">
+    <h2 id="wart-title">Art der Entnahmestelle</h2>
+    <div id="wart-list" role="radiogroup" aria-labelledby="wart-title"></div>
+    <label id="wart-feld" hidden><span id="wart-feld-name"></span><input id="wart-wert" type="number" inputmode="numeric" min="0" step="1" aria-describedby="wart-err"></label>
+    <p id="wart-hint" class="muted small"></p>
+    <p id="wart-err" class="w-warn" role="alert"></p>
+    <div class="btnrow">
+      <button id="btn-wart-apply" class="btn primary" type="button">Übernehmen</button>
+      <button id="btn-wart-close" class="btn" type="button">Abbrechen</button>
     </div>
   </div>
 </div>

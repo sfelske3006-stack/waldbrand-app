@@ -255,6 +255,7 @@
   </ul>`;
 
   // ---------------------------------------------------------------- Karte
+  L.Popup.mergeOptions({ autoPanPaddingTopLeft: [10, 76], autoPanPaddingBottomRight: [10, 24] }); // Platz für das Suchfeld
   const map = L.map("map", { zoomControl: false, tap: true }).setView(S.poly ? centroid(S.poly) : CENTER, 14);
   /*
    * Hover-Fenster der Karte (0.9.3, Punkt A). Übernimmt ALLE nicht-dauerhaften Leaflet-Tooltips
@@ -449,7 +450,7 @@
     const texts = {
       poly: "Eckpunkte der Brandfläche nacheinander antippen. Punkte lassen sich verschieben. Mindestens 3 Punkte, dann „Fläche fertig“.",
       point: "Zündpunkt auf der Karte antippen. Radius im Bedienfeld wählen.",
-      water: "Position der Entnahmestelle antippen.",
+      water: "Position der Entnahmestelle antippen, danach die Art wählen.",
     };
     hint.hidden = !m;
     hint.textContent = texts[m] || "";
@@ -572,6 +573,7 @@
       Protocol.add("entnahmestelle", { aktion: "hinzugefügt", ...w });
       setMode(null);
       renderWater(); refreshProtocol(); updateWater();
+      waterArtDialog(w.id, true); // 0.9.8: gleich nach der Art fragen
     }
   });
 
@@ -2258,6 +2260,52 @@
     for (const s of res.plan.sourcesRejected || []) m.set(String(s.id), { s, used: false });
     return m;
   }
+  /*
+   * 0.9.8: Art einer von Hand gesetzten Entnahmestelle wählen (Vorgabe Auftraggeber 24.12.2026).
+   * Bis 0.9.7 hatten Handpunkte keine Art; auch eine Saugstelle rechnete wie ein Hydrant mit 800 l/min.
+   * Als Dialog, nicht im Fenster am Punkt: Dort verdeckte das Windfeld die Auswahl, und auf dem
+   * Handy ist die Karte dafür zu klein (gemessen 390 × 780).
+   */
+  function waterArtDialog(id, neu) {
+    const w = allWaterPoints().find((x) => x.id === id);
+    if (!w) return;
+    const box = $("modal-water"), wert = $("wart-wert"), err = $("wart-err");
+    const typOf = (key) => Water.MANUELL_TYPEN.find((t) => t.key === key) || null;
+    const lpm = P.wasser.quellen.unbekannt.defaultLpm;
+    $("wart-list").innerHTML = [...Water.MANUELL_TYPEN, { key: "", label: "Unbekannt" }].map((t) =>
+      `<label class="wart-opt"><input type="radio" name="wart" value="${esc(t.key)}"${!neu && (w.wasserTyp || "") === t.key ? " checked" : ""}> <span>${esc(t.label).replace("Löschwasser", "Löschwasser&shy;")}</span></label>`).join("");
+    const gewaehlt = () => $("wart-list").querySelector("input:checked");
+    const sync = () => {
+      const r = gewaehlt(), t = r && typOf(r.value), f = t && t.feld ? Water.MANUELL_FELDER[t.feld] : null;
+      $("wart-feld").hidden = !f;
+      if (f) $("wart-feld-name").textContent = `${f.label} (falls bekannt)`;
+      $("wart-hint").textContent = t ? t.hinweis || "" : `Ohne Art rechnet die App wie bei einem Hydranten mit ${lpm} l/min (Annahme).`;
+      err.textContent = "";
+    };
+    const alt = typOf(w.wasserTyp);
+    wert.value = alt && alt.feld && w[alt.feld] ? w[alt.feld] : "";
+    // Beim Wechsel der Art die Zahl leeren: l/min und m³ dürfen nicht verwechselt werden
+    $("wart-list").onchange = () => { wert.value = ""; sync(); };
+    const zu = () => { box.hidden = true; box.onkeydown = null; };
+    $("btn-wart-close").textContent = neu ? "Später wählen" : "Abbrechen";
+    $("btn-wart-close").onclick = zu;
+    box.onkeydown = (e) => { if (e.key === "Escape") zu(); };
+    $("btn-wart-apply").onclick = () => {
+      const r = gewaehlt();
+      if (!r) { err.textContent = "Bitte eine Art wählen."; return; }
+      // Unlesbare Eingaben liefert type=number als leeren Wert: nicht still als „nicht bekannt“ übernehmen
+      const e = Water.manuelleArt(r.value, wert.validity.badInput ? "?" : wert.value);
+      if (!e.ok) { err.textContent = e.fehler; wert.focus(); return; }
+      zu();
+      S.waterEdits[id] = { ...(S.waterEdits[id] || {}), ...e.edit };
+      store.set("wb_water_edits", S.waterEdits);
+      Protocol.add("entnahmestelle", { id, aenderung: S.waterEdits[id] });
+      map.closePopup(); renderWater(); refreshProtocol(); updateWater();
+    };
+    sync();
+    box.hidden = false;
+    (gewaehlt() || $("wart-list").querySelector("input")).focus();
+  }
   function renderWater() {
     waterLayer.clearLayers();
     const plan = waterPlanById();
@@ -2267,20 +2315,31 @@
       // sonst das neutrale „W“ – die Punkte sind dann noch nicht bewertet.
       const html = p
         ? WaterUI.sourceIconHtml(p.s, { used: p.used, verified: !!w.verified })
-        : `<div class="water-marker${w.verified ? " v" : ""}">W</div>`;
+        : w.source === "manuell" && w.wasserTyp // Art von Hand gewählt: Symbol auch ohne Plan
+          ? WaterUI.sourceIconHtml(Water.classifySource(w, P.wasser), { verified: !!w.verified })
+          : `<div class="water-marker${w.verified ? " v" : ""}">W</div>`;
       const icon = L.divIcon({ className: "", html, iconSize: [30, 30], iconAnchor: [15, 15] });
       const m = L.marker([w.lat, w.lon], { icon, keyboard: false }).addTo(waterLayer);
+      // Knöpfe vor den Einzelheiten: Auf dem Handy ist das Fenster höher als die freie Karte (0.9.8)
       m.bindPopup(`<div class="w-pop"><b>${esc(w.kind)}</b>
         <div>Quelle: ${esc(w.source)} – ${w.verified ? "verifiziert" : "nicht verifiziert"}</div>
-        ${p ? WaterUI.sourceInfoHtml(p.s, p.used) : '<div class="w-small">Noch nicht vom Wassermodul bewertet (Prognose und Vorschläge berechnen).</div>'}
-        <div class="btnrow" style="margin-top:6px"><button class="btn small" data-w="verify" data-id="${esc(w.id)}" type="button">${w.verified ? "Als unverifiziert markieren" : "Vor Ort verifiziert"}</button>
-        <button class="btn small danger" data-w="delete" data-id="${esc(w.id)}" type="button">Löschen</button></div></div>`);
+        <div class="btnrow" style="margin-top:6px">${w.source === "manuell" ? `<button class="btn small" data-w="art" data-id="${esc(w.id)}" type="button">${w.wasserTyp ? "Art ändern" : "Art wählen"}</button>` : ""}<button class="btn small" data-w="verify" data-id="${esc(w.id)}" type="button">${w.verified ? "Als unverifiziert markieren" : "Vor Ort verifiziert"}</button>
+        <button class="btn small danger" data-w="delete" data-id="${esc(w.id)}" type="button">Löschen</button></div>
+        ${p ? WaterUI.sourceInfoHtml(p.s, p.used) : '<div class="w-small">Noch nicht vom Wassermodul bewertet (Prognose und Vorschläge berechnen).</div>'}</div>`);
     }
   }
+  /*
+   * 0.9.8: Kartenfenster lagen unter Windfeld, Legende und Werkzeugknöpfen (Bedienfelder liegen immer über der
+   * Karte); ihre Knöpfe waren dort nicht antippbar. Solange ein Fenster offen ist, treten diese Felder
+   * zurück (css/app.css). Das Suchfeld bleibt sichtbar (Festlegung 29.11.2026), das Fenster hält Abstand dazu.
+   */
+  map.on("popupopen", () => map.getContainer().parentElement.classList.add("fenster-offen"));
+  map.on("popupclose", () => map.getContainer().parentElement.classList.remove("fenster-offen"));
   map.on("popupopen", (e) => {
     const el = e.popup.getElement();
     el.querySelectorAll("button[data-w]").forEach((b) => b.addEventListener("click", () => {
       const id = b.dataset.id;
+      if (b.dataset.w === "art") { waterArtDialog(id, false); return; }
       const cur = allWaterPoints().find((w) => w.id === id);
       const ed = S.waterEdits[id] || {};
       if (b.dataset.w === "verify") ed.verified = !(cur && cur.verified);

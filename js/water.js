@@ -152,6 +152,45 @@
   }
 
   /**
+   * Arten für von Hand gesetzte Entnahmestellen (0.9.8). key = wasserTyp für classifySource();
+   * feld = freiwillige Zahlenangabe (MANUELL_FELDER). „Art offen“ (kein wasserTyp) rechnet weiter wie
+   * ein Hydrant ohne Angabe (W.quellen.unbekannt).
+   */
+  const MANUELL_TYPEN = [
+    { key: "hydrant", label: "Hydrant", feld: "lpm" },
+    { key: "suction_point", label: "Saugstelle" },
+    { key: "waterway_river", label: "Fluss" },
+    { key: "waterway_stream", label: "Bach", hinweis: "Bach gilt als unsicher und wird nachrangig angefahren. Ist sicher genug Wasser da: „Saugstelle“ wählen." },
+    { key: "natural_water", label: "See oder Teich", hinweis: "Ohne Größe gilt das Gewässer als unsicher und wird nachrangig angefahren. Ist sicher genug Wasser da: „Saugstelle“ wählen." },
+    { key: "fire_water_pond", label: "Löschwasserteich", feld: "volumeM3" },
+    { key: "water_tank", label: "Löschwasserbehälter", feld: "volumeM3" },
+  ];
+  // Eingabegrenzen gegen Tippfehler, [A] keine fachlichen Grenzwerte
+  const MANUELL_FELDER = {
+    lpm: { label: "Ergiebigkeit in l/min", min: 50, max: 10000 },
+    volumeM3: { label: "Volumen in m³", min: 1, max: 100000 },
+  };
+  /**
+   * Angaben zu einer von Hand gesetzten Entnahmestelle prüfen. Ergebnis {ok, edit} oder {ok: false, fehler}.
+   * edit setzt immer alle Felder, damit beim Wechsel der Art keine alte Zahl stehen bleibt.
+   * Nur ganze Zahlen: „1.200“ gilt im Zahlenfeld des Browsers als 1,2 und wäre sonst ein Behälter mit 1,2 m³.
+   */
+  function manuelleArt(key, wert) {
+    const leer = { wasserTyp: null, lpm: null, volumeM3: null, kind: "manuell erfasst" };
+    if (!key) return { ok: true, edit: leer };
+    const typ = MANUELL_TYPEN.find((t) => t.key === key);
+    if (!typ) return { ok: false, fehler: "Unbekannte Art der Entnahmestelle." };
+    const edit = { ...leer, wasserTyp: typ.key, kind: typ.label };
+    const txt = String(wert ?? "").trim();
+    if (typ.feld && txt) {
+      const f = MANUELL_FELDER[typ.feld], n = /^\d+$/.test(txt) ? Number(txt) : NaN;
+      if (!(n >= f.min && n <= f.max)) return { ok: false, fehler: `${f.label}: ganze Zahl von ${f.min} bis ${f.max} ohne Punkt und Komma eingeben oder leer lassen.` };
+      edit[typ.feld] = n;
+    }
+    return { ok: true, edit };
+  }
+
+  /**
    * Einstufung einer Entnahmestelle (OSM oder manuell, Format von osm.js/app.js waterPoints).
    * @returns {id, lat, lon, typ: hydrant|offen|behaelter|unbekannt, label, capLpm (null = durch Pumpe begrenzt),
    *           needsPump, volumeL (Infinity = unbegrenzt), maxConcurrent, ruestMin, status, verified, source, annahmen[]}
@@ -162,6 +201,8 @@
     const em = p.wasserTyp || tags.emergency || null;
     const kindTxt = String(p.kind || "");
     const base = { id: String(p.id), lat: Number(p.lat), lon: Number(p.lon), verified: !!p.verified, source: p.source || "OSM", annahmen: [], usable: true };
+    // OSM-Punkte an Fluss/Bach liegen dort, wo ein Weg das Gewässer berührt; bei Handpunkten ist das ungeprüft
+    const zugang = (name) => (p.source === "manuell" ? name : `${name} (Zugang am Weg)`);
     const pumpOpen = (o) => Object.assign(base, { needsPump: true, capLpm: null, maxConcurrent: Q.offen.maxGleichzeitig, ruestMin: Q.offen.ruestMin }, o);
     if (em === "fire_hydrant" || em === "hydrant") {
       let cap = num(p.lpm), why;
@@ -187,10 +228,10 @@
       const v = num(p.volumeM3) !== null ? { m3: num(p.volumeM3), key: "Angabe" } : parseVolumeM3(tags);
       if (!v) base.annahmen.push("Volumen");
       const m3 = v ? v.m3 : Q.behaelter.defaultM3;
-      return pumpOpen({ typ: "behaelter", label: em === "fire_water_pond" ? "Löschwasserteich" : "Löschwasserbehälter", volumeL: m3 * 1000, status: v ? "Angabe" : "Annahme", statusWhy: v ? `${v.key} ${m3} m³ (ungeprüft)` : `ANNAHME ${m3} m³ (kein OSM-Tag water_volume)` });
+      return pumpOpen({ typ: "behaelter", label: em === "fire_water_pond" ? "Löschwasserteich" : "Löschwasserbehälter", volumeL: m3 * 1000, status: v ? "Angabe" : "Annahme", statusWhy: v ? `${v.key} ${m3} m³ (${p.source === "manuell" ? "manuell" : "ungeprüft"})` : `ANNAHME ${m3} m³ (kein OSM-Tag water_volume)` });
     }
-    if (em === "waterway_river" || tags.waterway === "river") return pumpOpen({ typ: "offen", label: "Fluss (Zugang am Weg)", volumeL: Infinity, status: W.quellen.gewaesser.fluss, statusWhy: "ANNAHME nach Gewässertyp" });
-    if (em === "waterway_stream" || tags.waterway === "stream") return pumpOpen({ typ: "offen", label: "Bach (Zugang am Weg)", volumeL: Infinity, status: W.quellen.gewaesser.bach, statusWhy: "ANNAHME: Bach, Wasserführung/Stauung vor Ort prüfen" });
+    if (em === "waterway_river" || tags.waterway === "river") return pumpOpen({ typ: "offen", label: zugang("Fluss"), volumeL: Infinity, status: W.quellen.gewaesser.fluss, statusWhy: "ANNAHME nach Gewässertyp" });
+    if (em === "waterway_stream" || tags.waterway === "stream") return pumpOpen({ typ: "offen", label: zugang("Bach"), volumeL: Infinity, status: W.quellen.gewaesser.bach, statusWhy: "ANNAHME: Bach, Wasserführung/Stauung vor Ort prüfen" });
     if (em === "natural_water" || tags.natural === "water" || /^Gewässer/.test(kindTxt)) {
       const a = num(p.areaM2);
       const G = W.quellen.gewaesser;
@@ -502,6 +543,10 @@
     // Entnahmestellen
     const allSources = (input.sources || []).filter((p) => !p.deleted).map((p) => classifySource(p, W));
     const sources = allSources.filter((s) => s.usable);
+    const ohneArt = sources.filter((s) => s.typ === "unbekannt" && s.source === "manuell");
+    if (ohneArt.length) {
+      warnings.push(`Art nicht gewählt bei ${ohneArt.length === 1 ? "einer von Hand gesetzten Entnahmestelle" : `${ohneArt.length} von Hand gesetzten Entnahmestellen`} (gepunkteter Rand auf der Karte): gerechnet wie ein Hydrant mit ${[...new Set(ohneArt.map((s) => Math.round(s.capLpm)))].join(" bzw. ")} l/min, ohne Saugbetrieb. Punkt antippen und Art wählen.`);
+    }
     for (const s of allSources) if (!s.usable) notes.push(`Entnahmestelle ${s.id} nicht berücksichtigt: ${s.why}.`);
     // Fahrzeuge
     const el = eligibleSupplyVehicles(input.vehicles, input.exclude, W);
@@ -1258,7 +1303,7 @@
   }
 
   const Water = {
-    STATES, STATE_LABEL, ROLE_LABEL, distM, makeProj, roadNet, classifySource, sourcesFromOsm, parseFlow, parseDiameter,
+    STATES, STATE_LABEL, ROLE_LABEL, distM, makeProj, roadNet, classifySource, MANUELL_TYPEN, MANUELL_FELDER, manuelleArt, sourcesFromOsm, parseFlow, parseDiameter,
     vehicleClass, hasPump, eligibleSupplyVehicles, fillRate, unloadRate, driveMin, cycle, hoseDesign, hoseProfile, siteSafety,
     consumerDemand, consumersFromSuggestions, CONSUMER_KIND, planSupply, simulate, run, vehicleAt, summary,
   };

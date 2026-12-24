@@ -165,6 +165,15 @@ td.s-warten { color: #8a6d00; font-weight: 600; }
 .w-pop { font: 14px/1.4 var(--font); max-width: 290px; }
 .w-pop b { display: block; }
 .w-pop div { margin-top: 4px; }
+/* 0.9.8: Dialog „Art der Entnahmestelle“ – große Flächen für Handschuhbedienung */
+#wart-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 0; margin: 0; padding: 0; }
+.wart-opt { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px; border: 2px solid var(--line); border-radius: 6px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.wart-opt:has(input:checked) { border-color: var(--ink); background: var(--bg); }
+.wart-opt input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--accent); }
+#wart-feld { display: grid; gap: 4px; font-weight: 600; }
+#wart-feld[hidden] { display: none; }
+#wart-hint, #wart-err { margin: 0; }
+#wart-hint:empty, #wart-err:empty { display: none; }
 
 /* ------------------------------------------------------------------ Reservestandort (Becken ohne Abnehmer) */
 /* Becken, die die Dimensionierungsregel erzeugt, denen aber kein Abnehmer zugeordnet ist: deutlich als

@@ -2264,7 +2264,7 @@ r 100, Wind 16 km/h) ist das Trockenlaufen bei Minute 31 eine Lücke beim Anlauf
 
 **Nebenbefund, App:** Von Hand auf der Karte gesetzte Entnahmestellen haben keinen Typ und lassen sich auch nicht
 einstufen. Das Wassermodul rechnet sie immer mit 800 l/min, einem Fahrzeug gleichzeitig und ohne
-Pumpe, auch wenn es eine Saugstelle ist. Nicht geändert.
+Pumpe, auch wenn es eine Saugstelle ist. In 0.9.6 nicht geändert, behoben in 0.9.8.
 
 **Nicht geprüft:** Schlauchleitungen kommen in Lage 7b nicht vor. Dass eine Förderstrecke an ein
 Nachrücker-Becken gehen kann (Sortierung nur nach Bedarf), ist aus dem Code abgeleitet und nicht gemessen.
@@ -2321,5 +2321,45 @@ Becken in Reichweite ist; der Reiter „Wasser“ warnt dann.
 Beim Umbau auf Ränge (0.9.5) wurde `needB` nach Rang statt nach Becken gegliedert, die Abfrage für
 `firstEmptyMin` aber nicht angepasst. Bei zwei oder mehr Becken blieb der Wert immer leer. Betroffen waren Anzeige, Warnung
 `becken_leer`, Protokoll und Export, nicht die Mengen. Behoben, mit Unit-Test.
+
+Grenze wie bisher: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
+
+# Neu in 0.9.8: Art von Hand gesetzter Entnahmestellen
+
+- **[V] Auswahl der Art** beim Setzen (Antwort „Typauswahl einbauen“ vom 24.12.2026 auf den Nebenbefund in 0.9.6, Teil C).
+
+Umsetzung: `Water.MANUELL_TYPEN` und `Water.manuelleArt()` in `js/water.js`, Dialog `waterArtDialog()` in `js/app.js`.
+Die Einstufung selbst (`classifySource`) ist unverändert; Handpunkte nutzen jetzt dieselben Regeln wie OSM-Punkte.
+
+| Auswahl | rechnet als | Angabe | ohne Angabe |
+|---|---|---|---|
+| Hydrant | Hydrant, ohne Pumpe | l/min | 800 l/min `[A]` |
+| Saugstelle, Fluss | offenes Gewässer, mit Fahrzeugpumpe, ausreichend | – | – |
+| Bach | offenes Gewässer, mit Fahrzeugpumpe, unsicher (nachrangig) | – | – |
+| See oder Teich | offenes Gewässer, mit Fahrzeugpumpe, unsicher (Größe unbekannt) | – | – |
+| Löschwasserteich, Löschwasserbehälter | Behälter, mit Fahrzeugpumpe | m³ | 100 m³ `[A]` |
+| Unbekannt oder keine Wahl | wie Hydrant, Warnung im Reiter „Wasser“ | – | 800 l/min `[A]` |
+
+Auslegung, vom Auftraggeber noch nicht einzeln bestätigt:
+1. Keine Vorauswahl. Die App rät die Art nicht.
+2. Bach und See gelten als unsicher, auch wenn der Punkt als verifiziert markiert ist. Der Dialog weist darauf hin, dass
+   „Saugstelle“ zu wählen ist, wenn sicher genug Wasser da ist.
+3. Eingabegrenzen 50 bis 10.000 l/min und 1 bis 100.000 m³ fangen Tippfehler ab `[A]`. Sie sind keine fachlichen Grenzwerte.
+4. Nur ganze Zahlen: „1.200“ liest das Zahlenfeld des Browsers als 1,2.
+
+Messung (Lage 7b mit einem Hydranten und einer Saugstelle, beide als Handpunkt, sechs Varianten wie in 0.9.7, 6 h,
+ungedeckter Bedarf der zuerst eingeplanten Fahrzeuge):
+
+| Variante | ohne Art | Art gewählt |
+|---|---|---|
+| r 60 | 153.200 l | 94.600 l |
+| r 100 | 167.900 l | 105.014 l |
+| r 60, ohne Geländewind | 158.481 l | 95.600 l |
+| r 100, ohne Geländewind | 167.694 l | 103.702 l |
+| r 60, Wind 16 km/h | 163.700 l | 111.300 l |
+| r 150, Wind 10 km/h | 175.600 l | 117.133 l |
+
+Ohne Art hat die App den Mangel in dieser Lage also um 52.400 bis 64.000 l zu hoch angegeben. Umgekehrt kann es auch zu
+günstig sein: Ein kleiner Behälter ohne Art rechnet wie ein Hydrant mit unbegrenztem Vorrat.
 
 Grenze wie bisher: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.

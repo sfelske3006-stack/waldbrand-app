@@ -3082,6 +3082,80 @@ try {
   check("0.9.6 (A) Pendeln zuerst in der Oberfläche", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.8 Art der Entnahmestelle (Vorgabe Auftraggeber 24.12.2026)
+// Bedienung wie im Einsatz: Punkt antippen, Art im Dialog wählen, später ändern, Seite neu laden.
+try {
+  const pgA = await newPage();
+  await ack(pgA);
+  await pgA.evaluate(() => window.__wb.demReady());
+  await pgA.waitForFunction(() => !!window.__wb.grenzenReady(), null, { timeout: 15000 });
+  await pgA.click("#btn-wx-sample");
+  await pgA.evaluate(async () => {
+    const la = 50.8045, lo = 7.3405, mLon = 111195 * Math.cos((la * Math.PI) / 180);
+    window.__wb.setPolygon(Array.from({ length: 12 }, (_, k) => [la + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo + (60 / mLon) * Math.sin((k / 6) * Math.PI)]));
+    await window.__wb.run();
+  });
+  await pgA.click("#btn-addwater");
+  // freie Kartenstelle suchen (keine Bedienfelder, keine Marker)
+  const frei = await pgA.evaluate(() => {
+    const r = document.querySelector("#map").getBoundingClientRect(), leer = (x, y) => { const e = document.elementFromPoint(x, y); return e && !e.closest(".leaflet-control, .leaflet-marker-icon, .maptools, .leaflet-tooltip, #legend, button") && e.closest("#map"); };
+    for (let y = r.top + r.height * 0.4; y < r.bottom - 60; y += 15) for (let x = r.left + 260; x < r.right - 60; x += 15) if ([-20, 0, 20].every((a) => [-20, 0, 20].every((b) => leer(x + a, y + b)))) return [x, y];
+    return null;
+  });
+  await pgA.mouse.click(...frei);
+  const stand = () => pgA.evaluate(() => {
+    const W = window.__wb, id = W.state.manualWater[0].id, r = W.water() && W.water().result, q = r && r.plan.sources.find((s) => s.id === id);
+    return {
+      n: W.state.manualWater.length, dialog: !document.querySelector("#modal-water").hidden, err: document.querySelector("#wart-err").textContent,
+      typ: q && q.typ, lpm: q && q.capLpm, pumpe: q && q.needsPump, hinweis: r ? r.plan.warnings.filter((t) => /Art nicht gewählt/.test(t)).length : null,
+      edit: W.state.waterEdits[id] || null, marker: [...document.querySelectorAll(".wsrc, .water-marker")].map((e) => e.className).join("|"),
+      protokoll: (Protocol.all().filter((e) => e.typ === "entnahmestelle").pop() || {}).daten,
+    };
+  });
+  const a1 = await stand();
+  await pgA.click("#btn-wart-apply"); // nichts gewählt
+  const a2 = await stand();
+  await pgA.click("#btn-wart-close");
+  const a3 = await stand();
+  check("0.9.8 Entnahmestelle setzen: Dialog fragt nach der Art; „Später wählen“ rechnet wie bisher und weist darauf hin",
+    a1.dialog && a1.n === 1 && a2.dialog && /Bitte eine Art wählen/.test(a2.err) && !a3.dialog && a3.typ === "unbekannt" && a3.lpm === 800 && a3.hinweis === 1, JSON.stringify([a1.dialog, a2.err, a3.typ, a3.lpm, a3.hinweis]));
+  // Der einzige Wasserpunkt der Lage ist der gesetzte; das Fenster verschiebt die Karte, deshalb über den Marker öffnen
+  const fenster = async () => { await pgA.locator(".leaflet-marker-pane :is(.wsrc, .water-marker)").first().click({ timeout: 8000 }); await pgA.waitForSelector(".w-pop"); await pgA.waitForTimeout(400); };
+  const oeffnen = async () => { await fenster(); await pgA.click('.w-pop button[data-w="art"]', { timeout: 8000 }); };
+  const frontal = () => pgA.evaluate(() => [...document.querySelectorAll(".w-pop button")].map((b) => { const r = b.getBoundingClientRect(); return [[r.left + 4, r.top + 4], [r.right - 4, r.bottom - 4], [r.left + r.width / 2, r.top + r.height / 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y))); }));
+  const sichtbar = () => pgA.evaluate(() => [".wb-wind", "#legend", "#btn-draw", "#sx-input", ".leaflet-control-attribution"].map((q) => getComputedStyle(document.querySelector(q)).visibility === "visible"));
+  const zu = async () => { await pgA.click(".leaflet-popup-close-button"); await pgA.waitForTimeout(300); };
+  await fenster();
+  const f1 = [await frontal(), await sichtbar()]; await zu();
+  const f2 = await sichtbar();
+  await pgA.setViewportSize({ width: 390, height: 780 }); await pgA.waitForTimeout(400);
+  await pgA.evaluate(() => document.querySelector(".leaflet-marker-pane :is(.wsrc, .water-marker)").parentElement.click()); await pgA.waitForTimeout(600);
+  const f3 = await frontal(); await zu();
+  await pgA.setViewportSize({ width: 1280, height: 800 }); await pgA.waitForTimeout(400);
+  check("0.9.8 Kartenfenster: alle Knöpfe am Punkt sind antippbar (Desktop und 390 px), Bedienfelder treten zurück und kommen wieder; Suchfeld und Quellenangabe bleiben",
+    f1[0].length === 3 && f1[0].every(Boolean) && JSON.stringify(f1[1]) === "[false,false,false,true,true]" && f2.every(Boolean) && f3.length === 3 && f3.every(Boolean), JSON.stringify([f1, f2, f3]));
+  await oeffnen();
+  await pgA.click('.wart-opt:has-text("Hydrant")');
+  await pgA.fill("#wart-wert", "5"); await pgA.click("#btn-wart-apply");
+  const b1 = await stand();
+  await pgA.fill("#wart-wert", "1200"); await pgA.click("#btn-wart-apply");
+  const b2 = await stand();
+  check("0.9.8 Hydrant mit Ergiebigkeit: Tippfehler wird gemeldet und nicht gespeichert, 1.200 l/min gehen in den Plan",
+    b1.dialog && /50 bis 10000/.test(b1.err) && !b1.edit && !b2.dialog && b2.typ === "hydrant" && b2.lpm === 1200 && b2.hinweis === 0 && /t-hydrant/.test(b2.marker) && b2.protokoll.aenderung.lpm === 1200, JSON.stringify([b1.err, b1.edit, b2.typ, b2.lpm, b2.marker]));
+  await oeffnen();
+  const vor = await pgA.evaluate(() => [document.querySelector("#wart-list input:checked").value, document.querySelector("#wart-wert").value]);
+  await pgA.click('.wart-opt:has-text("Saugstelle")'); await pgA.click("#btn-wart-apply");
+  const c1 = await stand();
+  await pgA.reload({ waitUntil: "load" });
+  await pgA.waitForFunction(() => document.querySelectorAll(".wsrc, .water-marker").length > 0, null, { timeout: 10000 });
+  const c2 = await stand();
+  check("0.9.8 Art ändern: Saugstelle rechnet mit Fahrzeugpumpe, alte Zahl ist weg, Auswahl übersteht das Neuladen",
+    vor[0] === "hydrant" && vor[1] === "1200" && c1.typ === "offen" && c1.pumpe === true && c1.lpm === null && c1.edit.lpm === null && c2.n === 1 && c2.edit.wasserTyp === "suction_point" && /t-offen/.test(c2.marker), JSON.stringify([vor, c1.typ, c1.lpm, c2.edit, c2.marker]));
+  await pgA.context().close();
+} catch (e) {
+  check("0.9.8 Art der Entnahmestelle", false, e.message);
+}
+
 // ------------------------------------------------------------------ 0.9.3 (A) Hover-Fenster am Fahrzeug
 // Nutzermeldung 05.12.2026: „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster,
 // dieses ist aber oft durch andere Fenster verdeckt.“
