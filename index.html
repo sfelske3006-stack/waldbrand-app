@@ -35,14 +35,14 @@
   "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/validate.js", "js/app.js"]
 }
 </script>
-<script src="loader.js?v=0.9.8-prototyp"></script>
+<script src="loader.js?v=0.9.9-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version 0.9.8-prototyp</span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.9-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -90,7 +90,7 @@
           <button id="btn-fit" class="tool" type="button" title="Ansicht bewusst auf Brandfläche und Prognose setzen">Auf Lage zoomen</button>
         </div>
       </div>
-      <div id="map-hint" class="maphint" hidden></div>
+      <div id="map-hint" class="maphint" role="status" hidden></div>
       <!-- Dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht (0.9.1).
            Kein Zwangszoom: der Ausschnitt bleibt, wo der Anwender ihn hingestellt hat. -->
       <div id="map-offview" class="mapoffview" hidden role="status">
@@ -236,7 +236,7 @@
 
         <section class="card" id="sec-vorschlaege">
           <h2><span class="step">5</span> Einsatzvorschläge</h2>
-          <p class="muted small">Vorschläge sind keine Anordnung. Jedes Element lässt sich auf der Karte verschieben, sperren oder verwerfen. Danach „Vorschläge neu berechnen“.</p>
+          <p class="muted small">Vorschläge sind keine Anordnung. Jedes Element lässt sich auf der Karte verschieben, sperren oder verwerfen. Danach „Vorschläge neu berechnen“. Nach einer neuen oder geänderten Entnahmestelle rechnet die App selbst neu.</p>
           <div class="row">
             <label for="sel-teil">Einsatzort im Gemeindeteil</label>
             <select id="sel-teil"><option value="auto">automatisch (Gemarkung)</option><option value="Neunkirchen">Neunkirchen</option><option value="Seelscheid">Seelscheid</option></select>

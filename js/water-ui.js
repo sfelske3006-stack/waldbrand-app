@@ -800,6 +800,8 @@
 
     const api = {
       layers, setInput, recompute, setTime, play, pause, fitBounds, redraw, setLegend, legendHtml,
+      /** true, solange von Hand verschobene, hinzugefügte oder gelöschte Becken gelten (setInput verwirft sie). */
+      hasManualBasins: () => !!S.manualBasins,
       get result() { return S.res; },
       get time() { return S.t; },
       get playing() { return S.playing; },

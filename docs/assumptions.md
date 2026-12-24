@@ -2363,3 +2363,20 @@ Ohne Art hat die App den Mangel in dieser Lage also um 52.400 bis 64.000 l zu ho
 günstig sein: Ein kleiner Behälter ohne Art rechnet wie ein Hydrant mit unbegrenztem Vorrat.
 
 Grenze wie bisher: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
+
+# Neu in 0.9.9: Automatische Neuberechnung nach Änderung an Entnahmestellen
+
+- **[V] Automatisch neu rechnen** (Antwort vom 24.12.2026 auf die Frage, was nach einer neuen oder geänderten
+  Entnahmestelle mit den Fahrzeugvorschlägen passieren soll).
+
+Umsetzung: `waterChanged()` in `js/app.js` ruft `computeSuggestions(true, anlass)` auf, denselben Weg wie der Knopf
+„Vorschläge neu berechnen“. Der e2e-Test vergleicht beide Ergebnisse (gleiche Fahrzeuge, Aufgaben, Standorte, Linien).
+
+Auslegung, vom Auftraggeber noch nicht einzeln bestätigt:
+1. Als Änderung zählen auch Löschen und Verifizieren. Verifizieren ändert die Texte der Vorschläge, nicht die Rechnung.
+2. Beim Setzen wird erst nach dem Dialog zur Art gerechnet, damit sich die Fahrzeuge nicht zweimal verschieben.
+3. Neu geladene OSM-Daten zählen nicht dazu. Sie ändern auch Brennstoff und Barrieren und brauchen eine neue Prognose.
+4. Von Hand gesetzte Pufferbecken werden zurückgesetzt, weil sie zur alten Fahrzeugverteilung gehören. Das galt schon vorher.
+
+Rechenzeit (Chromium, kleine Testlage, Laborrechner): 0,3 s, mit vierfach gebremster CPU 1,4 bis 1,5 s. In dieser Zeit reagiert die
+Oberfläche nicht; die Meldung „Vorschläge werden neu berechnet …“ steht vorher auf der Karte. Auf echten Geräten nicht gemessen.

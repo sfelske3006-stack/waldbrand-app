@@ -1881,7 +1881,10 @@ try {
   await pg.screenshot({ path: path.join(OUT, "screenshot-wind.png") });
   check("Wind: Screenshot docs/screenshot-wind.png (deviceScaleFactor 2) erstellt", fs.existsSync(path.join(OUT, "screenshot-wind.png")));
   await pg.click("#wb-wind-reset");
-  await pg.waitForTimeout(1200);
+  // Ende der Neuberechnung abwarten statt fester 1,2 s: Unter Last war sie später fertig und zeichnete die
+  // Fahrzeugliste genau beim Zugriff neu (24.12.2026).
+  await pg.waitForFunction(() => { const r = window.__wb.recalc(); return !r.pending && !r.running; }, null, { timeout: 30000 });
+  await pg.waitForTimeout(300);
 
   // 9) Fahrzeug aus der Liste auf die Karte ziehen (Maus). Vorher einen festen Kartenausschnitt um die
   //    Brandfläche setzen, damit die Ablagepunkte im Rechengebiet liegen.
@@ -3077,6 +3080,44 @@ try {
   check("0.9.7 (A) Strenger Vorrang: Nachrücker an eigenen Becken (sonst Hinweis im Reiter „Wasser“), Regel im Protokoll",
     sv.nachr >= 1 && sv.warnung === sv.geteilt.length && /streng: eigene Becken/.test(sv.protokoll || ""), JSON.stringify(sv));
   check("0.9.7 (B) „erstes Leerlaufen“ nennt bei mehreren Becken das leere Becken", sv.becken >= 2 && sv.leer >= 1 && /Becken \S+ nach/.test(sv.kpi), sv.kpi);
+  // 0.9.9: Änderung an einer Entnahmestelle rechnet die Vorschläge selbst neu (Festlegung Auftraggeber 24.12.2026).
+  // Vergleichsmaßstab ist der Knopf „Vorschläge neu berechnen“: gleiches Ergebnis, Gesperrtes bleibt stehen.
+  await pgP.click("#tab-lage");
+  const bild = () => pgP.evaluate(() => {
+    const S = window.__wb.state, pv = Protocol.all().filter((e) => e.typ === "vorschlaege" || e.typ === "vorschlaege_neu").pop();
+    return {
+      fz: S.sug.vehicles.map((v) => `${v.id}|${v.task}|${v.lat.toFixed(5)}|${v.lon.toFixed(5)}`).sort().join("\n"), linien: S.sug.lines.map((l) => l.id).join(),
+      pendeln: pv.daten.pendeln_zuerst.angewendet, wegen: pv.daten.automatisch_wegen, n: Protocol.all().filter((e) => e.typ === "vorschlaege_neu").length,
+      diff: document.querySelector("#sug-diff").innerText, meldung: document.querySelector("#map-hint").hidden ? "" : document.querySelector("#map-hint").textContent,
+      quellen: window.__wb.water().result.plan.sources.length,
+    };
+  });
+  const knopf = async (w, n) => { // Fenster am n-ten Punkt öffnen, Knopf drücken, Ende der Rechnung abwarten
+    await pgP.evaluate((k) => document.querySelectorAll(".leaflet-marker-pane :is(.wsrc, .water-marker)")[k].parentElement.click(), n);
+    await pgP.click(`.w-pop button[data-w="${w}"]`, { timeout: 8000 });
+    const sofort = await pgP.evaluate(() => document.querySelector("#map-hint").textContent);
+    await pgP.waitForFunction(() => /neu berechnet:/.test(document.querySelector("#map-hint").textContent), null, { timeout: 15000 });
+    return sofort;
+  };
+  const gesperrt = await pgP.evaluate(() => {
+    const v = window.__wb.state.sug.vehicles.find((x) => x.taskKind === "Riegel" || /Riegel/.test(x.task));
+    document.querySelector(`#suggestions [data-id="${CSS.escape(v.id)}"] button[data-act="lock"]`).click();
+    const b = window.__wb.water().result.plan.basins[0]; window.__wb.water().moveBasin && window.__wb.water().moveBasin(b.id, b.lat, b.lon);
+    return `${v.id}|${v.task}|${v.lat.toFixed(5)}|${v.lon.toFixed(5)}`;
+  });
+  const n0 = await bild(), sofort = await knopf("delete", 1), n1 = await bild();
+  await pgP.click("#btn-resuggest");
+  const n2 = await bild();
+  check("0.9.9 Entnahmestelle gelöscht: Vorschläge rechnen selbst neu, Ergebnis wie mit dem Knopf, gesperrtes Fahrzeug bleibt, Protokoll nennt den Anlass",
+    n0.quellen === 2 && n1.quellen === 1 && n1.n === n0.n + 1 && n1.fz !== n0.fz && n1.fz === n2.fz && n1.linien === n2.linien && n1.fz.includes(gesperrt) && n1.wegen === "Entnahmestelle gelöscht" && n2.wegen === null,
+    JSON.stringify([n0.quellen, n1.quellen, n0.n, n1.n, n1.fz !== n0.fz, n1.fz === n2.fz, n1.fz.includes(gesperrt), n0.pendeln, n1.pendeln, n1.wegen]));
+  const frei = () => pgP.evaluate(() => { const r = document.querySelector("#map-hint").getBoundingClientRect(); return [0.02, 0.25, 0.5, 0.75, 0.98].every((a) => [0.1, 0.5, 0.9].every((b) => (document.elementFromPoint(r.left + r.width * a, r.top + r.height * b) || {}).id === "map-hint")); });
+  await knopf("verify", 0);
+  const n3 = await bild(), oben = [await frei()];
+  await pgP.setViewportSize({ width: 390, height: 780 }); await pgP.waitForTimeout(300); oben.push(await frei());
+  await pgP.click("#map-hint"); oben.push(await pgP.evaluate(() => document.querySelector("#map-hint").hidden));
+  check("0.9.9 Meldung auf der Karte: erst „werden neu berechnet“, dann der Unterschied samt zurückgesetzten Becken, ohne Wirkung „keine Änderung“; auch bei 390 px unverdeckt, Antippen schließt",
+    /werden neu berechnet/.test(sofort) && /\d+ neu, \d+ entfallen, \d+ geändert/.test(n1.meldung) && /automatisch: Entnahmestelle gelöscht/.test(n1.diff) && /Pufferbecken wurden dabei zurückgesetzt/.test(n1.meldung) && /keine Änderung\.$/.test(n3.meldung) && oben.every(Boolean) && n3.wegen === "Entnahmestelle als unverifiziert markiert", JSON.stringify([sofort, n1.meldung, n1.diff.slice(0, 120), n3.meldung, n3.wegen, oben]));
   await pgP.context().close();
 } catch (e) {
   check("0.9.6 (A) Pendeln zuerst in der Oberfläche", false, e.message);
@@ -3115,7 +3156,9 @@ try {
   const a1 = await stand();
   await pgA.click("#btn-wart-apply"); // nichts gewählt
   const a2 = await stand();
-  await pgA.click("#btn-wart-close");
+  // 0.9.9: Nach dem Schließen rechnet die App die Vorschläge selbst neu; die Meldung auf der Karte zeigt das Ende
+  const fertig = async () => { await pgA.waitForFunction(() => /neu berechnet:/.test(document.querySelector("#map-hint").textContent), null, { timeout: 15000 }); await pgA.click("#map-hint"); };
+  await pgA.click("#btn-wart-close"); await fertig();
   const a3 = await stand();
   check("0.9.8 Entnahmestelle setzen: Dialog fragt nach der Art; „Später wählen“ rechnet wie bisher und weist darauf hin",
     a1.dialog && a1.n === 1 && a2.dialog && /Bitte eine Art wählen/.test(a2.err) && !a3.dialog && a3.typ === "unbekannt" && a3.lpm === 800 && a3.hinweis === 1, JSON.stringify([a1.dialog, a2.err, a3.typ, a3.lpm, a3.hinweis]));
@@ -3138,13 +3181,13 @@ try {
   await pgA.click('.wart-opt:has-text("Hydrant")');
   await pgA.fill("#wart-wert", "5"); await pgA.click("#btn-wart-apply");
   const b1 = await stand();
-  await pgA.fill("#wart-wert", "1200"); await pgA.click("#btn-wart-apply");
+  await pgA.fill("#wart-wert", "1200"); await pgA.click("#btn-wart-apply"); await fertig();
   const b2 = await stand();
   check("0.9.8 Hydrant mit Ergiebigkeit: Tippfehler wird gemeldet und nicht gespeichert, 1.200 l/min gehen in den Plan",
     b1.dialog && /50 bis 10000/.test(b1.err) && !b1.edit && !b2.dialog && b2.typ === "hydrant" && b2.lpm === 1200 && b2.hinweis === 0 && /t-hydrant/.test(b2.marker) && b2.protokoll.aenderung.lpm === 1200, JSON.stringify([b1.err, b1.edit, b2.typ, b2.lpm, b2.marker]));
   await oeffnen();
   const vor = await pgA.evaluate(() => [document.querySelector("#wart-list input:checked").value, document.querySelector("#wart-wert").value]);
-  await pgA.click('.wart-opt:has-text("Saugstelle")'); await pgA.click("#btn-wart-apply");
+  await pgA.click('.wart-opt:has-text("Saugstelle")'); await pgA.click("#btn-wart-apply"); await fertig();
   const c1 = await stand();
   await pgA.reload({ waitUntil: "load" });
   await pgA.waitForFunction(() => document.querySelectorAll(".wsrc, .water-marker").length > 0, null, { timeout: 10000 });

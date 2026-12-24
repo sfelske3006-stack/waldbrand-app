@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.8-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.9-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -74,6 +74,25 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
 
+## Änderungen in Version 0.9.9
+
+Festlegung des Auftraggebers vom **24.12.2026** („Automatisch neu rechnen“).
+
+**Fahrzeugvorschläge rechnen nach einer Änderung an Entnahmestellen selbst neu**
+
+- **Auslöser:** Entnahmestelle von Hand gesetzt, Art geändert, verifiziert oder nicht mehr verifiziert, gelöscht. Beim
+  Setzen rechnet die App erst, wenn der Dialog zur Art geschlossen ist.
+- **Rechenweg:** derselbe wie beim Knopf „Vorschläge neu berechnen“. Gesperrte, verschobene und verworfene Elemente
+  bleiben, wie sie sind.
+- **Fahrzeuge können sich dabei verschieben, auch viele auf einmal.** In der Testlage änderte das Löschen einer von zwei
+  Entnahmestellen 12 Elemente. Was stehen bleiben soll, vorher sperren.
+- **Meldung auf der Karte:** „Vorschläge neu berechnet: … neu, … entfallen, … geändert“, 10 s lang oder bis zum Antippen. Der Reiter
+  „Lage“ und das Protokoll (`vorschlaege_neu`, Feld `automatisch_wegen`) nennen den Anlass.
+- **Pufferbecken:** Von Hand gesetzte Becken werden dabei zurückgesetzt. Das war auch bisher so, aber ohne Hinweis. Jetzt
+  steht es in der Meldung.
+- Ohne Prognose gibt es keine Vorschläge; dann rechnet die App nichts neu.
+- Neu geladene OSM-Daten lösen keine Neuberechnung aus. Dafür ist wie bisher „Prognose berechnen“ nötig.
+
 ## Änderungen in Version 0.9.8
 
 Auftrag vom **24.12.2026** („Typauswahl einbauen“). Messwerte: [docs/assumptions.md](docs/assumptions.md),
@@ -96,7 +115,7 @@ Abschnitt „Neu in 0.9.8“.
   „Löschen“. Solange ein Fenster offen ist, blendet die App diese Felder samt Zoom und Maßstab aus. Suchfeld und
   Quellenangabe bleiben.
 - **Grenze:** Eine neue oder geänderte Entnahmestelle rechnet nur die Wasserversorgung neu. Die Fahrzeugvorschläge
-  bleiben, bis „Vorschläge neu berechnen“ gedrückt wird (Verhalten wie bisher).
+  bleiben, bis „Vorschläge neu berechnen“ gedrückt wird. Seit 0.9.9 rechnet die App sie selbst neu.
 
 ## Änderungen in Version 0.9.7
 
@@ -728,7 +747,7 @@ prüfen – der Test „Einbindung: Pflicht-Attribution …“ vergleicht sie mi
    „Wasserentnahmestellen“ der App (dieselben Punkte, dort liegt das Bearbeiten/Verifizieren); beim Verlassen des
    Reiters wird zurückgeschaltet.
 6. **Entnahmestellen** kommen aus denselben Punkten wie bisher: OSM (ungeprüft, gestrichelter Rand und „?“) plus die
-   von Hand gesetzten (Werkzeug „Entnahmestelle setzen“, als verifiziert markiert; seit 0.9.8 mit Wahl der Art). Symbole: eckig = Hydrant,
+   von Hand gesetzten (Werkzeug „Entnahmestelle setzen“, als verifiziert markiert; seit 0.9.8 mit Wahl der Art, seit 0.9.9 mit automatischer Neuberechnung der Vorschläge). Symbole: eckig = Hydrant,
    rund = offenes Gewässer/Saugstelle, gefüllt = Behälter/Teich, gepunktet = Typ offen.
 7. **Export/Ausdruck**: Der GeoJSON-Export enthält zusätzlich `pufferbecken`, `schlauchleitung`, `pendelroute`,
    `wasserabnehmer` und bei jeder `entnahmestelle` die Einstufung des Moduls (`ergiebigkeit_lpm`, `grundlage`,

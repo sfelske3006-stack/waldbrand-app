@@ -89,6 +89,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
   position: absolute; z-index: 800; left: 12px; bottom: 12px; max-width: min(520px, calc(100% - 24px));
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 14px; font-weight: 600;
 }
+/* 0.9.9: kurze Meldung (mapNote) – über Zoom und Maßstab, sonst verdecken sie auf dem Handy den Text; Quellenangabe bleibt frei */
+.maphint.meldung { z-index: 1100; bottom: 26px; cursor: pointer; }
 /* Hinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ (0.9.1).
    LAGE AUF DER KARTE: oben MITTE. Die vier Ecken sind alle belegt – oben links die Werkzeugleiste,
    oben rechts der Ebenenschalter von Leaflet, unten links Windfeld, Maßstab und Zoom, unten rechts

@@ -427,8 +427,23 @@
   // ---------------------------------------------------------------- Zeichnen
   const vxIcon = () => L.divIcon({ className: "", html: '<div class="vx-marker"></div>', iconSize: [34, 34], iconAnchor: [17, 17] });
 
+  /** Kurze Meldung auf der Karte (0.9.9). Antippen schließt sie; ein Kartenmodus (setMode) hat Vorrang. */
+  let mapNoteTimer = null;
+  function mapNote(text, ms) {
+    clearTimeout(mapNoteTimer);
+    if (S.mode) return;
+    const hint = $("map-hint"), weg = () => { if (!S.mode) hint.hidden = true; };
+    hint.textContent = text;
+    hint.classList.add("meldung");
+    hint.hidden = false;
+    hint.onclick = weg;
+    if (ms) mapNoteTimer = setTimeout(weg, ms);
+  }
+
   function setMode(m) {
     S.mode = m;
+    clearTimeout(mapNoteTimer);
+    $("map-hint").classList.remove("meldung");
     // „Becken hinzufügen“ (Wassermodul) und die Kartenmodi hier schließen sich gegenseitig aus
     if (m && waterUI && waterUI.addMode) waterUI.setAddMode(false);
     // 0.9.1: Beim Zeichnen muss die Werkzeugleiste offen BLEIBEN – „Letzten Punkt entfernen“ und
@@ -572,8 +587,8 @@
       store.set("wb_water_manual", S.manualWater);
       Protocol.add("entnahmestelle", { aktion: "hinzugefügt", ...w });
       setMode(null);
-      renderWater(); refreshProtocol(); updateWater();
-      waterArtDialog(w.id, true); // 0.9.8: gleich nach der Art fragen
+      renderWater(); refreshProtocol();
+      waterArtDialog(w.id, true); // 0.9.8: gleich nach der Art fragen; gerechnet wird nach dem Schließen (waterChanged)
     }
   });
 
@@ -1618,9 +1633,10 @@
     return base.map((w) => ({ ...w, ...(S.waterEdits[w.id] || {}) })).filter((w) => !w.deleted);
   }
 
-  function computeSuggestions(isRecompute) {
+  /** anlass: Auslöser einer automatischen Neuberechnung (Text) oder leer. Ergebnis: Unterschied (Suggest.diff) oder null. */
+  function computeSuggestions(isRecompute, anlass) {
     const run = S.run;
-    if (!run) return;
+    if (!run) return null;
     const manualBefore = S.manual ? S.manual.store.all : [];
     const osm = run.osmApplied ? { ...run.osmApplied, waterPoints: allWaterPoints() } : (allWaterPoints().length ? { waterPoints: allWaterPoints(), candidates: [], drivable: null, objects: null, _waterOnly: true } : null);
     const useOsm = osm && !osm._waterOnly ? osm : null;
@@ -1666,11 +1682,11 @@
     $("btn-resuggest").disabled = false;
     const d = isRecompute ? Suggest.diff(old, res) : null;
     const manDiff = isRecompute && S.manual ? VehicleDrag.diffPlacements(manualBefore, S.manual.store.all) : null;
-    $("sug-diff").innerHTML = d ? msg("", `Neu berechnet: ${d.added.length} neu, ${d.removed.length} entfallen, ${d.changed.length} geändert. Gesperrte/verschobene Elemente bleiben erhalten.${d.removed.length ? `<br>Entfallen: ${d.removed.map(esc).join(", ")}` : ""}${manDiff && manDiff.text ? `<br>${esc(manDiff.text)}` : ""}`) : "";
+    $("sug-diff").innerHTML = d ? msg("", `Neu berechnet${anlass ? ` (automatisch: ${esc(anlass)})` : ""}: ${d.added.length} neu, ${d.removed.length} entfallen, ${d.changed.length} geändert. Gesperrte/verschobene Elemente bleiben erhalten.${d.removed.length ? `<br>Entfallen: ${d.removed.map(esc).join(", ")}` : ""}${manDiff && manDiff.text ? `<br>${esc(manDiff.text)}` : ""}`) : "";
     Protocol.add(isRecompute ? "vorschlaege_neu" : "vorschlaege", {
       linien: res.lines.map((l) => ({ id: l.id, laenge_m: Math.round(l.lengthM), frueheste_ankunft_moeglich_min: Math.round(l.minArrivalMin), vorlauf_nach_bereitschaft_min: l.leadMin !== undefined ? Math.round(l.leadMin) : null, begruendung: l.reason, gesperrt: !!l.locked })),
       fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
-      hinweise: res.notes, warnungen: res.alerts, differenz: d, pendeln_zuerst: pendelInfo,
+      hinweise: res.notes, warnungen: res.alerts, differenz: d, pendeln_zuerst: pendelInfo, automatisch_wegen: anlass || null,
       gemeindeteil: res.lineInfo.teil ? { teil: res.lineInfo.teil.teil, innerhalb: res.lineInfo.teil.innerhalb, quelle: res.lineInfo.teil.quelle, annahme: res.lineInfo.teil.annahme, modus: S.teilMode } : null,
       riegel_pruefung: { bereitschaft_min: res.lineInfo.readyMin, bereitschaft_text: res.lineInfo.readyText, zweite_pruefgrenze: res.lineInfo.second, anfahrt_min: res.lineInfo.anfahrtMin, anfahrt_quelle: res.lineInfo.anfahrtSource, anfahrt_text: res.lineInfo.anfahrtText, aufbau_min: res.lineInfo.setupMin, gefunden: res.lineInfo.found, verworfen: res.lineInfo.rejected, begruendung: res.lineInfo.reason },
       anfahrt: { methode: "Luftlinie × Umwegfaktor ÷ Geschwindigkeit + Ausrückzeit (geschätzt, kein Routing)", umwegfaktor: P.anfahrt.umwegfaktor, max_anfahrt_min: res.dispatch.maxAnfahrtMin, ohne_koordinate: res.dispatch.noCoord, zu_weit: res.dispatch.tooFar, zu_spaet: res.dispatch.late, pflichtfahrzeuge: res.dispatch.pflicht },
@@ -1684,6 +1700,7 @@
     const sa = computeSafeAreas();
     if (sa) { refreshProtocol(); renderSuggestions(); }
     updateWater();
+    return d;
   }
   $("btn-resuggest").onclick = () => computeSuggestions(true);
 
@@ -2287,9 +2304,10 @@
     // Beim Wechsel der Art die Zahl leeren: l/min und m³ dürfen nicht verwechselt werden
     $("wart-list").onchange = () => { wert.value = ""; sync(); };
     const zu = () => { box.hidden = true; box.onkeydown = null; };
+    const abbruch = () => { zu(); if (neu) waterChanged("Entnahmestelle gesetzt, Art offen"); };
     $("btn-wart-close").textContent = neu ? "Später wählen" : "Abbrechen";
-    $("btn-wart-close").onclick = zu;
-    box.onkeydown = (e) => { if (e.key === "Escape") zu(); };
+    $("btn-wart-close").onclick = abbruch;
+    box.onkeydown = (e) => { if (e.key === "Escape") abbruch(); };
     $("btn-wart-apply").onclick = () => {
       const r = gewaehlt();
       if (!r) { err.textContent = "Bitte eine Art wählen."; return; }
@@ -2300,11 +2318,36 @@
       S.waterEdits[id] = { ...(S.waterEdits[id] || {}), ...e.edit };
       store.set("wb_water_edits", S.waterEdits);
       Protocol.add("entnahmestelle", { id, aenderung: S.waterEdits[id] });
-      map.closePopup(); renderWater(); refreshProtocol(); updateWater();
+      waterChanged(`Entnahmestelle ${neu ? "gesetzt" : "geändert"}, ${(typOf(r.value) || { label: "Art offen" }).label}`);
     };
     sync();
     box.hidden = false;
     (gewaehlt() || $("wart-list").querySelector("input")).focus();
+  }
+  /*
+   * 0.9.9: Nach jeder von Hand vorgenommenen Änderung an einer Entnahmestelle rechnet die App die
+   * Fahrzeugvorschläge selbst neu (Festlegung Auftraggeber 24.12.2026), genau wie „Vorschläge neu berechnen“:
+   * gesperrte, verschobene und verworfene Elemente bleiben, wie sie sind. Bis 0.9.8 wurde nur die
+   * Wasserversorgung gerechnet. Ohne Prognose gibt es keine Vorschläge, dann nur der Hinweis im Reiter „Wasser“.
+   * Die Meldung steht auf der Karte, weil dort gearbeitet wird und sich Fahrzeuge verschieben können.
+   */
+  let waterChangeTimer = null;
+  function waterChanged(anlass) {
+    map.closePopup(); renderWater(); refreshProtocol();
+    clearTimeout(waterChangeTimer);
+    if (!S.run || !S.sug) { updateWater(); return; }
+    mapNote("Vorschläge werden neu berechnet …");
+    waterChangeTimer = setTimeout(() => { // erst die Meldung zeichnen lassen: die Rechnung blockiert 0,3 s, auf langsamen Geräten länger
+      const becken = !!(waterUI && waterUI.hasManualBasins());
+      try {
+        const d = computeSuggestions(true, anlass);
+        const n = d ? d.added.length + d.removed.length + d.changed.length : 0;
+        mapNote(`Vorschläge neu berechnet: ${n ? `${d.added.length} neu, ${d.removed.length} entfallen, ${d.changed.length} geändert` : "keine Änderung"}.${becken ? " Von Hand gesetzte Pufferbecken wurden dabei zurückgesetzt." : ""}`, 10000);
+      } catch (e) {
+        console.error(e);
+        mapNote(`Vorschläge NICHT neu berechnet (${e.message}). Angezeigt wird der alte Stand.`, 20000);
+      }
+    }, 50);
   }
   function renderWater() {
     waterLayer.clearLayers();
@@ -2347,7 +2390,7 @@
       S.waterEdits[id] = ed;
       store.set("wb_water_edits", S.waterEdits);
       Protocol.add("entnahmestelle", { id, aenderung: ed });
-      map.closePopup(); renderWater(); refreshProtocol(); updateWater();
+      waterChanged(`Entnahmestelle ${ed.deleted ? "gelöscht" : ed.verified ? "verifiziert" : "als unverifiziert markiert"}`);
     }));
   });
 
