@@ -685,6 +685,7 @@
     S.run = null; S.runB = null; S.sug = null; S.rollen = null; S.sa = null; S.lageBounds = null;
     S.sugState = { locked: new Map(), excluded: new Set() };
     $("results").innerHTML = ""; $("suggestions").innerHTML = "";
+    if (S.manual) { S.manual.recheck(); renderManualList(); } // ohne Prognose kein „Sicherheitsannahmen erfüllt“ (0.9.13)
     computeSafeAreas();
     renderVehicleMarkers(); renderStations(); renderVehicles(); renderGsPanel();
     renderWater(); updateOffView(); updateHeader();
@@ -1659,7 +1660,7 @@
         const id = `fahrzeug:${rec.id}`;
         S.sugState.locked.set(id, {
           id, type: "fahrzeug", vehicleId: rec.id, lat: rec.lat, lon: rec.lon, locked: true, moved: true,
-          task: rec.task, vehicle: S.vehicles.find((v) => v.id === rec.id),
+          task: rec.task, lineId: rec.lineId || null, vehicle: S.vehicles.find((v) => v.id === rec.id),
           reason: "Von Hand gesetzt und gesperrt.",
         });
       }
@@ -1691,13 +1692,14 @@
     }
     S.sugCtx = res.ctx;
     S.sug = res;
+    if (S.manual) S.manual.recheck(); // gesperrte und verschobene Elemente prüft Suggest.compute selbst (0.9.13)
     $("btn-resuggest").disabled = false;
     const d = isRecompute ? Suggest.diff(old, res) : null;
     const manDiff = isRecompute && S.manual ? VehicleDrag.diffPlacements(manualBefore, S.manual.store.all) : null;
     $("sug-diff").innerHTML = d ? msg("", `Neu berechnet${anlass ? ` (automatisch: ${esc(anlass)})` : ""}: ${d.added.length} neu, ${d.removed.length} entfallen, ${d.changed.length} geändert. Gesperrte/verschobene Elemente bleiben erhalten.${d.removed.length ? `<br>Entfallen: ${d.removed.map(esc).join(", ")}` : ""}${manDiff && manDiff.text ? `<br>${esc(manDiff.text)}` : ""}`) : "";
     Protocol.add(isRecompute ? "vorschlaege_neu" : "vorschlaege", {
-      linien: res.lines.map((l) => ({ id: l.id, laenge_m: Math.round(l.lengthM), frueheste_ankunft_moeglich_min: Math.round(l.minArrivalMin), vorlauf_nach_bereitschaft_min: l.leadMin !== undefined ? Math.round(l.leadMin) : null, begruendung: l.reason, gesperrt: !!l.locked })),
-      fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
+      linien: res.lines.map((l) => ({ id: l.id, laenge_m: Math.round(l.lengthM), frueheste_ankunft_moeglich_min: Math.round(l.minArrivalMin), vorlauf_nach_bereitschaft_min: l.leadMin !== undefined ? Math.round(l.leadMin) : null, begruendung: l.reason, ...pruefProto(l), gesperrt: !!l.locked })),
+      fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, ...pruefProto(v), gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
       hinweise: res.notes, warnungen: res.alerts, differenz: d, pendeln_zuerst: pendelInfo, automatisch_wegen: anlass || null,
       gemeindeteil: res.lineInfo.teil ? { teil: res.lineInfo.teil.teil, innerhalb: res.lineInfo.teil.innerhalb, quelle: res.lineInfo.teil.quelle, annahme: res.lineInfo.teil.annahme, modus: S.teilMode } : null,
       riegel_pruefung: { bereitschaft_min: res.lineInfo.readyMin, bereitschaft_text: res.lineInfo.readyText, zweite_pruefgrenze: res.lineInfo.second, anfahrt_min: res.lineInfo.anfahrtMin, anfahrt_quelle: res.lineInfo.anfahrtSource, anfahrt_text: res.lineInfo.anfahrtText, aufbau_min: res.lineInfo.setupMin, gefunden: res.lineInfo.found, verworfen: res.lineInfo.rejected, begruendung: res.lineInfo.reason },
@@ -1807,6 +1809,17 @@
       + `Rollentrennung: dieses Fahrzeug wird <b>nicht zusätzlich</b> in der Wasserversorgung verplant.</p>`;
   }
 
+  /**
+   * Prüfergebnis eines behaltenen Elements (gesperrt, verschoben, von Hand gesetzt) mit der AKTUELLEN Prognose
+   * (0.9.13, Suggest.compute bzw. moveVehicle). Neue Vorschläge haben keines: Sie erfüllen die Regeln immer.
+   */
+  function pruefHtml(s, was) {
+    if (!s.check) return "";
+    const text = `<b>${was} mit der aktuellen Prognose geprüft:</b> ${esc(s.check.text)}`;
+    return s.check.ok ? `<p>${text}</p>` : `<div class="msg err pruef-fehler">${text}</div>`;
+  }
+  const pruefProto = (s) => (s.check ? { pruefung_erfuellt: !!s.check.ok, pruefung: s.check.text } : {});
+
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
     // 0.9.12: Der Rückzugstext steht in der eigenen Zeile (saWarnHtml), hier sonst wortgleich ein zweites Mal
@@ -1815,8 +1828,8 @@
         <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${v.spaet ? '<span class="flag nachr" title="Verstärkung: war für die Linie zu spät, eine zweite Linie kam nicht zustande. Trifft NACH der Front an der Linie ein.">Nachrücker</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
         ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
-        <p>${esc(grund.trim())}</p>
-        ${v.check ? `<p class="${v.check.ok ? "" : "ov"}"><b>Prüfung nach Verschieben:</b> ${esc(v.check.text)}</p>` : ""}
+        ${pruefHtml(v, "Standort")}
+        <p>${v.check && v.source ? "<b>Begründung beim Vorschlag:</b> " : ""}${esc(grund.trim())}</p>
         ${saWarnHtml(v)}
         ${v.waterInfo ? `<p><b>Wasser:</b> ${esc(v.waterInfo)}</p>` : ""}
         <p class="muted small nur-schirm">${esc(v.vehicle.bezeichnung || "")}, ${esc(tank)} (${esc(v.vehicle.tank_quelle || "")}). Quelle: ${esc(v.source)}</p>
@@ -1870,13 +1883,14 @@
       // der Rechenweg am Ende, wo das Hover-Fenster bei großen Gruppen abschnitt. Am Fahrzeug steht sie nur, wenn nicht alle betroffen sind.
       const betroffen = worst ? marks.filter((m) => m && m.status === worst.status).length : 0;
       const alle = betroffen === gr.items.length;
+      const unsicher = (v) => v.check && !v.check.ok; // behaltener Standort, mit der aktuellen Prognose zu früh vom Feuer erreicht (0.9.13)
       const saZeile = (q) => (marks[q] && !alle ? ` – ${esc(marks[q].short)}` : "");
       const saKopf = !worst ? "" : `<b>${esc(worst.short)} (${esc(worst.status)}): ${alle ? `alle ${betroffen} Fahrzeuge` : `${betroffen} von ${gr.items.length} Fahrzeugen`}</b><br>`
         + `${worst.lines.slice(1).map((t) => esc(t.replace(/^Rechenweg:/, `Rechenweg für ${vehShort(gr.items[marks.indexOf(worst)].vehicle)}:`))).join("<br>")}<br><br>`;
       if (gr.items.length === 1) {
         const v = gr.items[0];
-        icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
-        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>Rolle ${esc(v.taskKind || "–")}${v.spaet ? "<br><b>Nachrücker</b>: Verstärkung der ersten Linie, keine zweite Linie möglich; trifft nach der Front an der Linie ein" : ""}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
+        icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym || (unsicher(v) ? '<span class="sa-mk" aria-hidden="true">⚠</span>' : "")}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
+        tip = `${esc(v.vehicle.bezeichnung || v.vehicle.typ)}: ${esc(v.task)}<br>${unsicher(v) ? `<b>Standort nicht sicher:</b> ${esc(v.check.text)}<br>` : ""}Rolle ${esc(v.taskKind || "–")}${v.spaet ? "<br><b>Nachrücker</b>: Verstärkung der ersten Linie, keine zweite Linie möglich; trifft nach der Front an der Linie ein" : ""}<br>Anfahrt ${esc(anfLabel(v.anfahrt))}${(v.lateFor || []).length ? `<br>zu spät für Riegel ${esc(v.lateFor.join(", "))}` : ""}`;
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
         icon = L.divIcon({ className: VEH_ICON_CLS, html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
@@ -1884,7 +1898,7 @@
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
         icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
-        tip = saKopf + gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${saZeile(q)}`).join("<br>");
+        tip = saKopf + gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${unsicher(v) ? " – <b>Standort nicht sicher</b>" : ""}${saZeile(q)}`).join("<br>");
       }
       /*
        * 0.9.4 (D): Stapelreihenfolge. Leaflet legt jeden Marker mit z-index = Bildschirm-y (+ Offset)
@@ -1903,7 +1917,12 @@
         // Leaflet liefert bei "dragend" KEIN e.latlng (nur bei "drag"/"move"); die neue Position steht am
         // Marker. Vorher lief hier ein TypeError und das Verschieben blieb ohne Wirkung (Fehler seit 0.3.0).
         const ll = e.target.getLatLng();
-        for (const v of gr.items) moveVehicle(v, ll.lat, ll.lng);
+        for (const v of gr.items) {
+          const rec = v.id === `fahrzeug:${v.vehicleId}` && S.manual.store.get(v.vehicleId);
+          // 0.9.13: von Hand gesetzt – beide Marker gehören zu EINEM Standort, sonst laufen Liste und Vorschlag auseinander
+          if (rec) S.manual.drop({ id: rec.id, label: rec.label, vehicle: rec.vehicle }, ll.lat, ll.lng, { from: "karte" });
+          else moveVehicle(v, ll.lat, ll.lng);
+        }
         // Rückzug neu prüfen: ein verschobener Standort kann die Fluchtzeit und damit die Warnung ändern.
         computeSafeAreas();
         refreshProtocol(); renderSuggestions();
@@ -1951,6 +1970,7 @@
         const l = S.sug.lines.find((q) => q.id === rec.lineId);
         if (l) {
           l.latlngs = adj.latlngs; l.xy = adj.xy; l.cells = adj.cells; l.lengthM = adj.lengthM;
+          Suggest.recheckLine(S.run.grid, S.sugCtx, P, l); // 0.9.13: Ankunftszeit und Vorlauf gehörten bis hierher zur alten Lage der Linie
           // Angepasste Linie sperren, sonst erzeugt der nächste Suggest.compute sie aus den
           // OSM-Kandidaten neu und die Anpassung ginge verloren (offener Punkt der Übergabe).
           l.locked = true;
@@ -1959,18 +1979,46 @@
           renderSuggestions();
         }
       }
-      if (S.sa) computeSafeAreas();
-      renderManualList();
-      refreshProtocol();
+      manualChanged();
     },
     onRemove: (rec, grund) => {
       Protocol.add("fahrzeug_entfernt", { fahrzeug: rec.label || rec.id, grund, von_hand: true });
       S.sugState.locked.delete(`fahrzeug:${rec.id}`);
-      renderManualList(); refreshProtocol();
+      manualChanged();
     },
     onLock: (rec) => { Protocol.add("fahrzeug_sperre", { fahrzeug: rec.label || rec.id, gesperrt: !!rec.locked }); renderManualList(); refreshProtocol(); },
     onAfter: () => renderManualList(),
   });
+
+  /**
+   * Von Hand gesetzte Fahrzeuge stehen nach einer Neuberechnung auch in den Vorschlägen (id „fahrzeug:…“).
+   * Bis 0.9.12 blieben sie dort nach dem Weiterziehen oder Entfernen am alten Ort stehen, samt Rückzugswarnung.
+   * Hier werden Standort und Prüfung nachgeführt (0.9.13). Ergebnis: true, wenn sich etwas geändert hat.
+   */
+  function syncManual() {
+    if (!S.sug || !S.sugCtx || !S.run) return false;
+    let neu = false;
+    S.sug.vehicles = S.sug.vehicles.filter((v) => {
+      if (v.id !== `fahrzeug:${v.vehicleId}`) return true;
+      const rec = S.manual.store.get(v.vehicleId);
+      if (!rec) { S.sugState.locked.delete(v.id); neu = true; return false; }
+      if (rec.lat !== v.lat || rec.lon !== v.lon) {
+        Object.assign(v, { lat: rec.lat, lon: rec.lon, task: rec.task, lineId: rec.lineId || null });
+        v.check = Suggest.checkPosition(S.run.grid, S.run.result, S.sugCtx, P, v.lat, v.lon, bereitMin(v));
+        v.arrivalMin = v.check.arrivalMin; v.distTo1hM = v.check.distTo1hM;
+        neu = true;
+      }
+      return true;
+    });
+    return neu;
+  }
+  /** Nach jeder Änderung an den von Hand gesetzten Fahrzeugen: Vorschläge, Rückzug und Liste auf denselben Stand. */
+  function manualChanged() {
+    const neu = syncManual();
+    if (S.sa) computeSafeAreas();
+    if (neu) renderSuggestions(); else renderManualList();
+    refreshProtocol();
+  }
 
   /** Liste der von Hand gesetzten Fahrzeuge unter den Einsatzvorschlägen (mit Sperre und Rückgängig). */
   function renderManualList() {
@@ -2001,8 +2049,8 @@
     if (act === "lock") { const r = S.manual.store.get(id); S.manual.setLocked(id, !(r && r.locked)); }
     else if (act === "remove") S.manual.remove(id, "über die Liste entfernt");
     else if (act === "zoom") { const r = S.manual.store.get(id); if (r) map.setView([r.lat, r.lon], Math.max(map.getZoom(), 16)); }
-    else if (act === "undo") { S.manual.undo(); Protocol.add("rueckgaengig", { bereich: "von Hand gesetzte Fahrzeuge" }); refreshProtocol(); }
-    else if (act === "redo") { S.manual.redo(); Protocol.add("wiederherstellen", { bereich: "von Hand gesetzte Fahrzeuge" }); refreshProtocol(); }
+    else if (act === "undo") { S.manual.undo(); Protocol.add("rueckgaengig", { bereich: "von Hand gesetzte Fahrzeuge" }); manualChanged(); }
+    else if (act === "redo") { S.manual.redo(); Protocol.add("wiederherstellen", { bereich: "von Hand gesetzte Fahrzeuge" }); manualChanged(); }
     renderManualList();
   });
 
@@ -2186,6 +2234,8 @@
     vehLayer.addTo(sugLayer);
     const res = S.sug;
     if (!res) { $("suggestions").innerHTML = ""; return; }
+    // 0.9.13: Warnungen zu behaltenen Elementen immer aus dem jetzigen Stand, sonst bleiben sie nach dem Verschieben stehen
+    res.alerts = [...Suggest.keptAlerts(res), ...(res.alerts || []).filter((a) => !Suggest.KEPT_ALERT.test(a))];
     const html = [];
     const li = res.lineInfo;
     if (res.alerts && res.alerts.length) html.push(res.alerts.map((a) => `<div class="msg err alert-msg">${esc(a)}</div>`).join(""));
@@ -2222,11 +2272,12 @@
       L.polyline(l.latlngs, { color: "#ffffff", weight: 12, opacity: 0.9 }).addTo(sugLayer);
       L.polyline(l.latlngs, { color: "#6a1b9a", weight: 7, dashArray: l.locked ? null : "14 8" }).addTo(sugLayer);
       const mid = l.latlngs[Math.floor(l.latlngs.length / 2)];
-      L.marker(mid, { icon: L.divIcon({ className: "", html: `<span class="line-label">${name}${l.locked ? " (gesperrt)" : ""}</span>`, iconSize: null, iconAnchor: [-8, 10] }), keyboard: false }).addTo(sugLayer);
+      L.marker(mid, { icon: L.divIcon({ className: "", html: `<span class="line-label">${name}${[l.locked && "gesperrt", l.check && !l.check.ok && "ungültig"].filter(Boolean).join(", ").replace(/.+/, " ($&)")}</span>`, iconSize: null, iconAnchor: [-8, 10] }), keyboard: false }).addTo(sugLayer);
       const nVeh = res.vehicles.filter((v) => v.lineId === l.id).length;
       html.push(`<div class="sug${l.locked ? " locked" : ""}" data-id="${esc(l.id)}">
         <h3><span class="badge l">${name}</span> Riegelstellung / Abwehrlinie ${l.locked ? '<span class="flag w">gesperrt</span>' : ""}</h3>
-        <p>${esc(l.reason)}</p>
+        ${pruefHtml(l, "Linie")}
+        <p>${l.check ? "<b>Begründung beim Vorschlag:</b> " : ""}${esc(l.reason)}</p>
         <p class="small"><b>Vorlauf:</b> ${l.leadMin !== undefined ? esc(Suggest.fmtMin(l.leadMin)) : "–"} nach Einsatzbereitschaft · <b>Fahrzeuge:</b> ${nVeh}</p>
         <p class="muted small">Quelle: ${esc(l.source)}</p>
         <div class="btnrow"><button class="btn small" data-act="lock" type="button">${l.locked ? "Entsperren" : "Sperren (behalten)"}</button><button class="btn small danger" data-act="discard" type="button">Verwerfen</button><button class="btn small" data-act="zoom" type="button">Zeigen</button></div>
@@ -2513,7 +2564,8 @@
     // 6) Gelände (DGM 25 m) für das Höhenprofil der Förderstrecke
     const terrain = S.dem ? { elevation: (lat, lon) => Dem.sample(S.dem, lat, lon) } : null;
     // 7) Gefahrenzone: Zeitpunkt, zu dem die „möglich“-Zone eine Zelle erreicht (Becken-Standortprüfung)
-    const tP = Suggest.possibleTimes(run.result, P);
+    //    Nachbarzellen zählen mit (0.9.13), wie bei Standorten und Fluchtwegen: Wege brennen im Modell nicht
+    const tP = Grid.nearMin(g, Suggest.possibleTimes(run.result, P));
     const hazard = {
       center: { lat: fLat, lon: fLon },
       possibleMinAt(lat, lon) {
@@ -3149,7 +3201,7 @@
     if (S.poly) feats.push({ type: "Feature", properties: { typ: "brandflaeche", ...meta, ...Windrose.exportProps(S.windOv), ...droughtExportProps() }, geometry: { type: "Polygon", coordinates: [[...S.poly, S.poly[0]].map(([a, b]) => [b, a])] } });
     if (S.manual) {
       for (const rec of S.manual.store.all) {
-        feats.push({ type: "Feature", properties: { ...VehicleDrag.exportProps(rec, null), pruefung_text: rec.checkShort || null }, geometry: { type: "Point", coordinates: [rec.lon, rec.lat] } });
+        feats.push({ type: "Feature", properties: { ...VehicleDrag.exportProps(rec, S.run ? { ok: !rec.warn, warnText: rec.warn } : null), pruefung_text: rec.checkShort || null }, geometry: { type: "Point", coordinates: [rec.lon, rec.lat] } });
       }
     }
     const run = S.run;
@@ -3162,8 +3214,8 @@
       });
     }
     if (S.sug) {
-      S.sug.lines.forEach((l) => feats.push({ type: "Feature", properties: { typ: "abwehrlinie_vorschlag", id: l.id, begruendung: l.reason, gesperrt: !!l.locked }, geometry: { type: "LineString", coordinates: l.latlngs.map(([a, b]) => [b, a]) } }));
-      S.sug.vehicles.forEach((v) => feats.push({ type: "Feature", properties: { typ: "fahrzeug_vorschlag", fahrzeug: v.vehicle.bezeichnung, aufgabe: v.task, begruendung: v.reason, verschoben: !!v.moved, gesperrt: !!v.locked, pflicht: !!v.pflicht, anfahrt: v.anfahrt ? (v.anfahrt.ok ? v.anfahrt.text : v.anfahrt.reason) : null, zu_spaet_fuer: v.lateFor || null }, geometry: { type: "Point", coordinates: [v.lon, v.lat] } }));
+      S.sug.lines.forEach((l) => feats.push({ type: "Feature", properties: { typ: "abwehrlinie_vorschlag", id: l.id, begruendung: l.reason, ...pruefProto(l), gesperrt: !!l.locked }, geometry: { type: "LineString", coordinates: l.latlngs.map(([a, b]) => [b, a]) } }));
+      S.sug.vehicles.forEach((v) => feats.push({ type: "Feature", properties: { typ: "fahrzeug_vorschlag", fahrzeug: v.vehicle.bezeichnung, aufgabe: v.task, begruendung: v.reason, ...pruefProto(v), verschoben: !!v.moved, gesperrt: !!v.locked, pflicht: !!v.pflicht, anfahrt: v.anfahrt ? (v.anfahrt.ok ? v.anfahrt.text : v.anfahrt.reason) : null, zu_spaet_fuer: v.lateFor || null }, geometry: { type: "Point", coordinates: [v.lon, v.lat] } }));
     }
     // Rückzugsflächen und Fluchtwege (0.7.0): Flächen als Polygon, Fluchtwege als LineString
     if (S.sa) {

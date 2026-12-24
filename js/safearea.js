@@ -656,23 +656,7 @@
    * brennen: eine Straße durch brennenden Wald hätte sonst nie eine Ankunftszeit und gälte immer als frei.
    * ANNAHME: Feuer in der Nachbarzelle (25 m) sperrt den Weg, und eine gesperrte Zelle bleibt gesperrt.
    */
-  function closeTimes(grid, tP) {
-    const { nx, ny } = grid;
-    const zeile = new Float32Array(nx * ny), out = new Float32Array(nx * ny);
-    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
-      let v = tP[k];
-      if (i > 0 && tP[k - 1] < v) v = tP[k - 1];
-      if (i < nx - 1 && tP[k + 1] < v) v = tP[k + 1];
-      zeile[k] = v;
-    }
-    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
-      let v = zeile[k];
-      if (j > 0 && zeile[k - nx] < v) v = zeile[k - nx];
-      if (j < ny - 1 && zeile[k + nx] < v) v = zeile[k + nx];
-      out[k] = v;
-    }
-    return out;
-  }
+  function closeTimes(grid, tP) { return G.nearMin(grid, tP); }
 
   /**
    * Spätester Zeitpunkt je Zelle, zu dem man dort noch losfahren kann, ohne auf dem Weg zur Fläche vom Feuer

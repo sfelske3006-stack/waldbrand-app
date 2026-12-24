@@ -2484,7 +2484,7 @@ Deshalb steht sie jetzt oben, und zu lange Texte werden mit Hinweis gekürzt (PC
 **Grenzen:** Rauch, Hitze und Sicht fehlen weiter. Die Prüfung ist so gut wie die Prognose: Dreht der Wind, stimmt auch der Weg nicht
 mehr. Nach jeder Änderung neu rechnen.
 
-**Offen, nicht geändert – Standorte auf befestigten Straßen:** Die Standortregel der *Vorschläge* (`Suggest.safeCell`,
+**In 0.9.13 behoben – Standorte auf befestigten Straßen** (Stand 0.9.12, siehe „Neu in 0.9.13“): Die Standortregel der *Vorschläge* (`Suggest.safeCell`,
 `Suggest.checkPosition`) sieht nur die eigene Zelle. Auf befestigten Straßen ist sie deshalb immer erfüllt. In Testlagen mit Brand
 150 bis 500 m neben einer Straße galten bis zu 37 von 166 Straßenzellen als sicher, obwohl es daneben ab 63 min brennt (gefordert
 100 min). 4 Fahrzeuge schlug die App dort an Stellen vor, an denen es daneben mehr als 5 min zu früh brennt. Die Rückzugsprüfung
@@ -2511,3 +2511,53 @@ Breite, Tag und Nacht), PDF in 0,6 bis 1,7 s. Ohne Prognose 5 Seiten.
 - **Nicht auf einem echten Drucker und nur in Chromium geprüft.** Fußzeile und Seitenzahl brauchen Randfelder (`@page`). Kann ein
   Browser das nicht, steht „TESTVERSION“ an jeder Überschrift, Druckzeit und Datenalter auf Blatt 1; Seitenzahlen fehlen dann.
 - Fehlende Kartenkacheln werden nicht nachgeladen. Gedruckt wird, was am Bildschirm steht.
+
+# Neu in 0.9.13: Standorte neben dem Feuer, Nachprüfung nach neuer Prognose
+
+Auftrag vom 24.12.2026: Antwort „Ja“ auf die Frage, ob als Nächstes die Fahrzeugstandorte auf Straßen korrigiert werden sollen.
+Zu den Einzelheiten gibt es keine Festlegung, **die Werte sind Annahmen `[A]`**.
+
+## Feuer in der Nachbarzelle
+
+| Entscheidung | Wert | Status |
+|---|---|---|
+| Umkreis | Feuer in der eigenen oder einer der acht Nachbarzellen (25 m) zählt als Feuer am Standort, wie bei Fluchtwegen | `[A]` |
+| Zeitpuffer | unverändert: Front frühestens 60 min nach der Bereitschaft (`vehicleSafetyMin`), kein einzelner Lauf davor | `[A]` |
+| Gilt für | Fahrzeugvorschläge, Bereitstellungsraum, Ankunftszeit an Linien, gezogene Fahrzeuge, Becken | `[A]` |
+
+Die Regel steht nur noch an einer Stelle (`Grid.nearMin`).
+
+**Gemessen:** 64 synthetische Lagen (8 Windrichtungen, Brand 150/300/500/800 m neben einer befestigten Straße, 2 Lagen mit
+gleichem Straßennetz), 0.9.12 gegen 0.9.13 auf denselben Prognosen.
+
+| | 0.9.12 | 0.9.13 |
+|---|---|---|
+| Fahrzeuge mit Aufgabe / davon an Riegeln | 358 / 268 | 350 / 260 |
+| Feuer nebenan zu früh | 16 (14 auf Straßen), bis 35 min | 0 |
+| Bereitstellungsraum zu früh gefährdet | 16 von 64 | 0 von 64 |
+| Linien | 50 | 50 |
+| Hinweise „kein sicherer Standort“ | 68 | 86 |
+| Abstand Fahrzeug zur Linie im Mittel | 0 m | 2 m |
+
+186 Standorte oder Aufgaben haben sich geändert. Rechenzeit je Lage 148 ms gegen 162 ms (Laborrechner).
+
+## Nachprüfung behaltener Elemente
+
+**Befund bis 0.9.12**, im Browser nachgestellt (Wind 225°/18 km/h, dann 300°/35 km/h): Ein von Hand gesetztes HLF 20 zeigte weiter
+„Sicherheitsannahmen erfüllt“, obwohl es daneben nach 69 min brannte (gefordert 95 min). Ein gesperrtes Fahrzeug hatte keine
+Prüfung (79 statt 102 min). Eine gesperrte Linie nannte 126 statt 111 min bis zur Front. Die Rückzugswarnung war schon richtig.
+
+| Entscheidung | Wert | Status |
+|---|---|---|
+| Wann geprüft wird | nach jeder Rechnung, nach Rückgängig/Wiederherstellen und nach dem Löschen der Fläche | `[A]` |
+| Folge für Fahrzeuge | nur Warnung, der Standort bleibt | `[A]` |
+| Folge für gesperrte Linien | Warnung, Linie bleibt, bekommt aber keine Fahrzeuge zugeteilt | `[A]` |
+
+## Offen, mit der Feuerwehr zu klären
+
+- **Zwei verschiedene Vorläufe:** Eine Linie braucht 30 min zwischen Bereitschaft und Front (Festlegung vom 29.11.2026), ein
+  Fahrzeugstandort 60 min (Annahme). Eine Linie kann deshalb gültig sein, ohne dass direkt an ihr ein Fahrzeug stehen darf. Bis
+  0.9.12 hat der Fehler das an Straßen verdeckt. Größter Verlust in den Testlagen: 8 → 5 Fahrzeuge.
+- **„Entsperren“** eines von Hand gesetzten Fahrzeugs gibt es für „Vorschläge neu berechnen“ nicht frei; dafür muss man es
+  entfernen. Verhalten seit 0.8.0, nicht geändert.
+- Nur mit synthetischen Lagen und nur in Chromium geprüft.

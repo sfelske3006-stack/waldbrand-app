@@ -210,8 +210,8 @@
    * Prüft einen von Hand gewählten Fahrzeugstandort. Die Prüfung selbst ist
    * `Suggest.checkPosition` (js/suggest.js) – hier kommen nur die Zahlen für die Warnung dazu:
    *   "Front erreicht Position nach X min, Einsatzbereitschaft erst nach Y min".
-   * X = Zeit, ab der die Zelle „möglich“ ist (tPossible, Ensemble-Schwelle);
-   *     zusätzlich wird der früheste EINZELNE Lauf genannt.
+   * X = Zeit, ab der die Zelle oder eine ihrer Nachbarzellen „möglich“ ist (tPossible, Ensemble-Schwelle;
+   *     Nachbarzellen seit 0.9.13, siehe Grid.nearMin); zusätzlich wird der früheste EINZELNE Lauf genannt.
    * Y = Einsatzbereitschaft des Fahrzeugs am Ort (Dispatch.readiness, sonst Anfahrt + Aufbau).
    * Platzieren bleibt immer erlaubt; die Warnung geht ins Protokoll.
    */
@@ -224,12 +224,13 @@
     const ready = opt.readyMin !== undefined && opt.readyMin !== null ? opt.readyMin : readinessOf(veh, lat, lon, P, opt);
     const readyMin = ready && ready.ok ? ready.ready : null;
     const chk = Sg.checkPosition(g, result, ctx, P, lat, lon, readyMin === null ? undefined : readyMin);
-    const tP = outside ? Infinity : ctx.tP[k];
-    const earliest = outside ? Infinity : result.earliest[k];
+    // Zahlen aus der Prüfung übernehmen, nicht selbst ablesen: sonst nennt die Warnung andere Zeiten als die Regel
+    const tP = outside ? Infinity : chk.frontMin;
+    const earliest = outside ? Infinity : chk.arrivalMin;
     const needMin = (readyMin === null ? ctx.readyMin : readyMin) + S.vehicleSafetyMin;
     const parts = [];
     if (!outside) {
-      parts.push(`Front („möglich“, ≥ ${Math.round(P.ensemble.possible * 100)} % der Läufe) erreicht die Position nach ${fmtMin(tP)}, frühester einzelner Lauf ${fmtMin(earliest)}; Einsatzbereitschaft erst nach ${readyMin === null ? `${Math.round(ctx.readyMin)} min (Ersatzwert)` : `${Math.round(readyMin)} min`}${ready && ready.ok && ready.kind ? ` (${ready.kind === "vorgabe" ? "Vorgabe Auftraggeber" : "geschätzt, kein Routing"})` : ""}.`);
+      parts.push(`Front („möglich“, ≥ ${Math.round(P.ensemble.possible * 100)} % der Läufe) erreicht die Position nach ${fmtMin(tP)} (dort oder direkt daneben, 25 m), frühester einzelner Lauf ${fmtMin(earliest)}; Einsatzbereitschaft erst nach ${readyMin === null ? `${Math.round(ctx.readyMin)} min (Ersatzwert)` : `${Math.round(readyMin)} min`}${ready && ready.ok && ready.kind ? ` (${ready.kind === "vorgabe" ? "Vorgabe Auftraggeber" : "geschätzt, kein Routing"})` : ""}.`);
       parts.push(`Gefordert: „möglich“ frühestens nach ${Math.round(needMin)} min (Bereitschaft + ${S.vehicleSafetyMin} min Puffer), kein einzelner Lauf vor der Bereitschaft, mindestens ${S.vehicleMinDistM} m Abstand zum 1-h-Bereich (hier ${Math.round(chk.distTo1hM === undefined ? NaN : chk.distTo1hM)} m).`);
     } else parts.push("Position liegt außerhalb des Rechengebiets; keine Prüfung möglich.");
     return {
@@ -269,8 +270,8 @@
     const res = { front: null, line: null, water: null, outside: k < 0 };
     if (k >= 0) {
       res.front = {
-        distReadyM: ctx.distReady[k], dist1hM: ctx.dist1h[k], frontMin: ctx.tP[k],
-        text: `Front: ${Math.round(ctx.distReady[k])} m bis zur „möglich“-Zone (Prüfzeitpunkt ${Math.round(ctx.checkMin)} min), ${Math.round(ctx.dist1h[k])} m bis zum 1-h-Bereich; erreicht die Position nach ${fmtMin(ctx.tP[k])}.`,
+        distReadyM: ctx.distReady[k], dist1hM: ctx.dist1h[k], frontMin: ctx.tNah[k],
+        text: `Front: ${Math.round(ctx.distReady[k])} m bis zur „möglich“-Zone (Prüfzeitpunkt ${Math.round(ctx.checkMin)} min), ${Math.round(ctx.dist1h[k])} m bis zum 1-h-Bereich; erreicht die Position oder die Fläche direkt daneben nach ${fmtMin(ctx.tNah[k])}.`,
       };
     }
     const nl = nearestLine(g, opt.lines || [], x, y, P);
@@ -346,6 +347,8 @@
       undo() { if (!undo.length) return false; redo.push(clone(items)); items = undo.pop(); return true; },
       redo() { if (!redo.length) return false; undo.push(clone(items)); items = redo.pop(); return true; },
       load(list) { items = clone(list || []); undo.length = 0; redo.length = 0; },
+      /** Angaben je Fahrzeug aktualisieren (Prüfergebnis, 0.9.13), OHNE Rückgängig-Schritt. fn(rec) -> zu ändernde Felder. */
+      annotate(fn) { items = items.map((e) => ({ ...e, ...fn({ ...e }) })); },
       /** Ids, die gegen automatisches Umsetzen gesperrt sind. */
       lockedIds() { return items.filter((e) => e.locked).map((e) => e.id); },
     };
@@ -545,7 +548,7 @@
           iconSize: null, iconAnchor: [30, 14],
         });
         const mk = L.marker([rec.lat, rec.lon], { icon, keyboard: true, alt: `${rec.label || rec.id}, von Hand gesetzt${rec.locked ? ", gesperrt" : ""}${rec.warn ? ", Warnung" : ""}` }).addTo(markerLayer);
-        mk.bindTooltip(`${esc(rec.label || rec.id)}${rec.lineId ? ` – ${esc(rec.lineId)}` : ""}<br>${esc(rec.checkShort || "")}${rec.warn ? `<br><b>Warnung:</b> ${esc(rec.warn)}` : ""}`);
+        mk.bindTooltip(`${esc(rec.label || rec.id)}${rec.lineId ? ` – ${esc(rec.task)}` : ""}<br>${esc(rec.checkShort || "")}${rec.warn ? `<br><b>Warnung:</b> ${esc(rec.warn)}` : ""}`);
         const el = mk.getElement && mk.getElement();
         if (el) {
           el.style.touchAction = "none";
@@ -557,6 +560,7 @@
       }
     }
 
+    const lineTask = (l) => (l ? `Riegel ${cfg.lineName ? cfg.lineName(l) : l.id}` : "frühere Riegelstellung");
     const api = {
       store, render, bindListItem, guideLayer, markerLayer,
       /** Fahrzeug ablegen (aus der Liste oder verschoben). */
@@ -571,12 +575,13 @@
         let adj = null, lineId = null;
         if (nl && nl.inRadius) {
           lineId = nl.line.id;
-          adj = adjustLine(st.grid, st.ctx, P, nl.line, ...st.grid.proj.toXY(lat, lon));
+          // Kontext der Linie: eine Auffanglinie der zweiten Stufe wird zu ihrem späteren Zeitpunkt geprüft (0.9.13)
+          adj = adjustLine(st.grid, S_().contextFor(st.grid, st.ctx, P, nl.line), P, nl.line, ...st.grid.proj.toXY(lat, lon));
           if (adj.ok && adj.changed && cfg.onLineChange) cfg.onLineChange(nl.line, adj);
         }
         const rec = store.place({
           id: vehicle.id, label: vehicle.label || vehicle.id, vehicle: vehicle.vehicle || vehicle,
-          lat, lon, lineId, locked: p.lockOnDrop, task: o.task || (lineId ? `Riegel ${lineId}` : "von Hand gesetzt"),
+          lat, lon, lineId, locked: p.lockOnDrop, task: o.task || (lineId ? lineTask(nl.line) : "von Hand gesetzt"),
           warn: chk.ok ? null : chk.warnText, checkShort: chk.kurz,
         });
         render();
@@ -590,8 +595,23 @@
         return rec;
       },
       setLocked(id, locked) { const r = store.setLocked(id, locked); render(); if (r && cfg.onLock) cfg.onLock(r); return r; },
-      undo() { const ok = store.undo(); render(); if (ok && cfg.onAfter) cfg.onAfter(); return ok; },
-      redo() { const ok = store.redo(); render(); if (ok && cfg.onAfter) cfg.onAfter(); return ok; },
+      /**
+       * Von Hand gesetzte Fahrzeuge gegen die AKTUELLE Prognose prüfen (0.9.13), nach jeder Rechnung und nach
+       * Rückgängig/Wiederherstellen. Bis 0.9.12 blieb das Ergebnis vom Ablegen stehen: Nach einer Winddrehung
+       * stand am Fahrzeug weiter „Sicherheitsannahmen erfüllt“, obwohl das Feuer den Standort jetzt erreicht.
+       */
+      recheck() {
+        const st = state(), prognose = st.grid && st.result && st.ctx;
+        store.annotate((rec) => {
+          if (!prognose) return { warn: null, checkShort: "nicht geprüft (keine Prognose)" };
+          const chk = checkDrop(st.grid, st.result, st.ctx, P, rec, rec.lat, rec.lon, { stations: st.stations, teil: st.teil, stationMap: st.stationMap });
+          const task = rec.lineId && /^(Riegel |frühere Riegelstellung)/.test(rec.task || "") ? lineTask((st.lines || []).find((l) => l.id === rec.lineId)) : rec.task;
+          return { warn: chk.ok ? null : chk.warnText, checkShort: chk.kurz, task };
+        });
+        render();
+      },
+      undo() { const ok = store.undo(); if (ok) api.recheck(); render(); if (ok && cfg.onAfter) cfg.onAfter(); return ok; },
+      redo() { const ok = store.redo(); if (ok) api.recheck(); render(); if (ok && cfg.onAfter) cfg.onAfter(); return ok; },
       destroy() {
         clearGuides();
         markerLayer.clearLayers();

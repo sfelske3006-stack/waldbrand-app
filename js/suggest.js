@@ -117,9 +117,32 @@
     return {
       readyCells: (() => { const a = []; for (let i = 0; i < n; i++) if (ready[i]) a.push(i); return a; })(),
       dist1h: distanceTo(g, h1), readyMask: ready, distReady: distanceTo(g, ready), distLast: distanceTo(g, last),
-      ignXY: [ix, iy], tMax, tP, readyMin, checkMin, vehicleSafetyMin: S.vehicleSafetyMin, vehicleSafeMin: readyMin + S.vehicleSafetyMin,
+      // 0.9.13: Feuer am Ort ODER direkt daneben (Grid.nearMin) – „möglich“-Front und frühester einzelner Lauf
+      tNah: G.nearMin(g, tP), eNah: G.nearMin(g, result.earliest),
+      ignition, ignXY: [ix, iy], tMax, tP, readyMin, checkMin, vehicleSafetyMin: S.vehicleSafetyMin, vehicleSafeMin: readyMin + S.vehicleSafetyMin,
       anfahrtMin, readyText: opt.readyText || `${anfahrtMin} min Anfahrt (pauschal) + ${S.setupMin} min Aufbau`,
     };
+  }
+
+  /**
+   * Prüfkontext zu einem ANDEREN Zeitpunkt (0.9.3, Punkt B; auf volle Minuten gerundet). Nur die
+   * „möglich“-Maske und der Abstand dazu hängen vom Zeitpunkt ab; die Ankunftszeit je Zelle (ctx.tP) nicht.
+   * Das Ergebnis trägt genau die Felder, die lineCellOk()/lineCellsOk() lesen – es wird also
+   * dieselbe Regel geprüft, nur zu einem anderen Zeitpunkt.
+   */
+  function contextAt(g, ctx, min) {
+    const checkMin = Math.max(0, Math.round(min));
+    const n = g.nx * g.ny, mask = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (ctx.tP[i] <= checkMin) mask[i] = 1;
+    for (const i of ctx.ignition) mask[i] = 1;
+    return { readyMask: mask, distReady: distanceTo(g, mask), tP: ctx.tP, tNah: ctx.tNah, checkMin };
+  }
+
+  /** Prüfkontext EINER Linie: Die zweite Bereitschaftsstufe wird zu ihrem eigenen, späteren Zeitpunkt geprüft. */
+  function contextFor(g, ctx, P, l) {
+    const ready = l.secondStage && Number.isFinite(l.readyMin) ? l.readyMin : ctx.readyMin;
+    if (ready === ctx.readyMin) return ctx;
+    return { ...contextAt(g, ctx, ready + (P.suggestions.lineMinLeadMin || 0)), eNah: ctx.eNah, readyMin: ready };
   }
 
   // Douglas-Peucker für offene Linien (Punkte in m)
@@ -201,12 +224,13 @@
   function lineCellsOk(ctx, P, cells) {
     const S = P.suggestions;
     let bad = 0, minClear = Infinity, minArrival = Infinity;
+    const t = ctx.tNah || ctx.tP; // Ankunft an der Linie wie in lineSuggestions: Nachbarzellen zählen mit (0.9.13)
     for (const i of cells) {
       if (i < 0 || i >= ctx.distReady.length) {
         return { ok: false, bad: 1, minClearanceM: 0, minArrivalMin: 0, reason: "Linie verlässt das Rechengebiet." };
       }
       if (ctx.distReady[i] < minClear) minClear = ctx.distReady[i];
-      if (ctx.tP[i] < minArrival) minArrival = ctx.tP[i];
+      if (t[i] < minArrival) minArrival = t[i];
       if (!lineCellOk(ctx, P, i)) bad++;
     }
     return {
@@ -482,10 +506,12 @@
   /**
    * Zeitliche Sicherheit eines Standorts (Annahme): "möglich"-Front frühestens Bereitschaft + Puffer
    * (tPossible >= vehicleSafeMin) UND kein einzelner Lauf vor der Einsatzbereitschaft (earliest > readyMin).
+   * Seit 0.9.13 zählt Feuer in einer der acht Nachbarzellen (25 m) als Feuer am Standort. Bis 0.9.12 wurde nur
+   * die eigene Zelle gelesen: auf befestigten Straßen (brennen im Modell nicht) war die Bedingung immer erfüllt.
    */
-  function safeCell(ctx, e, k, readyMin) {
+  function safeCell(ctx, k, readyMin) {
     const r = readyMin ?? ctx.readyMin;
-    return ctx.tP[k] >= r + ctx.vehicleSafetyMin && e[k] > r;
+    return ctx.tNah[k] >= r + ctx.vehicleSafetyMin && ctx.eNah[k] > r;
   }
 
   /**
@@ -494,7 +520,7 @@
    * optional nicht auf der Brandseite einer Linie (behind = {ux, uy, x, y}).
    */
   function pickPosition(g, result, osm, ctx, P, tx, ty, radiusM, opt = {}) {
-    const S = P.suggestions, e = result.earliest;
+    const S = P.suggestions, e = ctx.eNah;
     const r = Math.ceil(radiusM / g.cell);
     const ci0 = Math.floor((tx - g.x0) / g.cell), cj0 = Math.floor((ty - g.y0) / g.cell);
     const minDist = opt.minDistTo1h ?? S.vehicleMinDistM;
@@ -505,7 +531,7 @@
       const k = b * g.nx + a;
       const dist = Math.hypot(di, dj) * g.cell;
       if (dist > radiusM) continue;
-      if (!safeCell(ctx, e, k, opt.readyMin) || ctx.dist1h[k] < minDist) continue;
+      if (!safeCell(ctx, k, opt.readyMin) || ctx.dist1h[k] < minDist) continue;
       const drv = osm && osm.drivable ? osm.drivable[k] : 0;
       if (osm && osm.drivable && !drv) continue;
       const [x, y] = G.cellCenter(g, k);
@@ -658,24 +684,22 @@
     if (!osm) notes.push("Ohne OSM-Daten sind Bebauung, Wege und Entnahmestellen unbekannt: kein Objektschutz-Vorschlag, Riegel nur als geometrische Orientierung, Standorte ohne Befahrbarkeitsprüfung.");
 
     /*
-     * Prüfkontext zu einem ANDEREN Zeitpunkt (0.9.3, Punkt B). Nur die „möglich“-Maske und der
-     * Abstand dazu hängen vom Zeitpunkt ab; die Ankunftszeit je Zelle (ctx.tP) nicht. Gecacht je
-     * voller Minute, damit die Abstandstransformation nicht je Fahrzeug neu läuft.
-     * Das Ergebnis trägt genau die Felder, die lineCellOk()/lineCellsOk() lesen – es wird also
-     * dieselbe Regel geprüft, nur zu einem anderen Zeitpunkt.
+     * 0.9.13: Behaltene Elemente gegen die AKTUELLE Prognose prüfen. Gesperrte Linien sowie gesperrte, verschobene
+     * und von Hand gesetzte Fahrzeuge überleben eine neue Prognose (z. B. Wind gedreht). Bis 0.9.12 behielten sie
+     * dabei Ankunftszeit, Vorlauf und Prüfergebnis der alten Prognose. Geprüft wird nach denselben Regeln wie bei
+     * den Vorschlägen; verschoben oder entfernt wird nichts, das entscheidet die Einsatzleitung. Einzige Folge für
+     * die Verteilung: Eine ungültig gewordene Linie bekommt keine Fahrzeuge (sie wäre auch kein Vorschlag mehr).
      */
+    for (const l of lockedLines) recheckLine(g, ctx, P, l);
+    // Prüfkontext je voller Minute merken, damit die Abstandstransformation nicht je Fahrzeug neu läuft
     const ctxCache = new Map();
     const ctxZum = (min) => {
       const key = Math.max(0, Math.round(min));
-      let c = ctxCache.get(key);
-      if (c) return c;
-      const n = g.nx * g.ny, mask = new Uint8Array(n);
-      for (let i = 0; i < n; i++) if (ctx.tP[i] <= key) mask[i] = 1;
-      for (const i of ignition) mask[i] = 1;
-      c = { readyMask: mask, distReady: distanceTo(g, mask), tP: ctx.tP, checkMin: key };
-      ctxCache.set(key, c);
-      return c;
+      if (!ctxCache.has(key)) ctxCache.set(key, contextAt(g, ctx, key));
+      return ctxCache.get(key);
     };
+    const nutzbar = () => allLines.filter((l) => !l.check || l.check.ok);
+    if (allLines.length && !nutzbar().length) notes.push(noLineReason(S, ctx, ls, osm));
 
     // ---------------- Bedarf (Aufgaben) in Prioritätsreihenfolge (Annahme)
     const dirDeg = mainDir ?? (result.refInfo?.[0]?.headDeg ?? 0);
@@ -694,16 +718,17 @@
     // Linie zu spät sind (z. B. Löschzug im anderen Gemeindeteil, 40 statt 25 min), bekommen eine weiter
     // rückwärts liegende Auffanglinie, statt pauschal als Reserve geparkt zu werden. Sicherheitsprüfung
     // unverändert: die Linie wird gegen die „möglich“-Zone zum SPÄTEREN Prüfzeitpunkt geprüft.
-    const tooLateForFirst = allLines.length
-      ? rieg.filter((v) => rdy.get(v.id).ready + (S.lineMinLeadMin || 0) > allLines[0].minArrivalMin)
+    const erste = nutzbar()[0];
+    const tooLateForFirst = erste
+      ? rieg.filter((v) => rdy.get(v.id).ready + (S.lineMinLeadMin || 0) > erste.minArrivalMin)
       : [];
     let ctx2 = null;
-    if (ready2 && (S.secondStageLines || 0) > 0 && allLines.length && tooLateForFirst.length) {
+    if (ready2 && (S.secondStageLines || 0) > 0 && erste && tooLateForFirst.length) {
       ctx2 = context(g, result, ignition, P, { readyMin: ready2.min, readyText: ready2.text, anfahrtMin: Math.max(0, ready2.min - S.setupMin) });
       const ex2 = new Set([...excluded, ...allLines.map((l) => l.candId)]);
       const l2 = lineSuggestions(g, result, osm, ignition, P, ctx2, mainDir, ex2);
       const along = (l) => { const m = pointAt(lineXY(l), 0.5); return (m[0] - ctx.ignXY[0]) * dirU[0] + (m[1] - ctx.ignXY[1]) * dirU[1]; };
-      const a1 = allLines.map(along);
+      const a1 = nutzbar().map(along);
       const add = l2.lines
         .filter((l) => a1.every((v) => Math.abs(along(l) - v) >= S.lineMinSeparationM))
         .slice(0, S.secondStageLines);
@@ -722,10 +747,11 @@
     const objects = threatenedObjects(g, result, osm, ctx, P).slice(0, S.maxObjectTasks);
     if (osm && osm.objects && !objects.length) notes.push(`Kein Objektschutz vorgeschlagen: keine Gebäude-/Wohnflächen (OSM) innerhalb von ${S.objectThreatDistM} m um den 6-h-„möglich“-Bereich.`);
     const tasks = [];
-    if (allLines[0]) tasks.push(...lineTasks(allLines[0], 0));
+    const einsatz = nutzbar(); // vorderste gültige Linie zuerst
+    if (einsatz[0]) tasks.push(...lineTasks(einsatz[0], 0));
     for (const o of objects) { const [x, y] = G.cellCenter(g, o.at); tasks.push({ task: "Objektschutz", obj: o, x, y }); }
-    allLines.slice(1).forEach((l, q) => tasks.push(...lineTasks(l, q + 1)));
-    for (const l of allLines) {
+    einsatz.slice(1).forEach((l, q) => tasks.push(...lineTasks(l, q + 1)));
+    for (const l of einsatz) {
       const mid = pointAt(lineXY(l), 0.5);
       const [la, lo] = g.proj.toLatLng(mid[0], mid[1]);
       const w = nearestWater(osm?.waterPoints, la, lo, 1)[0];
@@ -819,7 +845,7 @@
       let reason, task = t.task, taskKind = t.task;
       if (t.task === "Riegel") {
         task = `Riegel ${label}, Abschnitt ${t.section}/${t.sections}`;
-        reason = `Riegel an ${KIND_LABEL[t.line.kind] || t.line.kind} (${label}): Linie ca. ${Math.round(t.line.lengthM / 10) * 10} m, aufgeteilt in ${t.sections} Abschnitt(e) zu ca. ${Math.round(t.sectionM / 10) * 10} m (Annahme ${S.sectionPerVehicleM} m je Fahrzeug). Front („möglich“) an der Linie frühestens in ${fmtMin(t.line.minArrivalMin)}.${anfTxt} Standort auf der brandabgewandten Seite, frühestens erreicht: ${fmtMin(result.earliest[p.k])}, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich.`;
+        reason = `Riegel an ${KIND_LABEL[t.line.kind] || t.line.kind} (${label}): Linie ca. ${Math.round(t.line.lengthM / 10) * 10} m, aufgeteilt in ${t.sections} Abschnitt(e) zu ca. ${Math.round(t.sectionM / 10) * 10} m (Annahme ${S.sectionPerVehicleM} m je Fahrzeug). Front („möglich“) an der Linie frühestens in ${fmtMin(t.line.minArrivalMin)}.${anfTxt} Standort auf der brandabgewandten Seite, Feuer dort oder direkt daneben frühestens: ${fmtMin(ctx.eNah[p.k])}, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich.`;
       } else if (t.task === "Verstärkung") {
         taskKind = "Riegel";
         task = `Riegel ${label}, Verstärkung/Ablösung`;
@@ -834,7 +860,7 @@
           + `Standort ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich. Das Fahrzeug trifft NACH der Front an der Linie ein und schließt die Lücke nicht rechtzeitig – Lage vor Ort erkunden.`;
       } else if (t.task === "Flanke") {
         task = `Flankensicherung ${t.side}`;
-        reason = `Flankensicherung ${t.side} der Ausbreitungsachse (ANNAHME 0.4.2, nicht mit der Feuerwehr abgestimmt): Fahrzeug ist weder für eine Riegelstellung rechtzeitig noch für Objektschutz/Wasserversorgung nötig und begrenzt stattdessen die seitliche Ausbreitung. Standort ca. ${Math.round(t.offsetM)} m seitlich der Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich, frühestens erreicht ${fmtMin(result.earliest[p.k])}.${anfTxt} Keine durchgehende Flankenlinie geprüft; Lage vor Ort erkunden.`;
+        reason = `Flankensicherung ${t.side} der Ausbreitungsachse (ANNAHME 0.4.2, nicht mit der Feuerwehr abgestimmt): Fahrzeug ist weder für eine Riegelstellung rechtzeitig noch für Objektschutz/Wasserversorgung nötig und begrenzt stattdessen die seitliche Ausbreitung. Standort ca. ${Math.round(t.offsetM)} m seitlich der Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[p.k])} m vom 1-h-Bereich, Feuer dort oder direkt daneben frühestens: ${fmtMin(ctx.eNah[p.k])}.${anfTxt} Keine durchgehende Flankenlinie geprüft; Lage vor Ort erkunden.`;
       } else if (t.task === "Objektschutz") {
         const o = t.obj;
         const rdyO = rr.ready;
@@ -852,7 +878,7 @@
         // 0.9.3 Punkt B: Kennzeichnung „Nachrücker“ (später eingetroffene Verstärkung der ersten Linie)
         spaet: t.task === "Nachrücker" || undefined,
         reason, water, waterInfo: waterText(v, water, P), lineId: t.line?.id || null,
-        arrivalMin: result.earliest[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready,
+        arrivalMin: ctx.eNah[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready,
         source: osm ? "Modellprognose + OSM (nicht verifiziert) + Fahrzeugliste" : "Modellprognose + Fahrzeugliste",
       });
       return true;
@@ -890,7 +916,7 @@
     // (Annahme 0.4.2): 1. Linien bis maxVehiclesPerLine verstärken, 2. Flanken sichern. Sicherheitsprüfung
     // (sicherer Standort, rechtzeitige Bereitschaft) unverändert; wer sie nicht erfüllt, bleibt Reserve.
     if (S.lineReinforceToMax) {
-      for (const l of allLines) {
+      for (const l of einsatz) {
         const xy = lineXY(l);
         let n = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel").length;
         const base = Math.max(1, Math.min(S.maxVehiclesPerLine, Math.ceil(l.lengthM / S.sectionPerVehicleM)));
@@ -934,15 +960,15 @@
      * Fahrzeugs; der Standort geht durch dieselbe pickPosition()-Prüfung wie jeder andere.
      * Die Fahrzeuge zählen in der Lückenrechnung NICHT als rechtzeitig besetzt (siehe unten).
      */
-    const zweiteStufeDa = allLines.some((l) => l.secondStage);
+    const zweiteStufeDa = einsatz.some((l) => l.secondStage);
     const zuSpaetFuerErste = (v) => {
       if (late.has(v.id)) return true;
       const r = rdy.get(v.id);
-      return !!(allLines[0] && r && r.ready + (S.lineMinLeadMin || 0) > allLines[0].minArrivalMin);
+      return !!(einsatz[0] && r && r.ready + (S.lineMinLeadMin || 0) > einsatz[0].minArrivalMin);
     };
     const nachrueck = { moeglich: false, platz: 0, besetztVorher: 0, kandidaten: 0, zugeordnet: 0, zelleGesperrt: 0, letzterGrund: "" };
-    if ((S.lateReinforceFirstLine ?? true) && !opts.ohneNachruecker && allLines.length && !zweiteStufeDa) {
-      const l0 = allLines[0];
+    if ((S.lateReinforceFirstLine ?? true) && !opts.ohneNachruecker && einsatz.length && !zweiteStufeDa) {
+      const l0 = einsatz[0];
       const xy0 = lineXY(l0);
       const halbM = (S.sectionPerVehicleM || 100) / 2;
       /** Zellen des Linienabschnitts um (x, y) – Grundlage der Zellprüfung. */
@@ -970,12 +996,12 @@
       } else if (nachrueck.zugeordnet) {
         notes.push(`${lineName(allLines, l0)}: ${nachrueck.zugeordnet} Nachrücker (Festlegung Auftraggeber 05.12.2026). Diese Fahrzeuge waren für die Linie zu spät, eine zweite Riegelstellung kam nicht zustande, und die Linie war nicht durchgehend besetzt (${nachrueck.besetztVorher} von ${platz} Plätzen). Sie treffen NACH der „möglich“-Front an der Linie ein und zählen in der Lückenrechnung nicht als rechtzeitig besetzt. Sicherheitsprüfung je Zelle und Standort unverändert.`);
       }
-    } else if ((S.lateReinforceFirstLine ?? true) && allLines.length && zweiteStufeDa) {
+    } else if ((S.lateReinforceFirstLine ?? true) && einsatz.length && zweiteStufeDa) {
       notes.push("Zu späte Fahrzeuge gehen an die Auffanglinie der zweiten Bereitschaftsstufe; eine Verstärkung der ersten Linie durch sie findet deshalb nicht statt (0.9.3).");
     }
 
     const flankLeft = pool.filter((v) => !supplyOnly(v)).length;
-    if (flankLeft && (S.maxFlankVehicles || 0) > 0 && allLines.length) {
+    if (flankLeft && (S.maxFlankVehicles || 0) > 0 && einsatz.length) {
       const px = dirU[1], py = -dirU[0];
       let half = 0;
       for (const k of ctx.readyCells) { const [x, y] = G.cellCenter(g, k); const q = Math.abs((x - ctx.ignXY[0]) * px + (y - ctx.ignXY[1]) * py); if (q > half) half = q; }
@@ -993,7 +1019,7 @@
     // maxVehiclesPerLine zulässt bzw. als verfügbar sind. Die App darf dann KEINE durchgehende
     // Abdeckung behaupten: die Lücke wird je Linie mit Zahlen gemeldet (Deckel und Fahrzeugmangel
     // getrennt), zusätzlich als Alarmzeile, wenn sie größer als ein Abschnitt ist.
-    for (const l of allLines) {
+    for (const l of einsatz) { // ungültige gesperrte Linien haben ihre eigene Warnung
       const anLinie = veh.filter((x) => x.lineId === l.id && x.taskKind === "Riegel");
       // 0.9.3 Punkt B: Nachrücker treffen NACH der „möglich“-Front an der Linie ein. Sie stehen zwar
       // auf der Linie, decken aber zum maßgeblichen Zeitpunkt nichts ab und werden deshalb in der
@@ -1024,10 +1050,10 @@
       if (stage) break;
       if (!needRoad && !(osm && osm.drivable)) break;
       stageNoRoad = !needRoad;
-      const e = result.earliest, step = 1; // Wege sind 1 Zelle breit: jede Zelle prüfen
+      const step = 1; // Wege sind 1 Zelle breit: jede Zelle prüfen
       for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
         const k = j * g.nx + i;
-        if (!safeCell(ctx, e, k) || ctx.dist1h[k] < 300) continue;
+        if (!safeCell(ctx, k) || ctx.dist1h[k] < 300) continue;
         const drv = osm && osm.drivable ? osm.drivable[k] : 0;
         if (needRoad && osm && osm.drivable && !drv) continue;
         const [x, y] = G.cellCenter(g, k);
@@ -1067,7 +1093,7 @@
     let stageInfo = null;
     if (stage && staged.length) {
       const [lat, lon] = G.cellLatLng(g, stage.k);
-      const where = `Rückwärtiger Bereitstellungsraum gegen die Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[stage.k])} m vom 1-h-Bereich${isFinite(result.earliest[stage.k]) ? `, frühestens erreicht in ${fmtMin(result.earliest[stage.k])}` : ", im Horizont nicht erreicht"}.${stageNoRoad ? " Kein befahrbarer Weg in den OSM-Daten: Zufahrt vor Ort prüfen." : ""}`;
+      const where = `Rückwärtiger Bereitstellungsraum gegen die Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[stage.k])} m vom 1-h-Bereich${isFinite(ctx.eNah[stage.k]) ? `, Feuer dort oder direkt daneben frühestens in ${fmtMin(ctx.eNah[stage.k])}` : ", im Horizont nicht erreicht"}.${stageNoRoad ? " Kein befahrbarer Weg in den OSM-Daten: Zufahrt vor Ort prüfen." : ""}`;
       stageInfo = { lat, lon, reason: where, vehicleIds: staged.map((s) => s.v.id) };
       for (const s of staged) {
         const anf = disp(rdyAt(s.v, lat, lon, S.setupMin));
@@ -1075,7 +1101,7 @@
           id: `fz:${s.v.id}`, type: "fahrzeug", vehicleId: s.v.id, vehicle: s.v, task: `Bereitstellung: ${s.role}`, taskKind: "Bereitstellung", role: s.role,
           lat, lon, water: [], waterInfo: s.role === "Reserve" ? waterText(s.v, nearestWater(osm?.waterPoints, lat, lon, 3), P) : "",
           reason: `${s.why} ${where} Bereitschaft: ${anf.text}.`, stage: true, anfahrt: anf, pflicht: !!s.pflicht,
-          arrivalMin: result.earliest[stage.k], distTo1hM: ctx.dist1h[stage.k], source: "Modellprognose + Fahrzeugliste",
+          arrivalMin: ctx.eNah[stage.k], distTo1hM: ctx.dist1h[stage.k], source: "Modellprognose + Fahrzeugliste",
         });
       }
     } else if (staged.length) {
@@ -1088,7 +1114,18 @@
     const unassigned = avail.filter((v) => !planned.has(v.id) && !notNeeded.includes(v));
     if (unassigned.length) notes.push(`Nicht eingeplant (kein Löschwasser bzw. Ausstattung offen, für Vegetationsbrand nicht vorgesehen): ${unassigned.map((v) => v.bezeichnung || v.typ).join(", ")}.`);
     if (!supp.length) notes.push(vehicles.some((v) => hasWater(v, P)) ? "Keine einplanbaren Löschfahrzeuge mit Wasser (Koordinate, Verfügbarkeit oder Anfahrtsgrenze prüfen)." : "Keine verfügbaren Löschfahrzeuge mit Wasser in der Fahrzeugliste.");
+    // Behaltene Fahrzeuge (0.9.13, siehe oben): jetzt, weil erst hier alle Linien und ihre Nummern feststehen
     const lockedVeh = [...locked.values()].filter((s) => s.type === "fahrzeug");
+    for (const s of lockedVeh) {
+      if (s.lineId && s.task) { // „R2“ kann nach einer neuen Rechnung eine andere Linie sein
+        const l = allLines.find((q) => q.id === s.lineId);
+        s.task = s.task.replace(/^(Riegel [^,]+|frühere Riegelstellung)/, l ? `Riegel ${lineName(allLines, l)}` : "frühere Riegelstellung");
+      }
+      const r = s.vehicle ? rdyAt(s.vehicle, s.lat, s.lon, s.taskKind === "Objektschutz" ? S.objectSetupMin : S.setupMin) : null;
+      s.check = checkPosition(g, result, ctx, P, s.lat, s.lon, r && r.ok ? r.ready : undefined);
+      s.arrivalMin = s.check.arrivalMin; s.distTo1hM = s.check.distTo1hM;
+    }
+    alerts.unshift(...keptAlerts({ lines: allLines, vehicles: lockedVeh }));
     notes.push(...gs.notes);
     alerts.push(...gs.alerts);
     return {
@@ -1177,23 +1214,80 @@
     return { assignments, notes, alerts };
   }
 
+  /**
+   * Behaltene (gesperrte oder von Hand angepasste) Riegellinie gegen die AKTUELLE Prognose prüfen (0.9.13).
+   * Regel wie bei den Vorschlägen (lineCellsOk zum Zeitpunkt Bereitschaft + Mindest-Wirkzeit), Zahlen und
+   * Prüftext landen an der Linie. Die Rasterzellen werden aus der Geometrie neu gebildet: Das Raster folgt der
+   * Brandfläche, alte Zellnummern gelten nach einer neuen Prognose nicht unbedingt noch.
+   */
+  function recheckLine(g, ctx, P, l) {
+    const lead = P.suggestions.lineMinLeadMin || 0, c = contextFor(g, ctx, P, l), ready = c.readyMin;
+    l.xy = l.latlngs.map(([la, lo]) => g.proj.toXY(la, lo));
+    const cells = [];
+    G.rasterLine(g, l.xy, (i) => { if (cells[cells.length - 1] !== i) cells.push(i); });
+    l.cells = cells;
+    const innen = cells.length > 0 && l.xy.every(([x, y]) => G.cellOf(g, x, y) >= 0);
+    const r = innen ? lineCellsOk(c, P, cells)
+      : { ok: false, minClearanceM: 0, minArrivalMin: 0, reason: "Linie verlässt das Rechengebiet." };
+    l.minArrivalMin = r.minArrivalMin; l.clearanceM = r.minClearanceM; l.readyMin = ready; l.leadMin = r.minArrivalMin - ready;
+    l.earliestMin = innen ? cells.reduce((m, i) => Math.min(m, ctx.eNah[i]), Infinity) : 0;
+    const ankunft = !innen ? "" : isFinite(r.minArrivalMin)
+      ? `„Möglich“-Front an der Linie oder direkt daneben frühestens in ${fmtMin(r.minArrivalMin)}, ${r.minArrivalMin >= ready ? `${fmtMin(l.leadMin)} nach` : "VOR"} der Einsatzbereitschaft (${Math.round(ready)} min, gefordert mind. ${lead} min danach).`
+      : "Die „möglich“-Front erreicht die Linie im Prognosezeitraum nicht: prüfen, ob die Linie noch gebraucht wird.";
+    l.check = { ok: r.ok, text: [r.reason, ankunft, r.ok && isFinite(r.minArrivalMin) ? "Bedingungen erfüllt." : ""].filter(Boolean).join(" ") };
+    return l.check;
+  }
+
+  /**
+   * Warnzeilen zu behaltenen Elementen, die mit der aktuellen Prognose die Regeln nicht mehr erfüllen (0.9.13).
+   * Die App bildet sie bei jedem Zeichnen neu, sonst bliebe die Warnung nach dem Verschieben stehen. Fahrzeuge am
+   * selben Ort (verschobener Bereitstellungsraum) ergeben EINE Zeile mit den Zahlen des zuletzt bereiten Fahrzeugs.
+   */
+  const KEPT_ALERT = /^ACHTUNG (Standort|Linie) – /;
+  function keptAlerts(sug) {
+    const orte = new Map();
+    for (const v of sug.vehicles) {
+      if (!v.check || v.check.ok) continue;
+      const k = `${v.lat.toFixed(5)},${v.lon.toFixed(5)}`;
+      if (!orte.has(k)) orte.set(k, []);
+      orte.get(k).push(v);
+    }
+    const name = (v) => (v.vehicle && (v.vehicle.bezeichnung || v.vehicle.typ)) || v.vehicleId;
+    const zeilen = [...orte.values()].map((l) => {
+      const v = l.reduce((a, b) => ((b.check.needMin || 0) > (a.check.needMin || 0) ? b : a));
+      const wer = l.length === 1 ? `${name(v)}, ${v.task || "von Hand gesetzt"}` : `${l.length} Fahrzeuge am selben Ort (${l.slice(0, 4).map(name).join(", ")}${l.length > 4 ? ` und ${l.length - 4} weitere` : ""})`;
+      return `ACHTUNG Standort – ${wer}: mit der aktuellen Prognose nicht sicher. ${v.check.text}`;
+    });
+    for (const l of sug.lines) if (l.check && !l.check.ok) zeilen.push(`ACHTUNG Linie – ${lineName(sug.lines, l)} erfüllt mit der aktuellen Prognose die Bedingungen nicht mehr und bekommt keine Fahrzeuge zugeteilt. ${l.check.text}`);
+    return zeilen;
+  }
+
   function lineName(lines, l) { const q = lines.indexOf(l); return q >= 0 ? `R${q + 1}` : "Linie"; }
 
-  /** Prüft einen manuell verschobenen Standort gegen Prognose und Sicherheitsannahmen. */
+  /**
+   * Prüft einen manuell verschobenen Standort gegen Prognose und Sicherheitsannahmen – dieselbe Regel wie
+   * safeCell(): Feuer in einer Nachbarzelle zählt als Feuer am Standort (0.9.13).
+   * frontMin = „möglich“-Front, arrivalMin = frühester einzelner Lauf, beide am Standort oder direkt daneben.
+   */
   function checkPosition(g, result, ctx, P, lat, lon, readyMin) {
     const [x, y] = g.proj.toXY(lat, lon);
     const k = G.cellOf(g, x, y);
     if (k < 0) return { ok: false, text: "Außerhalb des Rechengebiets." };
-    const e = result.earliest[k];
+    const e = localMin(g, result.earliest, k, 1);
     const S = P.suggestions;
-    const tP = (ctx.tP || possibleTimes(result, P))[k];
+    const tP = localMin(g, ctx.tP || possibleTimes(result, P), k, 1);
     const ready = readyMin ?? ctx.readyMin ?? (S.anfahrtMin + S.setupMin);
     const need = ready + S.vehicleSafetyMin;
     const okT = tP >= need && e > ready;
     const okD = ctx.dist1h[k] >= S.vehicleMinDistM;
     return {
-      ok: okT && okD, arrivalMin: e, distTo1hM: ctx.dist1h[k],
-      text: `${okT ? "" : `„Möglich“-Front frühestens in ${fmtMin(tP)}, einzelner Lauf ${fmtMin(e)} (gefordert: „möglich“ ≥ ${Math.round(need)} min = Bereitschaft ${Math.round(ready)} + ${S.vehicleSafetyMin} min Puffer, kein Lauf vor ${Math.round(ready)} min). `}${okD ? "" : `Nur ${Math.round(ctx.dist1h[k])} m vom 1-h-Bereich (Annahme Mindestabstand ${S.vehicleMinDistM} m). `}${okT && okD ? "Sicherheitsannahmen erfüllt." : ""}`,
+      ok: okT && okD, frontMin: tP, arrivalMin: e, distTo1hM: ctx.dist1h[k], readyMin: ready, needMin: need,
+      text: [
+        okT && okD ? `Sicherheitsannahmen erfüllt: „möglich“-Front am Standort oder direkt daneben ${isFinite(tP) ? `frühestens in ${fmtMin(tP)}` : "nicht im Prognosezeitraum"}.` : "",
+        tP < need ? `„Möglich“-Front am Standort oder direkt daneben schon nach ${fmtMin(tP)}, gefordert frühestens nach ${fmtMin(need)} (Bereitschaft ${Math.round(ready)} min + ${S.vehicleSafetyMin} min Puffer).` : "",
+        e > ready ? "" : `Ein einzelner Lauf ist schon nach ${fmtMin(e)} dort, vor der Bereitschaft (${Math.round(ready)} min).`,
+        okD ? "" : `Nur ${Math.round(ctx.dist1h[k])} m vom 1-h-Bereich (Annahme Mindestabstand ${S.vehicleMinDistM} m).`,
+      ].filter(Boolean).join(" "),
     };
   }
 
@@ -1213,7 +1307,7 @@
     return { added, removed, changed };
   }
 
-  const Suggest = { compute, checkPosition, context, diff, fmtMin, KIND_LABEL, distanceTo, hasWater, possibleTimes, threatenedObjects, grundschutz, pflichtSet, lineCellOk, lineCellsOk };
+  const Suggest = { compute, checkPosition, context, diff, fmtMin, KIND_LABEL, distanceTo, hasWater, possibleTimes, threatenedObjects, grundschutz, pflichtSet, lineCellOk, lineCellsOk, contextFor, recheckLine, keptAlerts, KEPT_ALERT };
   root.Suggest = Suggest;
   if (typeof module !== "undefined" && module.exports) module.exports = Suggest;
 })(typeof globalThis !== "undefined" ? globalThis : this);

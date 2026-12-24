@@ -1002,10 +1002,12 @@ test("0.4.2: Grundschutz nie im Bereitstellungsraum, wasserführende Fahrzeuge n
     assert.ok(v && !v.stage, `${id}: Einsatzaufgabe statt Reserve (${v ? v.task : "fehlt"})`);
   }
   // Sicherheitsprüfung unverändert: jedes eingesetzte Fahrzeug erfüllt Puffer und Mindestabstand
+  // (0.9.13: auch gegen Feuer in einer Nachbarzelle)
+  const tNah = Grid.nearMin(g, res.tPossible), eNah = Grid.nearMin(g, res.earliest);
   for (const v of s.vehicles.filter((x) => !x.stage)) {
     const k = Grid.cellOf(g, ...g.proj.toXY(v.lat, v.lon));
-    assert.ok(res.tPossible[k] >= v.readyMin + P.suggestions.vehicleSafetyMin - 1e-9, `${v.vehicleId}: Puffer`);
-    assert.ok(res.earliest[k] > v.readyMin, `${v.vehicleId}: kein Lauf vor der Bereitschaft`);
+    assert.ok(tNah[k] >= v.readyMin + P.suggestions.vehicleSafetyMin - 1e-9, `${v.vehicleId}: Puffer`);
+    assert.ok(eNah[k] > v.readyMin, `${v.vehicleId}: kein Lauf vor der Bereitschaft`);
     assert.ok(v.distTo1hM >= P.suggestions.vehicleMinDistM, `${v.vehicleId}: Mindestabstand 1-h-Bereich`);
   }
   // Keine Riegel-/Verstärkungsstellung für ein zu spätes Fahrzeug
@@ -1051,7 +1053,7 @@ test("Version einheitlich (params.js, index.html-Loader, package.json) und alle 
   // kommt aus seinem src (Cache-Busting) und steht zusätzlich sichtbar in der Kopfzeile.
   const v = html.match(/<script src="loader\.js\?v=([^"]+)"><\/script>/)[1];
   const vKopf = html.match(/id="hdr-version">Version ([^<]+)</)[1].trim();
-  assert.equal(P.version, "0.9.12-prototyp");
+  assert.equal(P.version, "0.9.13-prototyp");
   assert.equal(v, P.version); assert.equal(vKopf, P.version); assert.equal(pkg.version, P.version);
   assert.match(html, /TESTVERSION – nicht für den Einsatz/);
   const man = JSON.parse(html.match(/<script type="application\/json" id="wb-manifest">([\s\S]*?)<\/script>/)[1]);

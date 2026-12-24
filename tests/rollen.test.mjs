@@ -295,10 +295,11 @@ test("Mehr Fahrzeuge an der Front als im Bereitstellungsraum (Anlass der Festleg
 test("Sicherheitsprüfung unverändert streng: jeder Standort erfüllt Puffer und Mindestabstand", async () => {
   const sc = await scenario();
   const S = P.suggestions;
+  const tNah = Grid.nearMin(sc.g, sc.result.tPossible), eNah = Grid.nearMin(sc.g, sc.result.earliest); // 0.9.13: Nachbarzellen zählen mit
   for (const v of sc.sug.vehicles.filter((x) => !x.stage)) {
     const k = Grid.cellOf(sc.g, ...sc.g.proj.toXY(v.lat, v.lon));
-    assert.ok(sc.result.tPossible[k] >= v.readyMin + S.vehicleSafetyMin - 1e-9, `${v.vehicleId}: Puffer`);
-    assert.ok(sc.result.earliest[k] > v.readyMin, `${v.vehicleId}: kein Lauf vor der Bereitschaft`);
+    assert.ok(tNah[k] >= v.readyMin + S.vehicleSafetyMin - 1e-9, `${v.vehicleId}: Puffer`);
+    assert.ok(eNah[k] > v.readyMin, `${v.vehicleId}: kein Lauf vor der Bereitschaft`);
     assert.ok(v.distTo1hM >= S.vehicleMinDistM, `${v.vehicleId}: Mindestabstand 1-h-Bereich`);
   }
   // Linien liegen zum Prüfzeitpunkt vollständig außerhalb der „möglich“-Zone

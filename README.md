@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.12-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.13-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -74,6 +74,36 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON.
 13. **Drucken / PDF** (Reiter „Protokoll“, auch Strg+P): Blatt 1 zeigt den eingestellten Kartenausschnitt mit Legende, dahinter folgt eine Einsatzübersicht mit Uhrzeiten, danach alle Abschnitte. Vorher die Karte so einstellen, wie sie gedruckt werden soll.
+
+## Änderungen in Version 0.9.13
+
+Auftrag vom **24.12.2026** (Fahrzeugstandorte auf Straßen korrigieren). Messwerte und Annahmen:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.13“.
+
+**Standorte auf Straßen werden gegen das Feuer daneben geprüft**
+
+- **Fehler bis 0.9.12:** Die App las beim Vorschlagen nur die eigene Rasterzelle. Befestigte Straßen brennen im Modell nicht und
+  galten deshalb immer als sicher, auch mit Feuer direkt daneben.
+- **Jetzt** zählt Feuer in einer Nachbarzelle (25 m) als Feuer am Standort. Das gilt für Vorschläge, Bereitstellungsraum,
+  Ankunftszeit an Linien, gezogene Fahrzeuge und Becken, wie seit 0.9.12 für Fluchtwege.
+- 64 Testlagen: Fahrzeuge mit zu frühem Feuer nebenan **16 → 0**, zu früh gefährdeter Bereitstellungsraum **16 → 0**.
+- **Folge:** Wo es keinen sicheren Platz gibt, bleibt die Stelle leer. In den Testlagen haben 350 statt 358 Fahrzeuge eine Aufgabe.
+
+**Neue Prognose, neue Prüfung**
+
+- **Fehler bis 0.9.12:** Gesperrte, verschobene und von Hand gesetzte Fahrzeuge sowie gesperrte Linien behielten nach einer neuen
+  Prognose ihr altes Prüfergebnis. Drehte der Wind, stand dort weiter „Sicherheitsannahmen erfüllt“.
+- **Jetzt** werden sie bei jeder Rechnung neu geprüft. Ist ein Standort nicht mehr sicher, steht das als „ACHTUNG“ über den
+  Vorschlägen, an der Fahrzeugkarte, am Kartenmarker, im Hover-Fenster, im Protokoll und im GeoJSON.
+- **Verschoben oder entfernt wird nichts**, das entscheidet die Einsatzleitung. Eine ungültig gewordene gesperrte Linie bekommt
+  aber keine Fahrzeuge mehr zugeteilt.
+- Ohne Prognose steht an von Hand gesetzten Fahrzeugen „nicht geprüft“.
+
+**Dabei gefundene Fehler, behoben**
+
+- Ein von Hand gesetztes Fahrzeug blieb nach dem Weiterziehen oder Entfernen am alten Ort in den Vorschlägen stehen.
+- Aufgaben nannten nach einer Neuberechnung unter Umständen die falsche Linie („R2“) oder eine interne Kennung.
+- Zog man eine Linie über ein Fahrzeug zurecht, blieben Ankunftszeit und Vorlauf der alten Lage stehen.
 
 ## Änderungen in Version 0.9.12
 
@@ -1049,6 +1079,7 @@ zeichnet – A durchgezogen, B gestrichelt, also **ohne Farbe unterscheidbar**.
   (`Suggest.checkPosition`): Front („möglich“) am Standort, frühester einzelner Lauf, Einsatzbereitschaft des
   Fahrzeugs, Mindestabstand zum 1-h-Bereich. Die Warnung nennt die Zahlen („Front erreicht die Position nach X min,
   Einsatzbereitschaft erst nach Y min“). **Platzieren bleibt immer erlaubt**, die Warnung geht ins Protokoll.
+  Seit 0.9.13 zählt Feuer in einer Nachbarzelle (25 m) mit, und die Prüfung läuft nach **jeder neuen Prognose** erneut.
 * **Zuordnung zur Riegellinie** innerhalb von 150 m (Annahme). Die Linie wird höchstens 300 m je Ende verlängert oder
   höchstens 60 m quer verschoben – und **nur**, wenn jede Rasterzelle der geänderten Linie das Kriterium aus
   `js/suggest.js` (`Suggest.lineCellsOk`, dieselbe Funktion wie in `evalCells`) weiter erfüllt. Ist keine Stufe
@@ -1306,6 +1337,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt, Leaflet 1.9.4 lokal unter `vendor
 - **Trockenheit / Vorgeschichte** (0.9.0): Punktwetter eines Modellgitterpunkts, kein Bodenwassermodell, keine Schneedecke, keine Überwinterung des DC, keine flächige Differenzierung. **Der DC-Startwert verschiebt das Ergebnis nach 60 Tagen noch um 121 Punkte.** Das FWI-System ist für kanadische Nadelwälder kalibriert und für deutsche Mischwälder nicht validiert; die Trockenheitsampel ist **keine amtliche Waldbrandgefahrenstufe** (DWD-WBI nicht angebunden). Regenbenetzung, Lebendfeuchte und alle Kopplungsgrenzen sind Annahmen.
 - **Wind**: 10-m-Wind × Reduktionsfaktor (offen 0,4, Wald 0,2; Annahme). Wetter stündlich, an der Quellzelle zum Ankunftszeitpunkt.
 - **Projektion**: lokale äquidistante Näherung statt EPSG:25832 (Fehler im 10-km-Gebiet < 0,1 %).
+- **Fahrzeugstandorte** (0.9.13): Feuer am Standort oder in einer Nachbarzelle (25 m) zählt. Hitze, Rauch und Flugfeuer aus größerer Entfernung sind nicht erfasst.
 - **Raster** 25 m, Gebiet 10 × 10 km um den Brandschwerpunkt. Wege schmaler als eine Zelle werden nicht als Barriere gerechnet (konservativ), Straßen ab „residential“ und Flüsse schon (optimistisch).
 - **Ensemble**: 24 Läufe, Windrichtung ±25°, Windstärke ×0,75–1,35, Tote-Brennstoff-Feuchte ±2 %-Punkte, gleichverteilt; „wahrscheinlich“ ≥ 50 %, „möglich“ ≥ 10 % der Läufe.
 - **Vorschläge**: Riegel nur, wenn zum Prüfzeitpunkt (früheste Bereitschaft eines Löschfahrzeugs + Mindest-Wirkzeit 30 min; bis 0.3.0 pauschal 30 + 45 + 30 = 105 min) vollständig außerhalb der „möglich“-Zone (≥ 50 m Abstand), quer (≥ 45°) und vor der Front; Bewertung heuristisch (Barrieretyp, Vorlauf, Länge, Schutzwirkung, Lage, Abdeckung der Frontbreite). Fahrzeugstandorte: „möglich“-Front frühestens 60 min nach Bereitschaft, kein Lauf vor der Bereitschaft, ≥ 100 m vom 1-h-Bereich. Anfahrt anderer Kommunen ist eine **entfernungsbasierte Schätzung** (kein Routing), keine Rückzugswege.

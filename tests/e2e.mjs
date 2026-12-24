@@ -4008,6 +4008,115 @@ try {
   check("0.9.2 Sicherheitsbefunde", false, e.message);
 }
 
+// ------------------------------------------------------------------ Version 0.9.13: Standorte neben dem Feuer, Nachprüfung
+// Synthetische Lage (hillOsm). Prognose B (Wind dreht) wird zuerst gerechnet, damit für Lage A ein Standort
+// gewählt werden kann, der dort die Regel erfüllt und nach der Drehung nicht mehr.
+try {
+  const { hillOsm } = await import("./synth-osm.mjs");
+  const pg = await newPage();
+  await ack(pg);
+  await pg.evaluate(() => window.__wb.demReady());
+  const la0 = 50.8045, lo0 = 7.3405;
+  await pg.evaluate((p) => window.__wb.setPolygon(p), Array.from({ length: 12 }, (_, k) => [la0 + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo0 + (60 / (111195 * Math.cos((la0 * Math.PI) / 180))) * Math.sin((k / 6) * Math.PI)]));
+  await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), hillOsm(la0, lo0));
+  await pg.click("#btn-wx-sample");
+  const lauf = async (dir, kmh, ueberPfeil) => {
+    const alt = await pg.evaluate(() => window.__wb.state.run?.finishedAt);
+    await pg.evaluate(([d, w, pfeil]) => {
+      for (const [k, v] of [["windKmh", w], ["windDirDeg", d], ["tempC", 28], ["rh", 28]]) {
+        const f = document.querySelector(`#ov-${k}`); f.value = String(v); f.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      if (pfeil) window.__wb.recalc().trigger(); else window.__wb.run();
+    }, [dir, kmh, ueberPfeil]);
+    await pg.waitForFunction((a) => { const s = window.__wb.state; return s.run && s.run.finishedAt !== a && s.sug && s.sa; }, alt, { timeout: 60000 });
+    await pg.waitForTimeout(500);
+  };
+  await lauf(300, 35);
+  const zuB = await pg.evaluate(() => { const r = window.__wb.state.run; return Array.from(Grid.nearMin(r.grid, r.result.tPossible), (v) => (isFinite(v) ? v : -1)); });
+  await lauf(225, 18);
+
+  const nebenan = await pg.evaluate(() => {
+    const S = window.__wb.state, g = S.run.grid, P = window.PARAMS.suggestions;
+    const t = Grid.nearMin(g, S.run.result.tPossible);
+    const zuFrueh = S.sug.vehicles.filter((v) => t[Grid.cellOf(g, ...g.proj.toXY(v.lat, v.lon))] < (v.stage ? S.sug.lineInfo.readyMin : v.readyMin) + P.vehicleSafetyMin - 1e-3);
+    return { n: S.sug.vehicles.length, zuFrueh: zuFrueh.map((v) => v.task) };
+  });
+  check("0.9.13: Kein vorgeschlagener Standort mit zu frühem Feuer in der Nachbarzelle", nebenan.n > 0 && nebenan.zuFrueh.length === 0, `${nebenan.n} Fahrzeuge, ${nebenan.zuFrueh.length} zu früh`);
+
+  // Linie und Fahrzeug sperren, ein Fahrzeug von Hand setzen
+  const vorher = await pg.evaluate((zu) => {
+    const S = window.__wb.state, g = S.run.grid, P = window.PARAMS, zelle = (v) => Grid.cellOf(g, ...g.proj.toXY(v.lat, v.lon));
+    const sperren = (id) => document.querySelector(`#suggestions [data-id="${id}"] button[data-act="lock"]`).click();
+    const l = S.sug.lines[0]; sperren(l.id);
+    const v = S.sug.vehicles.find((q) => !q.stage && zu[zelle(q)] >= 0 && zu[zelle(q)] < q.readyMin + 55); if (v) sperren(v.id);
+    let ziel = null;
+    for (let k = 0; k < zu.length && !ziel; k++) if (zu[k] > 40 && zu[k] < 70) { const [la, lo] = Grid.cellLatLng(g, k); if (Suggest.checkPosition(g, S.run.result, S.sugCtx, P, la, lo, 45).ok) ziel = [la, lo]; }
+    const frei = S.vehicles.find((q) => q.kommune === "Neunkirchen-Seelscheid" && q.tank_l && (!v || q.id !== v.vehicleId));
+    if (ziel) S.manual.drop({ id: frei.id, label: frei.bezeichnung || frei.typ, vehicle: frei }, ziel[0], ziel[1], {});
+    const r = S.manual.store.get(frei.id);
+    return { linie: l.id, front: l.minArrivalMin, fz: v && v.id, hand: frei.id, warn: r && r.warn, kurz: r && r.checkShort };
+  }, zuB);
+  check("0.9.13: Ausgangslage – Linie und Fahrzeug gesperrt, von Hand gesetztes Fahrzeug erfüllt die Sicherheitsannahmen",
+    !!vorher.fz && vorher.warn === null && /Sicherheitsannahmen erfüllt/.test(vorher.kurz || ""), JSON.stringify(vorher));
+
+  await lauf(300, 35, true); // über den Windpfeil: Sperren bleiben
+  const nach = await pg.evaluate((a) => {
+    const S = window.__wb.state, g = S.run.grid, P = window.PARAMS, t = Grid.nearMin(g, S.run.result.tPossible);
+    const l = S.sug.lines.find((q) => q.id === a.linie), cells = [];
+    if (l) Grid.rasterLine(g, l.latlngs.map(([x, y]) => g.proj.toXY(x, y)), (i) => cells.push(i));
+    const r = S.manual.store.get(a.hand), box = document.querySelector("#suggestions");
+    const karte = (id) => (box.querySelector(`[data-id="${id}"]`) || { textContent: "" }).textContent.replace(/\s+/g, " ");
+    const proto = Protocol.all().filter((e) => /^vorschlaege/.test(e.typ)).pop().daten;
+    return {
+      frontApp: l && l.minArrivalMin, frontIst: Math.min(...cells.map((k) => t[k])),
+      fz: S.sug.vehicles.filter((v) => v.locked).map((v) => ({ id: v.id, sagt: v.check && v.check.ok, ist: Suggest.checkPosition(g, S.run.result, S.sugCtx, P, v.lat, v.lon, v.check ? v.check.readyMin : 45).ok, feuer: Math.round(t[Grid.cellOf(g, ...g.proj.toXY(v.lat, v.lon))]) })),
+      warn: r.warn, kurz: r.checkShort, markerWarn: document.querySelectorAll("#map .veh-marker.manual.warn").length,
+      zeilen: S.sug.alerts.filter((x) => /^ACHTUNG Standort/.test(x)).length, oben: [...box.querySelectorAll(".alert-msg")].filter((e) => /mit der aktuellen Prognose nicht sicher/.test(e.textContent)).length,
+      karteFz: karte(a.fz), karteLinie: karte(a.linie), liste: document.querySelector("#manual-list").textContent,
+      protoFz: proto.fahrzeuge.find((v) => v.id === a.fz), protoLinie: proto.linien.find((v) => v.id === a.linie),
+    };
+  }, vorher);
+  check("0.9.13: Wind dreht – gesperrtes Fahrzeug wird neu geprüft, Karte und Warnzeile sagen „nicht sicher“",
+    nach.fz.length >= 2 && nach.fz.every((v) => v.sagt === v.ist) && nach.fz.some((v) => v.id === vorher.fz && !v.sagt) && nach.zeilen >= 2 && nach.oben === nach.zeilen
+    && /Standort mit der aktuellen Prognose geprüft:.*schon nach/.test(nach.karteFz), JSON.stringify(nach.fz));
+  check("0.9.13: Wind dreht – von Hand gesetztes Fahrzeug verliert „Sicherheitsannahmen erfüllt“ (Liste und Kartenmarker)",
+    !!nach.warn && /^Front nach/.test(nach.kurz) && nach.markerWarn === 1 && !/Sicherheitsannahmen erfüllt/.test(nach.liste), nach.kurz);
+  check("0.9.13: Wind dreht – gesperrte Linie nennt die Ankunftszeit der aktuellen Prognose",
+    Math.abs(nach.frontApp - nach.frontIst) < 0.01 && Math.abs(nach.frontApp - vorher.front) > 1 && /Linie mit der aktuellen Prognose geprüft:/.test(nach.karteLinie),
+    `vorher ${Math.round(vorher.front)} min, jetzt ${Math.round(nach.frontApp)} min, nachgerechnet ${Math.round(nach.frontIst)} min`);
+  check("0.9.13: Prüfergebnis steht im Protokoll", nach.protoFz && nach.protoFz.pruefung_erfuellt === false && !!nach.protoFz.pruefung && nach.protoLinie && typeof nach.protoLinie.pruefung_erfuellt === "boolean");
+
+  // Weiterziehen, Rückgängig, Entfernen: Vorschlagsliste und Warnzeilen ziehen mit
+  const zug = await pg.evaluate(async (a) => {
+    const S = window.__wb.state, g = S.run.grid, P = window.PARAMS, warte = () => new Promise((r) => setTimeout(r, 150));
+    const stand = () => { const v = S.sug.vehicles.find((q) => q.id === `fahrzeug:${a.hand}`), r = S.manual.store.get(a.hand); return { ort: v ? [v.lat, v.lon] : null, liste: r ? [r.lat, r.lon] : null, ok: v ? v.check.ok : null, zeilen: S.sug.alerts.filter((x) => /^ACHTUNG Standort/.test(x)).length }; };
+    const klick = async (act) => { document.querySelector(`#manual-list [data-man-act="${act}"]`).click(); await warte(); };
+    let ziel = null;
+    for (let k = 0; k < g.nx * g.ny && !ziel; k += 7) { const [la, lo] = Grid.cellLatLng(g, k); if (S.sugCtx.dist1h[k] < 1500 && Suggest.checkPosition(g, S.run.result, S.sugCtx, P, la, lo, 90).ok) ziel = [la, lo]; }
+    const r = S.manual.store.get(a.hand), o = { start: stand() };
+    S.manual.drop({ id: r.id, label: r.label, vehicle: r.vehicle }, ziel[0], ziel[1], { from: "karte" }); await warte(); o.weiter = stand();
+    await klick("undo"); o.zurueck = stand();
+    await klick("remove"); o.weg = stand();
+    return o;
+  }, vorher);
+  const gleich = (s) => JSON.stringify(s.ort) === JSON.stringify(s.liste);
+  check("0.9.13: Von Hand gesetztes Fahrzeug weiterziehen, Rückgängig, Entfernen – Vorschlag und Warnzeile ziehen mit",
+    zug.start.ok === false && zug.weiter.ok === true && gleich(zug.weiter) && zug.weiter.zeilen === zug.start.zeilen - 1
+    && zug.zurueck.ok === false && gleich(zug.zurueck) && zug.zurueck.zeilen === zug.start.zeilen && zug.weg.ort === null && zug.weg.zeilen === zug.start.zeilen - 1, JSON.stringify(zug));
+
+  // Ohne Prognose keine Entwarnung
+  const ohne = await pg.evaluate(async (a) => {
+    const S = window.__wb.state, v = S.vehicles.find((q) => q.id === a.hand), k = S.sugCtx.dist1h.findIndex((d) => d > 1400), [la, lo] = Grid.cellLatLng(S.run.grid, k);
+    S.manual.drop({ id: v.id, label: v.bezeichnung || v.typ, vehicle: v }, la, lo, {});
+    document.querySelector("#btn-clear").click(); await new Promise((r) => setTimeout(r, 200));
+    return S.manual.store.get(a.hand).checkShort;
+  }, vorher);
+  check("0.9.13: Nach „Fläche löschen“ steht „nicht geprüft“ statt einer alten Entwarnung", /nicht geprüft/.test(ohne || ""), ohne);
+  await pg.context().close();
+} catch (e) {
+  check("Testablauf 0.9.13 Standorte und Nachprüfung", false, e.message);
+}
+
 // Die CSP-Meldungen stammen aus der GEWOLLTEN Gegenprobe in Abschnitt 0.9.3 (C): ein nicht
 // erlaubter Host muss blockiert werden, und genau das meldet der Browser in der Konsole.
 const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR|Content Security Policy|Refused to connect/.test(t));

@@ -175,7 +175,32 @@
     return Int32Array.from(cells);
   }
 
-  const Grid = { makeProjection, makeGrid, terrain, cellCenter, cellLatLng, cellOf, fillSegments, ringToSegs, rasterLine, polygonCells };
+  /**
+   * Feuer am Ort oder direkt daneben: kleinster Wert je Zelle aus ihr selbst und den acht Nachbarzellen (25 m).
+   * Für Ankunftszeiten (min). Befestigte Straßen brennen im Modell nicht und haben deshalb nie eine eigene
+   * Ankunftszeit; wer nur die eigene Zelle liest, hält eine Straße durch brennenden Wald für sicher.
+   * EINZIGE Stelle dieser Regel: Fluchtwege (js/safearea.js, 0.9.12), Fahrzeugstandorte, Bereitstellungsraum und
+   * Ankunft an Linien (js/suggest.js, 0.9.13), Ziehen (js/vehicle-drag.js), Becken (js/app.js). ANNAHME: 25 m.
+   */
+  function nearMin(g, arr) {
+    const { nx, ny } = g;
+    const zeile = new Float32Array(nx * ny), out = new Float32Array(nx * ny);
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      let v = arr[k];
+      if (i > 0 && arr[k - 1] < v) v = arr[k - 1];
+      if (i < nx - 1 && arr[k + 1] < v) v = arr[k + 1];
+      zeile[k] = v;
+    }
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      let v = zeile[k];
+      if (j > 0 && zeile[k - nx] < v) v = zeile[k - nx];
+      if (j < ny - 1 && zeile[k + nx] < v) v = zeile[k + nx];
+      out[k] = v;
+    }
+    return out;
+  }
+
+  const Grid = { makeProjection, makeGrid, terrain, cellCenter, cellLatLng, cellOf, fillSegments, ringToSegs, rasterLine, polygonCells, nearMin };
   root.Grid = Grid;
   if (typeof module !== "undefined" && module.exports) module.exports = Grid;
 })(typeof globalThis !== "undefined" ? globalThis : this);

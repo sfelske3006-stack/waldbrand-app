@@ -1297,7 +1297,7 @@
       tankL: v.vehicle.tank_l || 0,
       kind: CONSUMER_KIND[v.taskKind],
       lineId: v.lineId || null,
-      lineLabel: v.lineId && lines.length ? `R${lines.findIndex((l) => l.id === v.lineId) + 1}` : null,
+      lineLabel: lines.some((l) => l.id === v.lineId) ? `R${lines.findIndex((l) => l.id === v.lineId) + 1}` : null, // nicht „R0“, wenn es die Linie nicht mehr gibt
       spaet: !!v.spaet,
     }));
   }
