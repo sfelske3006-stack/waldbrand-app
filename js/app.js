@@ -24,6 +24,12 @@
    * Nur die Voreinstellung: Ein von Hand gewählter Zustand ist gespeichert und geht vor. Gleiche Grenze in css/interaktion.css.
    */
   const KLEINER_SCHIRM = window.matchMedia("(max-width: 520px), (max-height: 520px)").matches;
+  /*
+   * 0.9.11: Tablet – das Windfeld startet eingeklappt, die Legende bleibt offen (Festlegung Auftraggeber 24.12.2026).
+   * Erkannt am Finger als Hauptzeiger. Zusätzlich jedes Fenster bis 1200 px Breite: Ein Windows-Tablet mit Maus oder Dock
+   * meldet keinen Finger, und bis dahin verdeckt das offene Feld nachweislich Werkzeugknöpfe (docs/assumptions.md).
+   */
+  const WIND_ZU = KLEINER_SCHIRM || window.matchMedia("(pointer: coarse), (max-width: 1200px)").matches;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtTime = (t) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const fmtHour = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -348,7 +354,7 @@
       L.DomEvent.disableClickPropagation(div);
       L.DomEvent.disableScrollPropagation(div);
       S.windCtl = InteraktionUI.windControl({
-        parent: div, P, openDefault: !KLEINER_SCHIRM,
+        parent: div, P, openDefault: !WIND_ZU,
         getBase: () => (S.run && S.run.hours && S.run.hours[0]) || firstWeatherHour(),
         onChange: (ov, meta) => {
           S.windOv = ov;

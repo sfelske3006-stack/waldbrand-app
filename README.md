@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.10-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.11-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -73,6 +73,19 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.11
+
+Festlegung des Auftraggebers vom **24.12.2026** („Auf Tablet einklappen“). Messwerte:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.11“.
+
+- **Das Windfeld startet auch auf dem Tablet eingeklappt**, die Legende bleibt dort offen. Bisher verdeckte das offene Feld
+  beim Start meist zwei Werkzeugknöpfe, zum Beispiel „Brandfläche zeichnen“ oder „Entnahmestelle setzen“.
+- Als Tablet gilt jedes Gerät mit Fingerbedienung und jedes Fenster bis 1200 px Breite. Damit starten auch **schmale
+  Fenster am PC** mit eingeklapptem Windfeld. Breitere Fenster mit Maus starten wie bisher ausgeklappt.
+- Eine eigene Wahl bleibt auf dem Gerät gespeichert und geht vor.
+- **Behoben:** Bei 768 × 1024 ragte das ausgeklappte Windfeld aus der Karte und ließ sich nicht mehr schließen. Der
+  Klappknopf bleibt jetzt überall stehen, wenn man im Feld rollt.
 
 ## Änderungen in Version 0.9.10
 

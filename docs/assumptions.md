@@ -2402,6 +2402,33 @@ und Bedienelemente, deren Mitte verdeckt ist (0.9.10 mit gesetztem manuellem Win
 
 - Im Querformat bleibt die Karte klein. Den meisten Platz nehmen Warnleiste (Pflichtanzeige) und Werkzeugknöpfe ein; diese
   lassen sich über „Werkzeuge“ einklappen.
-- **Tablet nicht geändert:** Bei 820 × 1180 verdeckt das ausgeklappte Windfeld beim Start die Knöpfe „Werkzeuge“ und
+- **Tablet in 0.9.10 nicht geändert (behoben in 0.9.11):** Bei 820 × 1180 verdeckt das ausgeklappte Windfeld beim Start die Knöpfe „Werkzeuge“ und
   „Entnahmestelle setzen“, bei 1180 × 820 „Brandfläche zeichnen“ und „Entnahmestelle setzen“.
 - Nicht auf echten Geräten geprüft. Eingeblendete Browserleisten verkleinern die Karte weiter.
+
+# Neu in 0.9.11: Windfeld auf dem Tablet
+
+- **[V] Das Windfeld startet auf dem Tablet eingeklappt** (Antwort „Auf Tablet einklappen“ vom 24.12.2026). Die Legende bleibt
+  offen, sie verdeckt dort keinen Knopf.
+
+„Tablet“ heißt: Finger als Hauptzeiger (`pointer: coarse`) oder Fenster bis 1200 px Breite `[A]`. Die Breite kommt dazu, weil ein
+Windows-Tablet mit Maus oder Dock keinen Finger meldet. Folge: Auch schmale Fenster am PC starten eingeklappt. Umsetzung:
+`WIND_ZU` in `js/app.js`.
+
+Messung in Chromium, Startansicht mit manuellem Wind, Legende offen, Raster 8 px:
+
+| Fenster | frei, Windfeld offen | frei, eingeklappt | verdeckt, offen (0.9.10) | verdeckt, eingeklappt |
+|---|---|---|---|---|
+| 768 × 1024 | 46 % | 50 % | Werkzeuge, Entnahmestelle, Klappknopf | nichts |
+| 800 × 1280 | 54 % | 62 % | Werkzeuge, Entnahmestelle | nichts |
+| 820 × 1180 | 53 % | 60 % | Werkzeuge, Entnahmestelle | nichts |
+| 1024 × 768 | 39 % | 47 % | Brandfläche zeichnen, Fläche löschen | nichts |
+| 1024 × 1366 | 63 % | 71 % | Werkzeuge, Auf Lage zoomen | nichts |
+| 1180 × 820 | 53 % | 60 % | Brandfläche zeichnen, Entnahmestelle | nichts |
+| 1280 × 800 | 56 % | 64 % | Zündpunkt + Radius | nichts |
+| 1366 × 1024 | 66 % | 75 % | nichts | nichts |
+
+- **PC mit Maus, 1280 × 800:** Startet wie bisher offen. Mit manuellem Wind verdeckt das Feld dort „Zündpunkt + Radius“. Bei
+  1440 × 900 und 1920 × 1080 ist nichts verdeckt.
+- Nicht auf echten Geräten geprüft.
+

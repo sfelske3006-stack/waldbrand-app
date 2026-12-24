@@ -85,7 +85,7 @@ const browser = await chromium.launch();
 const consoleErrors = [], blocked = new Set();
 // Neue Seite mit blockierten externen Diensten; optional DGM-Dateien als fehlend (404) simulieren
 async function newPage(opts = {}) {
-  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const c = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, hasTouch: !!opts.touch });
   const pg = await c.newPage();
   pg.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
   pg.on("pageerror", (e) => consoleErrors.push("PAGEERROR " + e.message));
@@ -1729,6 +1729,8 @@ try {
   await pg.click("#btn-run");
   await pg.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
 
+  // 0.9.11: Auf Fingergeräten startet das Windfeld eingeklappt; dieser Ablauf prüft das ausgeklappte Feld.
+  await pg.click('#wb-wind-toggle[aria-expanded="false"]');
   // 1) Kartenecke unten links: Windpfeil über Maßstab und Zoom, nichts überdeckt
   const corner = await pg.evaluate(() => {
     const c = document.querySelector(".leaflet-bottom.leaflet-left");
@@ -3210,14 +3212,26 @@ try {
     return { wind: offen("wb-wind-toggle"), legende: offen("btn-legend-toggle"), verdeckt: alle.filter((q) => !frei(q)), inKarte: w.top >= k.top && w.bottom <= k.bottom, hoehe: Math.round(w.height),
       gespeichert: [localStorage.getItem("wb_wind_open"), localStorage.getItem("wb_legend_open")] };
   });
-  const start = async (width, height) => { const pg = await newPage(); await pg.setViewportSize({ width, height }); await ack(pg); await pg.waitForTimeout(400); return pg; };
+  const start = async (width, height, touch) => { const pg = await newPage({ touch }); await pg.setViewportSize({ width, height }); await ack(pg); await pg.waitForTimeout(400); return pg; };
   const zeilen = [];
   for (const [b, h] of [[390, 780], [360, 640], [844, 390], [667, 375], [932, 430]]) { const pg = await start(b, h); zeilen.push([`${b}x${h}`, await lageM(pg)]); await pg.context().close(); }
   check("0.9.10 Handy hoch und quer: Windfeld und Legende starten eingeklappt, kein Bedienelement ist verdeckt",
     zeilen.every(([, z]) => !z.wind && !z.legende && !z.verdeckt.length && z.inKarte && z.gespeichert.every((v) => v === null)), zeilen.map(([n, z]) => `${n}: ${z.verdeckt.join(" ") || "frei"}`).join("; "));
-  const gross = [];
-  for (const [b, h] of [[820, 1180], [1280, 800]]) { const pg = await start(b, h); const z = await lageM(pg); gross.push([z.wind, z.legende]); await pg.context().close(); }
-  check("0.9.10 Tablet und Desktop: Windfeld und Legende starten wie bisher ausgeklappt", gross.flat().every(Boolean), JSON.stringify(gross));
+  // 0.9.11 (Festlegung Auftraggeber 24.12.2026 „Auf Tablet einklappen“): Tablet = Finger als Hauptzeiger oder Fenster bis 1200 px
+  const tab = [];
+  for (const [b, h, touch] of [[820, 1180, true], [1180, 820, true], [1280, 800, true], [768, 1024, false]]) { const pg = await start(b, h, touch); tab.push([`${b}x${h}`, await lageM(pg)]); await pg.context().close(); }
+  check("0.9.11 Tablet: Windfeld startet eingeklappt, Legende offen, kein Bedienelement ist verdeckt",
+    tab.every(([, z]) => !z.wind && z.legende && !z.verdeckt.length && z.inKarte && z.gespeichert.every((v) => v === null)), tab.map(([n, z]) => `${n}: Wind ${z.wind ? "offen" : "zu"}, ${z.verdeckt.join(" ") || "frei"}`).join("; "));
+  const pgD = await start(1280, 800); const dt = await lageM(pgD); await pgD.context().close();
+  check("0.9.10 Desktop: Windfeld und Legende starten wie bisher ausgeklappt", dt.wind && dt.legende, JSON.stringify([dt.wind, dt.legende]));
+  const pgT = await start(768, 1024, true);
+  await pgT.click("#wb-wind-toggle"); await pgT.waitForTimeout(200);
+  const tAuf = await lageM(pgT);
+  await pgT.reload({ waitUntil: "load" }); await pgT.waitForSelector("#wb-wind-toggle"); await pgT.waitForTimeout(300);
+  const tNeu = await lageM(pgT);
+  await pgT.click("#wb-wind-toggle"); const tZu = await lageM(pgT); await pgT.context().close();
+  check("0.9.11 Tablet 768 × 1024: ausgeklapptes Windfeld bleibt in der Karte, eigene Wahl übersteht das Neuladen, Zuklappen geht",
+    tAuf.wind && tAuf.inKarte && !tAuf.verdeckt.includes("#wb-wind-toggle") && tNeu.wind && !tZu.wind, JSON.stringify([tAuf.hoehe, tAuf.inKarte, tAuf.verdeckt, tNeu.wind, tZu.wind]));
 
   const pgM = await start(390, 780);
   const h0 = (await lageM(pgM)).hoehe;

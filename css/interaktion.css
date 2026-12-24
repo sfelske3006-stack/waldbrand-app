@@ -85,6 +85,13 @@
    entfällt, weil nichts mehr überlaufen kann. */
 .leaflet-control .wb-wind.collapsed { max-height: none; overflow: visible; }
 .wb-wind.collapsed .wb-wind-label { min-height: 0; }
+/* Klappknopf bleibt beim Rollen im Feld stehen (0.9.10 Handy, 0.9.11 überall) */
+.leaflet-control .wb-wind:not(.collapsed) .wb-wind-head { position: sticky; top: -8px; z-index: 1; background: var(--surface, #fff); }
+/* 0.9.11: Karte über dem Bedienteil (gleiche Grenze wie .layout in css/app.css), Kartenhöhe 58vh. Bis 0.9.10 ragte das
+   ausgeklappte Feld bei 768 × 1024 oben aus der Karte, der Klappknopf war nicht erreichbar. */
+@media (max-width: 860px), (orientation: portrait) and (max-width: 1100px) {
+  .leaflet-control .wb-wind { max-height: calc(58vh - 130px); }
+}
 /* 0.9.10: Handy hoch und quer (gleiche Grenze wie KLEINER_SCHIRM in js/app.js). Eingeklappt flach: Pfeil links, Knopf und
    Kurztext rechts; „manuell überschrieben“ sitzt auf dem oberen Rand, damit das Feld beim Drehen seine Höhe behält. Übereinander war das Feld 252 px hoch, im Querformat höher als die Karte:
    Der Klappknopf lag außerhalb und war nicht erreichbar, im Hochformat waren Werkzeugknöpfe verdeckt. */
@@ -95,7 +102,6 @@
   .wb-wind.collapsed .wb-wind-label { grid-column: 2; grid-row: 2; }
   .wb-wind.collapsed .wb-wind-progress { grid-column: 1 / -1; }
   .wb-wind.collapsed .wb-wind-toggle { gap: 5px; padding: 0 2px; }
-  .wb-wind:not(.collapsed) .wb-wind-head { position: sticky; top: -8px; z-index: 1; background: var(--surface, #fff); } /* Klappknopf bleibt beim Rollen erreichbar */
   .leaflet-control .wb-wind.collapsed .wb-wind-svg { width: 96px; }
   .leaflet-control .wb-wind.collapsed .wb-wind-label { min-height: 2.5em; }
   .wb-wind.collapsed .wb-wind-flag { position: absolute; top: -12px; right: 6px; }
