@@ -31,26 +31,31 @@
 -->
 <script type="application/json" id="wb-manifest">
 {
-  "css": ["vendor/leaflet/leaflet.css", "css/app.css", "css/search.css", "css/water.css", "css/safearea.css", "css/interaktion.css", "css/fuelhistory.css"],
+  "css": ["vendor/leaflet/leaflet.css", "css/app.css", "css/search.css", "css/water.css", "css/safearea.css", "css/interaktion.css", "css/fuelhistory.css", "css/print.css"],
   "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/validate.js", "js/app.js"]
 }
 </script>
-<script src="loader.js?v=0.9.11-prototyp"></script>
+<script src="loader.js?v=0.9.12-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version 0.9.11-prototyp</span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.12-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
   </header>
+  <!-- Nur im Ausdruck (0.9.12, css/print.css): Druckzeit und Datenalter, gefüllt vor dem Druck in js/app.js -->
+  <p id="druck-kopf" class="nur-druck"></p>
 
   <main class="layout">
     <section class="mapwrap" aria-label="Karte">
-      <div id="map"></div>
+      <!-- .mapfeld (0.9.12): auf dem Bildschirm ohne eigenen Kasten (display: contents), im Druck der Rahmen,
+           in den die Karte verkleinert wird. -->
+      <div class="mapfeld"><div id="map"></div></div>
+      <p id="druck-quelle" class="nur-druck"></p>
       <div class="maptools" role="toolbar" aria-label="Zeichenwerkzeuge">
         <!-- Ortssuche (js/search.js, js/search-ui.js, css/search.css). ARIA: Combobox (Eingabe) mit Listbox (Treffer),
              aktive Zeile über aria-activedescendant. Der Suchindex wird erst beim ersten Fokus geladen (lazy). -->
@@ -130,6 +135,11 @@
     </section>
 
     <aside class="panel" aria-label="Bedienfeld">
+      <!-- Nur im Ausdruck (0.9.12): das Wichtigste auf einen Blick, gefüllt vor dem Druck (js/app.js, druckUebersicht) -->
+      <section class="card nur-druck">
+        <h2>Einsatzübersicht</h2>
+        <div id="druck-uebersicht"></div>
+      </section>
       <nav class="tabs" role="tablist">
         <button role="tab" class="tab" data-tab="lage" aria-selected="true" id="tab-lage">Lage</button>
         <button role="tab" class="tab" data-tab="fahrzeuge" aria-selected="false" id="tab-fahrzeuge">Fahrzeuge</button>
@@ -146,7 +156,7 @@
             <label for="sel-radius">Startradius Zündpunkt</label>
             <select id="sel-radius" aria-describedby="radius-hint"><option value="10">10 m</option><option value="25">25 m</option><option value="50" selected>50 m</option><option value="100">100 m</option><option value="200">200 m</option></select>
           </div>
-          <p id="radius-hint" class="muted small">Die Rechenauflösung beträgt 25 m: ein Startradius unter 25 m wird auf <b>eine ganze Rasterzelle (25 × 25 m = 625 m²)</b> aufgerundet. 10 m liefert deshalb dasselbe Startfeld wie jeder Radius bis etwa 15 m.</p>
+          <p id="radius-hint" class="muted small nur-schirm">Die Rechenauflösung beträgt 25 m: ein Startradius unter 25 m wird auf <b>eine ganze Rasterzelle (25 × 25 m = 625 m²)</b> aufgerundet. 10 m liefert deshalb dasselbe Startfeld wie jeder Radius bis etwa 15 m.</p>
         </section>
 
         <section class="card" id="sec-wetter">
@@ -236,7 +246,7 @@
 
         <section class="card" id="sec-vorschlaege">
           <h2><span class="step">5</span> Einsatzvorschläge</h2>
-          <p class="muted small">Vorschläge sind keine Anordnung. Jedes Element lässt sich auf der Karte verschieben, sperren oder verwerfen. Danach „Vorschläge neu berechnen“. Nach einer neuen oder geänderten Entnahmestelle rechnet die App selbst neu.</p>
+          <p class="muted small">Vorschläge sind keine Anordnung. <span class="nur-schirm">Jedes Element lässt sich auf der Karte verschieben, sperren oder verwerfen. Danach „Vorschläge neu berechnen“. Nach einer neuen oder geänderten Entnahmestelle rechnet die App selbst neu.</span></p>
           <div class="row">
             <label for="sel-teil">Einsatzort im Gemeindeteil</label>
             <select id="sel-teil"><option value="auto">automatisch (Gemarkung)</option><option value="Neunkirchen">Neunkirchen</option><option value="Seelscheid">Seelscheid</option></select>
@@ -283,15 +293,16 @@
             <input id="inp-maxanf" type="number" inputmode="numeric" min="5" max="240" step="5" style="width:90px">
             <span>min Anfahrt einplanen (geschätzt, kein Routing)</span>
           </div>
-          <p id="veh-count" class="muted small"></p>
+          <p id="veh-count" class="muted small nur-schirm"></p>
+          <p class="nur-druck">Eingeplante Fahrzeuge: siehe Einsatzübersicht hinter der Karte.</p>
           <div class="tablewrap"><table id="veh-table" class="data"></table></div>
-          <p class="muted small">Admin-Schutz für die Stammdatenpflege ist im Prototyp nicht umgesetzt (offen). Änderungen bleiben nur auf diesem Gerät.</p>
+          <p class="muted small nur-schirm">Admin-Schutz für die Stammdatenpflege ist im Prototyp nicht umgesetzt (offen). Änderungen bleiben nur auf diesem Gerät.</p>
         </section>
-        <section class="card">
+        <section class="card nur-schirm">
           <h2>Grundschutz Gerätehäuser</h2>
           <div id="gs-panel"></div>
         </section>
-        <section class="card">
+        <section class="card nur-schirm">
           <h2>Wachen / Gerätehäuser</h2>
           <div id="stations"></div>
         </section>
@@ -333,19 +344,19 @@
         <!-- 0.9.2 (Festlegung Auftraggeber 01.12.2026): offenlegen, was auf dem Gerät bleibt, und
              was ohne Netz noch geht. Inhalt aus js/app.js (GERAET_HTML), damit die Aufzählung der
              Speicherschlüssel an einer Stelle gepflegt wird. -->
-        <section class="card" id="sec-geraet">
+        <section class="card nur-schirm" id="sec-geraet">
           <h2>Daten auf diesem Gerät und Betrieb ohne Netz</h2>
           <div id="geraet-text"></div>
         </section>
-        <section class="card" id="sec-suche-quellen">
+        <section class="card nur-schirm" id="sec-suche-quellen">
           <h2>Suche: Quellen und Lizenzen</h2>
           <div id="search-sources"></div>
         </section>
-        <section class="card" id="sec-trockenheit-quellen">
+        <section class="card nur-schirm" id="sec-trockenheit-quellen">
           <h2>Trockenheit und Vorgeschichte: Quellenlage und Grenzen</h2>
           <div id="trockenheit-sources"></div>
         </section>
-        <section class="card" id="sec-safearea-quellen">
+        <section class="card nur-schirm" id="sec-safearea-quellen">
           <h2>Rückzugsflächen und Fluchtwege: Quellenlage und Grenzen</h2>
           <div id="safearea-sources"></div>
         </section>
@@ -353,13 +364,17 @@
           <h2>Haftung und Freigabe</h2>
           <p class="placeholder">[PLATZHALTER: Text zur rechtlichen Freigabe und Haftungsregelung. Wird vom Auftraggeber (Gemeinde / Kreisbrandmeister) bereitgestellt. Offen.]</p>
         </section>
-        <section class="card">
+        <section class="card nur-schirm">
           <h2>Anzeige</h2>
           <div class="btnrow">
             <button id="btn-theme" class="btn" type="button">Tag-/Nachtmodus wechseln</button>
           </div>
           <label class="check"><input type="checkbox" id="chk-search-online" checked> Online-Suche (OpenStreetMap/Nominatim) als Ergänzung erlauben</label>
           <p class="muted small">Die Online-Suche läuft nie automatisch: Sie erscheint nur als eigener Listeneintrag, wenn die Offline-Suche nichts findet, und sendet den Suchtext erst nach Antippen an nominatim.openstreetmap.org.</p>
+        </section>
+        <section class="card nur-druck">
+          <h2>Nicht gedruckt</h2>
+          <p>Fahrzeuge, die nicht eingeplant sind; Koordinaten der Wachen und Gerätehäuser; Einzelwerte der Wettervorgeschichte; Einzeltabelle der Fluchtwege (Kurzfassung: Einsatzübersicht); ältere Protokolleinträge; Quellenkapitel zu Rückzugsflächen, Trockenheit und Suche; Angaben zu den Daten auf dem Gerät. Alles steht in der App.</p>
         </section>
       </div>
     </aside>

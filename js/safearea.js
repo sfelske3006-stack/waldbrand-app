@@ -4,6 +4,8 @@
  * Zweck: Zu jeder Lage dauerhaft Rückzugsflächen einplanen, je eingesetztem Fahrzeug einen
  * Fluchtweg dorthin mit geschätzter Zeit angeben und warnen, wenn die Fluchtzeit plus
  * Sicherheitspuffer größer ist als die Zeit, bis die „möglich“-Front den Standort erreichen kann.
+ * Seit 0.9.12 wird auch der Weg selbst geprüft: Jede Zelle muss mit Puffer passiert sein, bevor das
+ * Feuer sie oder eine Nachbarzelle erreicht (closeTimes, latestField, openPath). Sonst Umweg oder „kritisch“.
  *
  * SICHERHEITSABSTAND (Stand 0.9.1): Der Soll-Radius wird mit dem 6-FACHEN der Flammenlänge
  * bemessen – FESTLEGUNG DES AUFTRAGGEBERS (Feuerwehr Neunkirchen-Seelscheid) VOM 29.11.2026,
@@ -86,6 +88,7 @@
     footOffPath: 0.6,        // Tobler (1993): abseits der Wege Faktor 3/5
     reactionMin: 2,          // ANNAHME: Erkennen, Rückzugsbefehl, Aufsitzen
     maxRouteMin: 60,         // ANNAHME: längere Fluchtwege nicht mehr sinnvoll
+    routeHoldMin: 120,       // ANNAHME (0.9.12): so lange nach der Einsatzbereitschaft soll der Weg offen bleiben, sonst Umweg suchen
 
     // --- Warnung ---
     bufferMin: 15,           // ANNAHME: Sicherheitspuffer auf die Fluchtzeit
@@ -123,7 +126,7 @@
   const r1 = (v) => Math.round(v * 10) / 10;
   function fmtMin(m) {
     if (!isFinite(m)) return "nicht im Prognosehorizont";
-    const h = Math.floor(m / 60), mm = Math.round(m % 60);
+    const r = Math.round(m), h = Math.floor(r / 60), mm = r % 60; // erst runden: sonst „2 h 60 min“
     return h > 0 ? `${h} h ${String(mm).padStart(2, "0")} min` : `${mm} min`;
   }
   const de = (v, d = 1) => Number(v).toFixed(d).replace(".", ",");
@@ -519,6 +522,7 @@
           ? `Bereits abgebrannte Fläche ohne verbleibende Brandlast (${sizeTxt}).`
           : `Bereits abgebrannte Fläche, aber knapp bemessen: ${sizeTxt}.`;
         hinweise.push(`ANNAHME: erst ab ${s.blackAfterMin} min nach Durchzug der Front nutzbar; Glutnester, Rauch, Stammbrüche und Rückzündung vor Ort prüfen.`);
+        hinweise.push("Als Fluchtziel nur für Standorte, die sie erreichen, ohne die Feuerfront zu queren.");
       } else {
         grund = status === "geeignet"
           ? `${def.label} ohne Brandlast und groß genug (${sizeTxt}).`
@@ -570,10 +574,52 @@
   // ------------------------------------------------------------------ Fluchtwege (Dijkstra, rückwärts von den Flächen)
   const OFF8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
+  /** Binärer Haufen, kleinster Schlüssel zuerst. pop() liefert die Zelle, ihr Schlüssel steht danach in .key. */
+  function makeHeap() {
+    let hIdx = new Int32Array(1024), hKey = new Float64Array(1024);
+    const h = {
+      size: 0, key: 0,
+      push(i, k) {
+        if (h.size === hIdx.length) {
+          const a = new Int32Array(h.size * 2), b = new Float64Array(h.size * 2);
+          a.set(hIdx); b.set(hKey); hIdx = a; hKey = b;
+        }
+        let q = h.size++;
+        hIdx[q] = i; hKey[q] = k;
+        while (q > 0) {
+          const p = (q - 1) >> 1;
+          if (hKey[p] <= hKey[q]) break;
+          const ti = hIdx[p], tk = hKey[p]; hIdx[p] = hIdx[q]; hKey[p] = hKey[q]; hIdx[q] = ti; hKey[q] = tk;
+          q = p;
+        }
+      },
+      pop() {
+        const top = hIdx[0];
+        h.key = hKey[0];
+        const size = --h.size;
+        if (size > 0) {
+          hIdx[0] = hIdx[size]; hKey[0] = hKey[size];
+          let q = 0;
+          for (;;) {
+            const l = 2 * q + 1, r = l + 1;
+            let m = q;
+            if (l < size && hKey[l] < hKey[m]) m = l;
+            if (r < size && hKey[r] < hKey[m]) m = r;
+            if (m === q) break;
+            const ti = hIdx[m], tkk = hKey[m]; hIdx[m] = hIdx[q]; hKey[m] = hKey[q]; hIdx[q] = ti; hKey[q] = tkk;
+            q = m;
+          }
+        }
+        return top;
+      },
+    };
+    return h;
+  }
+
   /**
    * Zeitfeld „schnellster Weg bis zur nächsten geeigneten Fläche“ (min) und Nachfolgerzelle.
    * Rückwärtssuche: beim Entspannen von u nach v wird die Fahrtzeit v -> u angesetzt
-   * (Hangwirkung ist richtungsabhängig).
+   * (Hangwirkung ist richtungsabhängig). Das Feuer spielt hier noch keine Rolle.
    * @param speedAt (i) -> km/h in Zelle i, 0 = nicht passierbar
    * @param speedEdge (v, u, lenM) -> km/h für die Fahrt v -> u
    */
@@ -581,43 +627,11 @@
     const n = grid.nx * grid.ny;
     const time = new Float64Array(n).fill(Infinity);
     const next = new Int32Array(n).fill(-1);
-    let hIdx = new Int32Array(1024), hKey = new Float64Array(1024), size = 0;
-    function push(i, k) {
-      if (size === hIdx.length) {
-        const a = new Int32Array(size * 2), b = new Float64Array(size * 2);
-        a.set(hIdx); b.set(hKey); hIdx = a; hKey = b;
-      }
-      let q = size++;
-      hIdx[q] = i; hKey[q] = k;
-      while (q > 0) {
-        const p = (q - 1) >> 1;
-        if (hKey[p] <= hKey[q]) break;
-        const ti = hIdx[p], tk = hKey[p]; hIdx[p] = hIdx[q]; hKey[p] = hKey[q]; hIdx[q] = ti; hKey[q] = tk;
-        q = p;
-      }
-    }
-    function pop() {
-      const top = hIdx[0], tk = hKey[0];
-      size--;
-      if (size > 0) {
-        hIdx[0] = hIdx[size]; hKey[0] = hKey[size];
-        let q = 0;
-        for (;;) {
-          const l = 2 * q + 1, r = l + 1;
-          let m = q;
-          if (l < size && hKey[l] < hKey[m]) m = l;
-          if (r < size && hKey[r] < hKey[m]) m = r;
-          if (m === q) break;
-          const ti = hIdx[m], tkk = hKey[m]; hIdx[m] = hIdx[q]; hKey[m] = hKey[q]; hIdx[q] = ti; hKey[q] = tkk;
-          q = m;
-        }
-      }
-      return [top, tk];
-    }
-    for (const t of targets) { if (time[t] > 0) { time[t] = 0; push(t, 0); } }
+    const heap = makeHeap();
+    for (const t of targets) { if (time[t] > 0) { time[t] = 0; heap.push(t, 0); } }
     const cell = grid.cell;
-    while (size > 0) {
-      const [u, k] = pop();
+    while (heap.size > 0) {
+      const u = heap.pop(), k = heap.key;
       if (k > time[u]) continue;
       if (k > maxMin) break;
       const ui = u % grid.nx, uj = (u - ui) / grid.nx;
@@ -630,10 +644,105 @@
         const kmh = speedEdge(v, u, len);
         if (!(kmh > 0)) continue;
         const t = k + (len / 1000 / kmh) * 60;
-        if (t < time[v] && t <= maxMin) { time[v] = t; next[v] = u; push(v, t); }
+        if (t < time[v] && t <= maxMin) { time[v] = t; next[v] = u; heap.push(v, t); }
       }
     }
     return { time, next };
+  }
+
+  /**
+   * Sperrzeit je Zelle (0.9.12): früheste „möglich“-Ankunft (min nach Prognosebeginn) in der Zelle selbst
+   * oder in einer der acht Nachbarzellen. Die Nachbarn zählen mit, weil befestigte Straßen im Modell nicht
+   * brennen: eine Straße durch brennenden Wald hätte sonst nie eine Ankunftszeit und gälte immer als frei.
+   * ANNAHME: Feuer in der Nachbarzelle (25 m) sperrt den Weg, und eine gesperrte Zelle bleibt gesperrt.
+   */
+  function closeTimes(grid, tP) {
+    const { nx, ny } = grid;
+    const zeile = new Float32Array(nx * ny), out = new Float32Array(nx * ny);
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      let v = tP[k];
+      if (i > 0 && tP[k - 1] < v) v = tP[k - 1];
+      if (i < nx - 1 && tP[k + 1] < v) v = tP[k + 1];
+      zeile[k] = v;
+    }
+    for (let j = 0, k = 0; j < ny; j++) for (let i = 0; i < nx; i++, k++) {
+      let v = zeile[k];
+      if (j > 0 && zeile[k - nx] < v) v = zeile[k - nx];
+      if (j < ny - 1 && zeile[k + nx] < v) v = zeile[k + nx];
+      out[k] = v;
+    }
+    return out;
+  }
+
+  /**
+   * Spätester Zeitpunkt je Zelle, zu dem man dort noch losfahren kann, ohne auf dem Weg zur Fläche vom Feuer
+   * abgeschnitten zu werden (0.9.12). Rückwärtssuche, spätester Zeitpunkt zuerst:
+   * spät(v) = min(until(v), max über Nachbarn u von spät(u) − Fahrzeit v -> u). -Infinity = kein offener Weg.
+   * @param until Zeit je Zelle, bis zu der sie passiert sein muss (Sperrzeit minus Puffer; Ziele = Infinity)
+   * @param minLate frühere Zeitpunkte sind ohne Nutzen und werden nicht verfolgt
+   */
+  function latestField(grid, targets, speedAt, speedEdge, until, minLate) {
+    const n = grid.nx * grid.ny;
+    const late = new Float64Array(n).fill(-Infinity);
+    const heap = makeHeap();
+    for (const t of targets) { if (late[t] < Infinity) { late[t] = Infinity; heap.push(t, -Infinity); } }
+    const cell = grid.cell;
+    while (heap.size > 0) {
+      const u = heap.pop(), k = -heap.key;
+      if (k < late[u]) continue;
+      const ui = u % grid.nx, uj = (u - ui) / grid.nx;
+      for (const [di, dj] of OFF8) {
+        const vi = ui + di, vj = uj + dj;
+        if (vi < 0 || vj < 0 || vi >= grid.nx || vj >= grid.ny) continue;
+        const v = vj * grid.nx + vi;
+        if (!(until[v] > late[v]) || !(speedAt(v) > 0)) continue;
+        const len = Math.hypot(di, dj) * cell;
+        const kmh = speedEdge(v, u, len);
+        if (!(kmh > 0)) continue;
+        const t = Math.min(until[v], k - (len / 1000 / kmh) * 60);
+        if (t > late[v] && t > minLate) { late[v] = t; heap.push(v, -t); }
+      }
+    }
+    return late;
+  }
+
+  /**
+   * Schnellster Weg von `from` zu einer Fläche, der bei Abfahrt zur Zeit t0 nirgends vom Feuer abgeschnitten
+   * wird (0.9.12). `rest` = schnellste Restzeit ohne Feuer (timeField): untere Schranke, hält die Suche klein.
+   * `late` aus latestField: nur Zellen, von denen aus rechtzeitig eine Fläche erreichbar bleibt.
+   * @returns Zellen vom Start bis zur Fläche oder null
+   */
+  function openPath(grid, from, t0, rest, late, speedAt, speedEdge, maxMin) {
+    const EPS = 1e-6;
+    if (!Number.isFinite(rest[from]) || t0 > late[from] + EPS) return null;
+    const cost = new Map([[from, 0]]), prev = new Map();
+    const heap = makeHeap();
+    heap.push(from, rest[from]);
+    const cell = grid.cell;
+    while (heap.size > 0) {
+      const v = heap.pop(), gv = cost.get(v);
+      if (heap.key > gv + rest[v] + EPS) continue;
+      if (rest[v] === 0) {
+        const path = [v];
+        for (let q = v; prev.has(q);) { q = prev.get(q); path.push(q); }
+        return path.reverse();
+      }
+      const vi = v % grid.nx, vj = (v - vi) / grid.nx;
+      for (const [di, dj] of OFF8) {
+        const ui = vi + di, uj = vj + dj;
+        if (ui < 0 || uj < 0 || ui >= grid.nx || uj >= grid.ny) continue;
+        const u = uj * grid.nx + ui;
+        if (!(rest[u] <= maxMin) || !(speedAt(u) > 0)) continue;
+        const len = Math.hypot(di, dj) * cell;
+        const kmh = speedEdge(v, u, len);
+        if (!(kmh > 0)) continue;
+        const gu = gv + (len / 1000 / kmh) * 60;
+        if (gu + rest[u] > maxMin || t0 + gu > late[u] + EPS) continue;
+        if (cost.has(u) && gu >= cost.get(u)) continue;
+        cost.set(u, gu); prev.set(u, v); heap.push(u, gu + rest[u]);
+      }
+    }
+    return null;
   }
 
   /** Tobler (1993): Gehgeschwindigkeit in km/h bei Steigung s (tan, positiv = bergauf). */
@@ -641,9 +750,18 @@
 
   /**
    * Fluchtwege aller Standorte zu den geeigneten/bedingt geeigneten Flächen.
-   * @param inp {grid, osm, areas, positions, P}
-   *   positions: [{id, lat, lon, label?, vehicleId?, taskKind?}]
-   * @returns {routes, fields}
+   *
+   * WEG UND FEUER (0.9.12): Mit `result` wird jeder Weg entlang der Strecke gegen die „möglich“-Front
+   * geprüft, nicht nur der Standort. Gewählt wird der schnellste Weg, der bis routeHoldMin nach der
+   * Einsatzbereitschaft offen bleibt (oder bis der Standort selbst geräumt sein muss). Gibt es keinen,
+   * der mit dem spätesten möglichen Aufbruch. Ist jeder Weg schon gesperrt, wenn das Fahrzeug
+   * einsatzbereit ist, wird KEIN Weg geliefert, sondern blocked[Modus]: ein Weg durchs Feuer ist keiner.
+   * Bis 0.9.11 galt der schnellste Weg ungeprüft, auch quer durch die Front auf die abgebrannte Fläche.
+   * @param inp {grid, osm, areas, positions, P, result?}
+   *   positions: [{id, lat, lon, label?, vehicleId?, taskKind?, readyMin?}]
+   * @returns {routes, fields}  je Weg zusätzlich latestMin (spätester Aufbruch nach der Wegregel, Puffer
+   *   abgezogen), closeMin (Sperrzeit der Engstelle), closeAtM (Entfernung dorthin), insteadOf (gemiedener
+   *   schnellster Weg)
    */
   function escapeRoutes(inp) {
     const { grid, P } = inp;
@@ -672,6 +790,15 @@
     for (const a of areas) {
       for (const k of a.cells) { anyArea[k] = 1; if (TYPES[a.type].befahrbar) inArea[k] = 1; }
     }
+
+    // Bis wann muss man jede Zelle hinter sich haben? Sperrzeit minus Puffer; der Kernbereich einer Fläche
+    // ist ausgenommen, dort deckt der Soll-Radius das Feuer am Rand ab (0.9.12).
+    const closed = inp.result && inp.result.tPossible ? closeTimes(grid, inp.result.tPossible) : null;
+    let until = null;
+    if (closed) {
+      until = new Float32Array(closed.length);
+      for (let i = 0; i < until.length; i++) until[i] = areaOf[i] >= 0 ? Infinity : closed[i] - s.bufferMin;
+    }
     // Zu Fuß: alles außer Bebauung; Wasser nur, wenn es selbst die Rückzugsfläche ist (ANNAHME)
     const footOk = (i) => {
       const c = grid.classList[grid.fuel[i]];
@@ -698,18 +825,47 @@
       return toblerKmh(sl) * f;
     };
 
+    const modes = {
+      fahrzeug: { targets: targetsVeh, at: vehSpeedAt, edge: vehSpeedEdge, approachKmh: s.trackKmh },
+      fuss: { targets: targetsFoot, at: footSpeedAt, edge: footSpeedEdge, approachKmh: 5 },
+    };
     const fields = {};
-    if (targetsVeh.length) fields.fahrzeug = timeField(grid, targetsVeh, vehSpeedAt, vehSpeedEdge, s.maxRouteMin);
-    if (targetsFoot.length) fields.fuss = timeField(grid, targetsFoot, footSpeedAt, footSpeedEdge, s.maxRouteMin);
+    for (const [name, m] of Object.entries(modes)) {
+      if (m.targets.length) fields[name] = timeField(grid, m.targets, m.at, m.edge, s.maxRouteMin);
+    }
+    // Nur rechnen, wenn ein schnellster Weg vom Feuer abgeschnitten wird
+    const lateOf = (m) => m.late || (m.late = latestField(grid, m.targets, m.at, m.edge, until, -s.bufferMin));
+
+    /** Zeit, Länge und Fristen eines Wegs. startUntil: Frist des Standorts selbst (und der Anfahrt zum Weg). */
+    const rate = (m, cells, off0, startUntil) => {
+      let off = off0, lengthM = 0;
+      let latestMin = startUntil - off0, closeMin = startUntil + s.bufferMin, closeAtM = 0;
+      for (let q = 0; q < cells.length; q++) {
+        if (q) {
+          const [ax, ay] = G.cellCenter(grid, cells[q - 1]), [bx, by] = G.cellCenter(grid, cells[q]);
+          const len = Math.hypot(bx - ax, by - ay);
+          lengthM += len;
+          off += (len / 1000 / m.edge(cells[q - 1], cells[q], len)) * 60;
+        }
+        if (until && until[cells[q]] - off < latestMin) {
+          latestMin = until[cells[q]] - off; closeMin = until[cells[q]] + s.bufferMin; closeAtM = lengthM;
+        }
+      }
+      return { cells, timeMin: off, lengthM, latestMin, closeMin, closeAtM };
+    };
 
     const routes = [];
     for (const p of positions) {
       const [x, y] = grid.proj.toXY(p.lat, p.lon);
       const start = G.cellOf(grid, x, y);
-      const entry = { positionId: p.id, label: p.label || "", vehicleId: p.vehicleId || null, lat: p.lat, lon: p.lon, fahrzeug: null, fuss: null };
+      const entry = {
+        positionId: p.id, label: p.label || "", vehicleId: p.vehicleId || null, lat: p.lat, lon: p.lon,
+        readyMin: Number.isFinite(p.readyMin) ? p.readyMin : null, fahrzeug: null, fuss: null, blocked: {},
+      };
       if (start < 0) { entry.error = "Standort außerhalb des Rechengebiets"; routes.push(entry); continue; }
+      const ready = Math.max(0, entry.readyMin || 0);
       for (const mode of ["fahrzeug", "fuss"]) {
-        const f = fields[mode];
+        const f = fields[mode], m = modes[mode];
         if (!f) continue;
         let from = start;
         // Fahrzeug steht evtl. nicht exakt auf einem Weg: nächstgelegene erreichbare Zelle im Umkreis
@@ -736,27 +892,65 @@
           k = f.next[k];
         }
         if (!path.length) continue;
-        const target = path[path.length - 1];
-        const aIdx = areaOf[target];
-        const latlngs = [[p.lat, p.lon], ...path.map((q) => G.cellLatLng(grid, q))];
-        let lengthM = 0, ascentM = 0;
-        for (let q = 1; q < path.length; q++) {
-          const [ax, ay] = G.cellCenter(grid, path[q - 1]), [bx, by] = G.cellCenter(grid, path[q]);
-          lengthM += Math.hypot(bx - ax, by - ay);
-          if (grid.elev) {
-            const za = grid.elev[path[q - 1]], zb = grid.elev[path[q]];
-            if (Number.isFinite(za) && Number.isFinite(zb) && zb > za) ascentM += zb - za;
+        const [fx, fy] = G.cellCenter(grid, from);
+        const approachM = Math.hypot(x - fx, y - fy);
+        const off0 = s.reactionMin + (approachM / 1000) / m.approachKmh * 60;
+        const atArea = from === start && f.time[start] === 0;
+
+        // Frist am Standort und auf dem Stück bis zum Weg (gerade Linie, halbe Zellschritte)
+        let startUntil = Infinity;
+        if (until && !atArea) {
+          const steps = Math.max(1, Math.ceil(approachM / (grid.cell / 2)));
+          for (let q = 0; q < steps; q++) {
+            const c = G.cellOf(grid, x + ((fx - x) * q) / steps, y + ((fy - y) * q) / steps);
+            if (c >= 0 && until[c] < startUntil) startUntil = until[c];
           }
         }
-        const approachM = Math.hypot(...grid.proj.toXY(p.lat, p.lon).map((v, ii) => v - G.cellCenter(grid, from)[ii]));
-        const extraMin = mode === "fuss" ? (approachM / 1000) / 5 * 60 : (approachM / 1000) / s.trackKmh * 60;
-        const atArea = from === start && f.time[start] === 0;
+        const fastest = rate(m, path, off0, startUntil);
+        let best = fastest;
+        if (until && !atArea) {
+          // Reserve = spätester Aufbruch (min nach Prognosebeginn, Puffer abgezogen): Standort- UND Wegregel
+          const reserve = (c) => Math.min(closed[start] - s.bufferMin - c.timeMin, c.latestMin);
+          const wanted = Math.min(closed[start] - s.bufferMin - fastest.timeMin, ready + s.routeHoldMin);
+          if (fastest.latestMin < wanted) {
+            const late = lateOf(m);
+            let lo = reserve(fastest), hi = Math.min(wanted, startUntil - off0, late[from] - off0), d = hi;
+            for (let it = 0; it < 6 && d > lo + 1e-6; it++) {
+              const cells = openPath(grid, from, d + off0, f.time, late, m.at, m.edge, s.maxRouteMin);
+              const c = cells ? rate(m, cells, off0, startUntil) : null;
+              if (c && reserve(c) > reserve(best)) best = c;
+              if (c) lo = Math.max(lo, reserve(c));
+              if (!c || reserve(c) < d - 1e-6) hi = d;
+              if (hi - lo < 5) break; // genauer als 5 min lohnt nicht
+              d = (lo + hi) / 2;
+            }
+            // Ein Umweg muss den spätesten Aufbruch um mehr hinausschieben, als er länger dauert – außer
+            // der schnellste Weg ist selbst schon knapp oder kritisch, dann zählt jede gewonnene Minute.
+            if (reserve(fastest) - ready >= s.warnReserveMin && reserve(best) - reserve(fastest) < best.timeMin - fastest.timeMin) best = fastest;
+          }
+          // Beim Eintreffen schon gesperrt (auch ohne Puffer gerechnet): keinen Weg anbieten
+          const openMin = best.latestMin + s.bufferMin;
+          if (openMin <= ready) {
+            entry.blocked[mode] = { timeMin: fastest.timeMin, openMin: Math.max(0, openMin), closeMin: best.closeMin };
+            continue;
+          }
+        }
+
+        const cells = best.cells, target = cells[cells.length - 1], aIdx = areaOf[target];
+        let ascentM = 0;
+        if (grid.elev) for (let q = 1; q < cells.length; q++) {
+          const za = grid.elev[cells[q - 1]], zb = grid.elev[cells[q]];
+          if (Number.isFinite(za) && Number.isFinite(zb) && zb > za) ascentM += zb - za;
+        }
         entry[mode] = {
           mode, areaId: aIdx >= 0 ? areas[aIdx].id : null, area: aIdx >= 0 ? areas[aIdx] : null,
-          travelMin: f.time[from] + extraMin,
-          timeMin: atArea ? 0 : f.time[from] + extraMin + s.reactionMin,
-          reactionMin: atArea ? 0 : s.reactionMin, lengthM, ascentM, latlngs, cells: path,
+          travelMin: best.timeMin - s.reactionMin,
+          timeMin: atArea ? 0 : best.timeMin,
+          reactionMin: atArea ? 0 : s.reactionMin, lengthM: best.lengthM, ascentM,
+          latlngs: [[p.lat, p.lon], ...cells.map((q) => G.cellLatLng(grid, q))], cells,
           offRoadStartM: approachM, atArea,
+          latestMin: atArea ? Infinity : best.latestMin, closeMin: atArea ? Infinity : best.closeMin, closeAtM: best.closeAtM,
+          insteadOf: best === fastest ? null : { timeMin: fastest.timeMin, closeMin: fastest.closeMin },
         };
       }
       routes.push(entry);
@@ -766,59 +960,126 @@
 
   // ------------------------------------------------------------------ Warnung
   /**
-   * Prüft je Standort: Fluchtzeit + Puffer gegen die früheste Zeit, zu der die „möglich“-Front
-   * den Standort erreichen kann.
+   * Prüft je Standort zwei Fristen; die frühere zählt (reserveMin = spätester Aufbruch nach Prognosebeginn):
+   *  1. Standortregel: Fluchtzeit + Puffer gegen die früheste „möglich“-Ankunft am Standort (Umkreis 25 m).
+   *  2. Wegregel (0.9.12): jede Zelle des Wegs ist bufferMin vor ihrer Sperrung passiert (latestMin).
+   * Liegt der späteste Aufbruch vor der Einsatzbereitschaft des Fahrzeugs, ist der Standort kritisch.
    */
   function checkRoutes(inp) {
     const { grid, result, P } = inp;
     const s = params(P);
-    const tP = result && result.tPossible ? result.tPossible : null;
+    const closed = result && result.tPossible ? closeTimes(grid, result.tPossible) : null;
     const out = [];
     for (const r of inp.routes || []) {
       const [x, y] = grid.proj.toXY(r.lat, r.lon);
       const k = G.cellOf(grid, x, y);
-      const frontMin = k >= 0 && tP ? tP[k] : Infinity;
+      const frontMin = k >= 0 && closed ? closed[k] : Infinity;
       const best = r.fahrzeug || r.fuss;
+      const blocked = r.blocked || {};
+      const ready = Math.max(0, r.readyMin || 0);
+      const wie = (leg) => (leg.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug");
       const o = {
         positionId: r.positionId, vehicleId: r.vehicleId, label: r.label,
-        frontMin, bufferMin: s.bufferMin,
+        frontMin, bufferMin: s.bufferMin, readyMin: Number.isFinite(r.readyMin) ? r.readyMin : null,
         escapeMin: best ? best.timeMin : Infinity,
         mode: best ? best.mode : null,
         areaId: best ? best.areaId : null,
+        // bis wann der angezeigte Weg frei ist; ohne Weg: bis wann der letzte Weg frei war
+        routeFreeMin: best ? (best.closeMin ?? Infinity) : Infinity,
+        blocked: !!(blocked.fahrzeug || (!best && blocked.fuss)), byRoute: false,
       };
+      const halten = isFinite(frontMin) ? " Standort so nicht halten." : ""; // nur wenn der Standort selbst bedroht ist
+      // Es gab einen offenen Weg, er ist aber gesperrt, bevor das Fahrzeug einsatzbereit ist – oder nie einen
+      const gesperrt = (b) => (b.openMin >= 1
+        ? `der letzte Weg zu einer Rückzugsfläche ist nur bis ${fmtMin(b.openMin)} frei, einsatzbereit ist das Fahrzeug erst nach ${fmtMin(ready)}`
+        : "jeder Weg zu einer Rückzugsfläche führt durch die „möglich“-Zone");
       if (!best) {
+        const b = [blocked.fahrzeug, blocked.fuss].filter(Boolean).sort((p, q) => q.openMin - p.openMin)[0];
         o.status = "kritisch";
         o.reserveMin = -Infinity;
-        o.text = `Kein Fluchtweg zu einer geeigneten Rückzugsfläche gefunden (Umkreis ${s.maxRouteMin} min). Rückzugsweg und Sicherheitsbereich vor Ort festlegen (LACES).`;
-      } else {
-        o.reserveMin = frontMin - (best.timeMin + s.bufferMin);
-        o.atArea = !!best.atArea;
-        if (best.atArea) {
-          o.status = "ok";
-          o.text = `Standort liegt bereits im Kernbereich einer Rückzugsfläche (${best.areaId}): kein Fluchtweg nötig.`;
-        } else if (!isFinite(frontMin)) {
-          o.status = "ok";
-          o.text = `Fluchtweg ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"} ca. ${Math.round(best.timeMin)} min; die „möglich“-Front erreicht den Standort im Prognosehorizont nicht.`;
-        } else if (o.reserveMin <= 0) {
-          o.status = "kritisch";
-          o.text = `WARNUNG: Fluchtzeit ${Math.round(best.timeMin)} min + ${s.bufferMin} min Puffer übersteigt die Zeit bis zur „möglich“-Front (${fmtMin(frontMin)}) um ${Math.round(-o.reserveMin)} min. Standort so nicht halten.`;
-        } else if (o.reserveMin < s.warnReserveMin) {
-          o.status = "knapp";
-          o.text = `Knapp: Fluchtzeit ${Math.round(best.timeMin)} min + ${s.bufferMin} min Puffer, „möglich“-Front ab ${fmtMin(frontMin)} – Reserve nur ${Math.round(o.reserveMin)} min.`;
+        if (b) {
+          o.routeFreeMin = b.openMin;
+          o.text = `Kein Fluchtweg ohne Feuer: ${gesperrt(b)}.${halten} Rückzugsweg und Sicherheitsbereich vor Ort festlegen (LACES).`;
         } else {
-          o.status = "ok";
-          o.text = `Fluchtweg ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"} ca. ${Math.round(best.timeMin)} min, „möglich“-Front ab ${fmtMin(frontMin)}, Reserve ${Math.round(o.reserveMin)} min.`;
+          o.text = `Kein Fluchtweg zu einer geeigneten Rückzugsfläche gefunden (Umkreis ${s.maxRouteMin} min). Rückzugsweg und Sicherheitsbereich vor Ort festlegen (LACES).`;
         }
-        if (r.fahrzeug && r.fuss && r.fuss.timeMin > r.fahrzeug.timeMin) {
-          o.footMin = r.fuss.timeMin;
-          o.text += ` Zu Fuß (Fahrzeug bleibt stehen): ca. ${Math.round(r.fuss.timeMin)} min.`;
-        } else if (!r.fahrzeug && r.fuss) {
-          o.text += " Kein befahrbarer Weg zu einer Fläche: nur Fußweg geprüft.";
-        }
+        out.push(o);
+        continue;
+      }
+      const T = Math.round(best.timeMin), weg = `Fluchtweg ${wie(best)} ca. ${T} min`;
+      const siteMin = frontMin - (best.timeMin + s.bufferMin);
+      const routeMin = best.latestMin ?? Infinity;
+      o.reserveMin = Math.min(siteMin, routeMin);
+      o.byRoute = routeMin < siteMin;
+      o.atArea = !!best.atArea;
+      const slack = o.reserveMin - ready; // Zeit zwischen Einsatzbereitschaft und spätestem Aufbruch
+      const grund = o.byRoute ? `das Feuer kann den Weg ab ${fmtMin(best.closeMin)} abschneiden` : `„möglich“-Front am Standort ab ${fmtMin(frontMin)}`;
+      if (best.atArea) {
+        o.status = "ok";
+        o.text = `Standort liegt bereits im Kernbereich einer Rückzugsfläche (${best.areaId}): kein Fluchtweg nötig.`;
+      } else if (!isFinite(o.reserveMin)) {
+        o.status = "ok";
+        o.text = `${weg}; die „möglich“-Front erreicht den Standort im Prognosehorizont nicht, der Weg bleibt frei.`;
+      } else if (o.reserveMin <= 0) {
+        o.status = "kritisch";
+        o.text = o.byRoute
+          ? `WARNUNG: Das Feuer kann den Fluchtweg (${wie(best)}, ca. ${T} min) schon ab ${fmtMin(best.closeMin)} abschneiden, mit ${s.bufferMin} min Puffer fehlen ${Math.round(-o.reserveMin)} min. Standort so nicht halten.`
+          : `WARNUNG: Fluchtzeit ${T} min + ${s.bufferMin} min Puffer übersteigt die Zeit bis zur „möglich“-Front (${fmtMin(frontMin)}) um ${Math.round(-o.reserveMin)} min. Standort so nicht halten.`;
+      } else if (slack <= 0) {
+        o.status = "kritisch";
+        o.text = `WARNUNG: Spätester Aufbruch nach ${fmtMin(o.reserveMin)} (${grund}), einsatzbereit ist das Fahrzeug aber erst nach ${fmtMin(ready)}. Standort so nicht halten.`;
+      } else if (slack < s.warnReserveMin) {
+        o.status = "knapp";
+        o.text = o.reserveMin >= s.warnReserveMin
+          ? `Knapp: einsatzbereit nach ${fmtMin(ready)}, spätester Aufbruch nach ${fmtMin(o.reserveMin)} (${grund}) – dazwischen nur ${Math.round(o.reserveMin) - Math.round(ready)} min.`
+          : o.byRoute
+            ? `Knapp: ${weg} + ${s.bufferMin} min Puffer, ${grund} – Reserve nur ${Math.round(o.reserveMin)} min.`
+            : `Knapp: Fluchtzeit ${T} min + ${s.bufferMin} min Puffer, „möglich“-Front ab ${fmtMin(frontMin)} – Reserve nur ${Math.round(o.reserveMin)} min.`;
+      } else {
+        o.status = "ok";
+        o.text = o.byRoute
+          ? `${weg}. Achtung: Das Feuer kann den Weg ab ${fmtMin(best.closeMin)} abschneiden, ${isFinite(frontMin) ? `den Standort erst ab ${fmtMin(frontMin)}` : "den Standort selbst im Prognosehorizont nicht"}. Spätester Aufbruch nach ${fmtMin(o.reserveMin)}.`
+          : `${weg}, „möglich“-Front ab ${fmtMin(frontMin)}, Reserve ${Math.round(o.reserveMin)} min. Weg bis dahin frei.`;
+      }
+      if (best.insteadOf) {
+        const kurz = best.insteadOf, dicht = kurz.closeMin <= Math.max(1, ready);
+        o.text += ` Umweg, weil der schnellste Weg (${Math.round(kurz.timeMin)} min) ${dicht ? "durch das Feuer führt" : `nur bis ${fmtMin(kurz.closeMin)} frei ist`}.`;
+      }
+      // Reserve des Fußwegs, falls er länger offen bleibt als der Fahrzeugweg
+      const fuss = r.fahrzeug && r.fuss && !r.fuss.atArea ? r.fuss : null;
+      const fussReserve = fuss ? Math.min(frontMin - (fuss.timeMin + s.bufferMin), fuss.latestMin ?? Infinity) : -Infinity;
+      if (blocked.fahrzeug) {
+        // Das Fahrzeug käme nicht mehr heraus. Ein Fußweg rettet die Mannschaft, nicht den Standort.
+        o.status = "kritisch";
+        o.text = `WARNUNG: Kein Weg ohne Feuer für das Fahrzeug: ${gesperrt(blocked.fahrzeug)}.${halten} Zu Fuß bleibt: ${o.text}`;
+      } else if (fuss && o.byRoute && fussReserve >= o.reserveMin + s.warnReserveMin) {
+        o.footMin = fuss.timeMin;
+        o.text += ` Zu Fuß (Fahrzeug bleibt stehen) ist länger ein Weg frei: ca. ${Math.round(fuss.timeMin)} min${isFinite(fussReserve) ? `, Aufbruch bis ${fmtMin(fussReserve)}` : ""}.`;
+      } else if (r.fahrzeug && r.fuss && r.fuss.timeMin > r.fahrzeug.timeMin) {
+        o.footMin = r.fuss.timeMin;
+        o.text += ` Zu Fuß (Fahrzeug bleibt stehen): ca. ${Math.round(r.fuss.timeMin)} min.`;
+      } else if (r.fahrzeug && blocked.fuss) {
+        o.text += " Zu Fuß kein Weg ohne Feuer.";
+      } else if (!r.fahrzeug) {
+        o.text += " Kein befahrbarer Weg zu einer Fläche: nur Fußweg geprüft.";
       }
       out.push(o);
     }
     return out;
+  }
+
+  /**
+   * Standorte mit wortgleicher Meldung zusammenfassen (0.9.12): ohne OSM-Daten betrifft derselbe Satz oft
+   * alle Standorte, einzeln untereinander verdeckt er die übrigen Warnungen.
+   * @returns [{text, labels: string[]}] in der Reihenfolge des ersten Auftretens
+   */
+  function groupWarnings(list) {
+    const m = new Map();
+    for (const w of list) {
+      if (!m.has(w.text)) m.set(w.text, { text: w.text, labels: [] });
+      m.get(w.text).labels.push(w.label || w.positionId);
+    }
+    return [...m.values()];
   }
 
   // ------------------------------------------------------------------ Gesamtlauf
@@ -831,10 +1092,11 @@
     const P = inp.P;
     const s = params(P);
     const found = findAreas(inp);
-    const er = escapeRoutes({ grid: inp.grid, osm: inp.osm, areas: found.areas, positions: inp.positions || [], P });
+    const er = escapeRoutes({ grid: inp.grid, osm: inp.osm, areas: found.areas, positions: inp.positions || [], P, result: inp.result });
     const warnings = checkRoutes({ grid: inp.grid, result: inp.result, routes: er.routes, P });
     const notes = [...found.notes];
-    const alerts = warnings.filter((w) => w.status === "kritisch").map((w) => `ACHTUNG Rückzug – ${w.label || w.positionId}: ${w.text}`);
+    const alerts = groupWarnings(warnings.filter((w) => w.status === "kritisch"))
+      .map((g) => `ACHTUNG Rückzug – ${g.labels.length > 1 ? `${g.labels.length} Standorte (${g.labels.join("; ")})` : g.labels[0]}: ${g.text}`);
     if (!inp.grid.elev) notes.push("Kein Geländemodell geladen: Hangzuschlag auf den Sicherheitsabstand und die Hangwirkung auf die Fluchtzeit entfallen (Fluchtzeiten eher zu kurz).");
     if (!(inp.weatherHours || []).length) notes.push("Keine Wetterdaten: Flammenlänge nicht berechenbar, es gilt nur der Mindestabstand (Radius " + s.minSsdM + " m, Butler & Cohen 1998).");
     return {
@@ -923,6 +1185,7 @@
         fahrzeugweg_min: r.fahrzeug ? Math.round(r.fahrzeug.timeMin) : null,
         fahrzeugweg_m: r.fahrzeug ? Math.round(r.fahrzeug.lengthM) : null,
         fussweg_min: r.fuss ? Math.round(r.fuss.timeMin) : null,
+        weg_gesperrt: r.blocked && (r.blocked.fahrzeug || r.blocked.fuss) ? Object.keys(r.blocked) : null,
         ziel: (r.fahrzeug || r.fuss || {}).areaId || null,
         anstieg_m: r.fahrzeug ? Math.round(r.fahrzeug.ascentM) : r.fuss ? Math.round(r.fuss.ascentM) : null,
       })),
@@ -931,6 +1194,8 @@
         fluchtzeit_min: isFinite(w.escapeMin) ? Math.round(w.escapeMin) : null,
         puffer_min: w.bufferMin,
         front_moeglich_min: isFinite(w.frontMin) ? Math.round(w.frontMin) : null,
+        weg_frei_bis_min: isFinite(w.routeFreeMin) ? Math.round(w.routeFreeMin) : null,
+        einsatzbereit_min: Number.isFinite(w.readyMin) ? Math.round(w.readyMin) : null,
         reserve_min: isFinite(w.reserveMin) ? Math.round(w.reserveMin) : null,
         text: w.text,
       })),
@@ -943,7 +1208,7 @@
     params, sigmaFromRothermel, flameFromRothermel, flameForClass,
     deltaFactor, requiredRadius, toblerKmh,
     components, inscribedCircle, edgeClasses, slopeToFire, slopeBetween,
-    findAreas, escapeRoutes, checkRoutes, plan, rasterExtra, areaRings, forProtocol, fmtMin,
+    findAreas, closeTimes, escapeRoutes, checkRoutes, groupWarnings, plan, rasterExtra, areaRings, forProtocol, fmtMin,
   };
   root.SafeArea = SafeArea;
   if (typeof module !== "undefined" && module.exports) module.exports = SafeArea;

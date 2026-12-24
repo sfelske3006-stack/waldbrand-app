@@ -292,7 +292,7 @@
             <button type="button" class="w-btn" id="w-add">Becken hinzufügen</button>
             <button type="button" class="w-btn" id="w-auto">Automatisch neu setzen</button>
           </div>
-          <p class="w-small">Becken auf der Karte verschieben (ziehen) oder über das Marker-Menü löschen – es wird jedes Mal neu gerechnet. Volumen je Becken ${nf((W && W.becken && W.becken.volumenL) || 5000)} l (Faltbehälter, Annahme/Vorgabe).</p>
+          <p class="w-small nur-schirm">Becken auf der Karte verschieben (ziehen) oder über das Marker-Menü löschen – es wird jedes Mal neu gerechnet. Volumen je Becken ${nf((W && W.becken && W.becken.volumenL) || 5000)} l (Faltbehälter, Annahme/Vorgabe).</p>
           <div id="w-basinlist"></div>
         </section>
 
@@ -309,7 +309,7 @@
         </section>
 
         <section class="w-card">
-          <h3>Fahrzeuge (Zustand zum Zeitpunkt)</h3>
+          <h3>Fahrzeuge (Zustand bei <span id="w-vehclock">0:00 h</span>)</h3>
           <div id="w-vehtable"></div>
           <div id="w-excluded"></div>
         </section>
@@ -674,7 +674,7 @@
       const T = S.res.sim.T;
       S.t = Math.max(0, Math.min(T, min));
       elRange.value = String(Math.round(S.t));
-      elClock.textContent = fmtTime(S.t);
+      elClock.textContent = $("w-vehclock").textContent = fmtTime(S.t);
       elClock.setAttribute("data-min", String(Math.round(S.t)));
       paintTime();
     }

@@ -435,7 +435,7 @@
     hint.setAttribute("role", "status");
     hint.setAttribute("aria-live", "polite");
     hint.hidden = true;
-    (cfg.hintParent || map.getContainer().parentNode || doc.body).appendChild(hint);
+    (cfg.hintParent || map.getContainer().closest(".mapwrap") || map.getContainer().parentNode || doc.body).appendChild(hint);
 
     let drag = null;
 

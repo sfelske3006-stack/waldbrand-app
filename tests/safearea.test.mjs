@@ -475,3 +475,209 @@ test("0.9.2 B: kein Warnschild mehr im Modul, Bedingung der Warnung unverändert
   const w = SA.checkRoutes({ grid: g, result, routes: er.routes, P })[0];
   assert.equal(w.status, "kritisch");
 });
+
+// ---------------------------------------------------------------- 0.9.12: Fluchtweg entlang der Strecke gegen das Feuer
+/** Rückzugsfläche aus einem Rechteck (Meter um den Mittelpunkt); Kernbereich = alle Zellen, zum Rechnen genügt das. */
+function rectArea(g, x0, y0, x1, y1, type = "steinbruch") {
+  const cells = [];
+  for (let k = 0; k < g.nx * g.ny; k++) { const [x, y] = Grid.cellCenter(g, k); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) cells.push(k); }
+  return { id: `test:${type}`, type, typLabel: "Testfläche", status: "geeignet", cells, coreCells: Int32Array.from(cells) };
+}
+/** Front: f(x, y) liefert die „möglich“-Ankunft in Minuten. */
+function frontResult(g, f) {
+  const r = emptyResult(g);
+  for (let k = 0; k < g.nx * g.ny; k++) r.tPossible[k] = f(...Grid.cellCenter(g, k));
+  return r;
+}
+/** Ein Standort 400 m westlich der Mitte, Rückzugsfläche ganz im Osten. */
+function querung(g, result, { readyMin, road = false } = {}) {
+  const drivable = new Uint8Array(g.nx * g.ny);
+  if (road) for (let k = 0; k < drivable.length; k++) if (Math.abs(Grid.cellCenter(g, k)[1] - 12.5) < 1) drivable[k] = 1;
+  const [lat, lon] = g.proj.toLatLng(-400, 12.5);
+  const inp = { grid: g, osm: { drivable }, areas: [rectArea(g, 300, -100, 500, 100)], P, result, positions: [{ id: "x", lat, lon, label: "Testfahrzeug", readyMin }] };
+  const { routes } = SA.escapeRoutes(inp);
+  return { r: routes[0], w: SA.checkRoutes({ grid: g, result, routes, P })[0] };
+}
+const SAP = { ...SA.DEFAULTS, ...P.safearea };
+
+test("0.9.12: Sperrzeit – eine Straße, die selbst nie brennt, ist gesperrt, sobald es daneben brennt", () => {
+  const g = makeTestGrid({ halfSizeM: 100 });
+  const tP = new Float32Array(g.nx * g.ny).fill(Infinity), k = 3 * g.nx + 3;
+  tP[k + 1] = 50; tP[k - g.nx] = 40;
+  const zu = SA.closeTimes(g, tP);
+  assert.equal(zu[k], 40);
+  assert.equal(zu[k + 2], 50);
+  assert.equal(zu[k + 3], Infinity);
+  assert.equal(tP[k], Infinity, "Eingabe darf nicht verändert werden");
+});
+
+test("0.9.12: der schnellste Weg führt durch das Feuer -> Umweg außen herum, mit Begründung", () => {
+  const g = makeTestGrid();
+  const kasten = (ab) => frontResult(g, (x, y) => (Math.abs(x) < 60 && Math.abs(y) < 200 ? ab : Infinity));
+  const feuer = kasten(0); // brennt schon
+  const frei = querung(g, emptyResult(g)), { r, w } = querung(g, feuer);
+  const zu = SA.closeTimes(g, feuer.tPossible);
+  assert.ok(frei.r.fuss.cells.some((c) => zu[c] === 0), "ohne Feuer muss der Weg gerade hindurchführen, sonst prüft der Test nichts");
+  assert.equal(frei.r.fuss.insteadOf, null);
+  assert.ok(r.fuss.cells.every((c) => zu[c] === Infinity), "Umweg berührt das Feuer");
+  assert.ok(r.fuss.timeMin > frei.r.fuss.timeMin);
+  assert.ok(Math.abs(r.fuss.insteadOf.timeMin - frei.r.fuss.timeMin) < 1e-9);
+  assert.equal(w.status, "ok");
+  assert.match(w.text, /Umweg, weil der schnellste Weg \(\d+ min\) durch das Feuer führt/);
+  assert.match(querung(g, kasten(30)).w.text, /Umweg, weil der schnellste Weg \(\d+ min\) nur bis 30 min frei ist/);
+});
+
+test("0.9.12: Riegel quer durch das Gelände – spätester Aufbruch gegen Einsatzbereitschaft (ok, knapp, kritisch, gesperrt)", () => {
+  const g = makeTestGrid();
+  const feuer = frontResult(g, (x) => (Math.abs(x) < 60 ? 100 : Infinity)); // schließt den einzigen Durchgang nach 100 min
+  const { r, w } = querung(g, feuer);
+  assert.equal(w.status, "ok");
+  assert.equal(w.frontMin, Infinity, "der Standort selbst wird nie erreicht – bis 0.9.11 war er deshalb immer „ok“");
+  assert.equal(w.byRoute, true);
+  assert.match(w.text, /Das Feuer kann den Weg ab 1 h 40 min abschneiden, den Standort selbst im Prognosehorizont nicht/);
+  // Nachfahren: zum spätesten Aufbruch ist jede Zelle bufferMin vor ihrer Sperrung passiert
+  assert.ok(w.reserveMin > 0 && w.reserveMin < 100 - SAP.bufferMin, `Reserve ${w.reserveMin}`);
+  assert.equal(r.fuss.closeMin, 100);
+  const spaet = w.reserveMin;
+  const knapp = querung(g, feuer, { readyMin: spaet - SAP.warnReserveMin + 2 }).w;
+  assert.equal(knapp.status, "knapp");
+  assert.match(knapp.text, /einsatzbereit nach .* spätester Aufbruch nach .* dazwischen nur \d+ min/);
+  const zuSpaet = querung(g, feuer, { readyMin: spaet + 5 }).w;
+  assert.equal(zuSpaet.status, "kritisch");
+  assert.match(zuSpaet.text, /einsatzbereit ist das Fahrzeug aber erst nach/);
+  const zu = querung(g, feuer, { readyMin: spaet + SAP.bufferMin + 5 });
+  assert.equal(zu.r.fuss, null, "gesperrter Weg darf nicht mehr angeboten werden");
+  assert.ok(zu.r.blocked.fuss);
+  assert.equal(zu.w.status, "kritisch");
+  assert.match(zu.w.text, /Kein Fluchtweg ohne Feuer: der letzte Weg zu einer Rückzugsfläche ist nur bis .* frei/);
+});
+
+test("0.9.12: Straße gesperrt, zu Fuß noch ein Weg frei -> kritisch, Fußweg wird genannt", () => {
+  const g = makeTestGrid();
+  const feuer = frontResult(g, (x, y) => (Math.abs(x) < 60 && Math.abs(y) < 200 ? 0 : Infinity));
+  const ohne = querung(g, emptyResult(g), { road: true });
+  assert.ok(ohne.r.fahrzeug && ohne.w.mode === "fahrzeug" && ohne.w.status === "ok");
+  const { r, w } = querung(g, feuer, { road: true });
+  assert.equal(r.fahrzeug, null);
+  assert.ok(r.blocked.fahrzeug && r.fuss);
+  assert.equal(w.status, "kritisch");
+  assert.equal(w.blocked, true);
+  assert.match(w.text, /Kein Weg ohne Feuer für das Fahrzeug: jeder Weg zu einer Rückzugsfläche führt durch die „möglich“-Zone/);
+  assert.match(w.text, /Zu Fuß bleibt: Fluchtweg zu Fuß/);
+});
+
+test("0.9.12: abgebrannte Fläche hinter der Front ist kein Fluchtziel (bis 0.9.11 als „ok“ angeboten)", () => {
+  const g = makeTestGrid();
+  const feuer = frontResult(g, (x, y) => Math.max(0, Math.hypot(x, y) - 60) / 2); // läuft mit 2 m/min nach außen
+  const [lat, lon] = g.proj.toLatLng(400, 0);
+  const areas = [rectArea(g, -50, -50, 50, 50, "abgebrannt")], positions = [{ id: "x", lat, lon, label: "Riegel", readyMin: 30 }];
+  const { routes } = SA.escapeRoutes({ grid: g, osm: null, areas, P, result: feuer, positions });
+  assert.equal(routes[0].fuss, null);
+  const w = SA.checkRoutes({ grid: g, result: feuer, routes, P })[0];
+  assert.equal(w.status, "kritisch");
+  assert.match(w.text, /Kein Fluchtweg ohne Feuer/);
+  // Gegenprobe: dieselbe Rechnung ohne Feuerprüfung liefert den alten, falschen Weg mit reichlich „Reserve“
+  const alt = SA.escapeRoutes({ grid: g, osm: null, areas, P, positions }).routes[0].fuss;
+  assert.ok(alt && 170 - alt.timeMin - SAP.bufferMin > SAP.warnReserveMin);
+  assert.ok(alt.cells.some((c) => feuer.tPossible[c] < 30));
+});
+
+test("0.9.12: 120 Zufallslagen gegen eine unabhängige Suche – kein Weg durchs Feuer, kein offener Weg verschwiegen", () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const n0 = { wege: 0, gesperrt: 0, umwege: 0 };
+  for (let lage = 0; lage < 120; lage++) {
+    const g = makeTestGrid({ halfSizeM: 300 }), n = g.nx * g.ny;
+    const herde = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => [rnd() * g.nx, rnd() * g.ny, rnd() * 60, 1.5 + rnd() * 12]);
+    const result = emptyResult(g), tP = result.tPossible, drv = new Uint8Array(n);
+    for (let k = 0; k < n; k++) {
+      const i = k % g.nx, j = Math.floor(k / g.nx);
+      for (const [a, b, t0, v] of herde) tP[k] = Math.min(tP[k], t0 + Math.hypot(i - a, j - b) * v);
+      if (tP[k] > 200 || rnd() < 0.1) tP[k] = Infinity; // Barrieren ohne eigene Ankunftszeit
+    }
+    for (let s = 0; s < 7; s++) { const q = Math.floor(rnd() * g.nx), senk = rnd() < 0.5, art = rnd() < 0.5 ? 1 : 2; for (let z = 0; z < g.nx; z++) if (rnd() < 0.97) drv[senk ? z * g.nx + q : q * g.nx + z] = art; }
+    const areas = Array.from({ length: 1 + Math.floor(rnd() * 3) }, (_, q) => {
+      const x = -300 + rnd() * 500, y = -300 + rnd() * 500, a = rectArea(g, x, y, x + 75, y + 75);
+      a.id = `a${q}`; a.coreCells = a.cells.slice(Math.floor(a.cells.length / 2), Math.floor(a.cells.length / 2) + 1);
+      return a;
+    });
+    const start = Math.floor(rnd() * n), [lat, lon] = Grid.cellLatLng(g, start), readyMin = rnd() < 0.5 ? 0 : rnd() * 90;
+    const inp = { grid: g, osm: { drivable: drv }, areas, positions: [{ id: "x", lat, lon, label: "X", readyMin }], P };
+    const { routes } = SA.escapeRoutes({ ...inp, result }), r = routes[0];
+    const w = SA.checkRoutes({ grid: g, result, routes, P })[0];
+
+    // Unabhängig nachgerechnet: Sperrzeit im Umkreis 3 × 3, Kernzellen der Flächen frei
+    const kern = new Set(areas.flatMap((a) => a.coreCells)), inA = new Set(areas.flatMap((a) => a.cells));
+    const nachbarn = (k) => { const i = k % g.nx, j = Math.floor(k / g.nx), o = []; for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (i + a >= 0 && i + a < g.nx && j + b >= 0 && j + b < g.ny) o.push((j + b) * g.nx + i + a); return o; };
+    const zu = Array.from({ length: n }, (_, k) => (kern.has(k) ? Infinity : Math.min(...nachbarn(k).map((u) => tP[u]))));
+    const kmh = (k) => (drv[k] === 1 ? SAP.roadKmh : drv[k] === 2 || inA.has(k) ? SAP.trackKmh : 0);
+    const dauer = (mode, a, b) => {
+      const m = Math.hypot((a % g.nx) - (b % g.nx), Math.floor(a / g.nx) - Math.floor(b / g.nx)) * g.cell;
+      const v = mode === "fahrzeug" ? Math.min(kmh(a), kmh(b)) : SA.toblerKmh(0) * (drv[a] && drv[b] ? 1 : SAP.footOffPath);
+      return v > 0 ? (m / 1000 / v) * 60 : Infinity;
+    };
+    const offen = (mode, ab) => { // gibt es bei Aufbruch „ab“ irgendeinen Weg, der überall vor der Sperrung liegt?
+      const t = new Map([[start, ab + SAP.reactionMin]]), q = [start];
+      if (t.get(start) > zu[start]) return false;
+      while (q.length) {
+        const v = q.shift();
+        if (kern.has(v)) return true;
+        for (const u of nachbarn(v)) { const z = t.get(v) + dauer(mode, v, u); if (z <= zu[u] && z < (t.get(u) ?? Infinity) - 1e-9) { t.set(u, z); q.push(u); } }
+      }
+      return false;
+    };
+    for (const mode of ["fahrzeug", "fuss"]) {
+      const leg = r[mode];
+      if (mode === "fahrzeug" && !(kmh(start) > 0)) continue; // Start abseits des Wegs: Anfahrt zum Weg, hier nicht nachgerechnet
+      if (!leg) { if (r.blocked[mode]) { n0.gesperrt++; assert.equal(offen(mode, readyMin + 1e-3), false, `Lage ${lage}, ${mode}: offener Weg als gesperrt gemeldet`); } continue; }
+      if (leg.atArea) continue;
+      n0.wege++; if (leg.insteadOf) n0.umwege++;
+      if (!Number.isFinite(leg.latestMin)) { assert.ok(leg.cells.every((c) => zu[c] === Infinity)); continue; }
+      let t = leg.latestMin + SAP.reactionMin;
+      leg.cells.forEach((c, q) => { if (q) t += dauer(mode, leg.cells[q - 1], c); assert.ok(t <= zu[c] - SAP.bufferMin + 1e-3, `Lage ${lage}, ${mode}: Zelle erst nach ${t} min passiert, gesperrt ab ${zu[c]} min`); });
+      assert.ok(leg.latestMin + SAP.bufferMin > readyMin, "beim Eintreffen schon gesperrter Weg angeboten");
+    }
+    // Nie großzügiger als bis 0.9.11 (nur Standort, schnellster Weg)
+    const altWeg = SA.escapeRoutes(inp).routes[0], a = altWeg.fahrzeug || altWeg.fuss;
+    if (a && !a.atArea) assert.ok(w.reserveMin <= tP[start] - a.timeMin - SAP.bufferMin + 1e-6, `Lage ${lage}: Reserve größer als nach der alten Regel`);
+  }
+  assert.ok(n0.wege > 80 && n0.gesperrt > 15 && n0.umwege > 30, `Zufallslagen decken die Fälle nicht ab: ${JSON.stringify(n0)}`);
+});
+
+test("0.9.12: Testlage mit OSM und Prognose – jeder angebotene Weg ist zum spätesten Aufbruch frei, Texte vollständig", async () => {
+  const sc = await Demo.build({ Grid, FireModel, Osm, SafeArea: SA, P }, { runs: 6 });
+  const res = SA.plan({ ...sc, positions: sc.positions.map((p) => ({ ...p, readyMin: 40 })), P });
+  const zu = SA.closeTimes(sc.grid, sc.result.tPossible), kern = new Set(res.areas.flatMap((a) => [...(a.coreCells || a.cells)]));
+  let geprueft = 0;
+  for (const r of res.routes) {
+    const w = res.warnings.find((x) => x.positionId === r.positionId);
+    assert.doesNotMatch(w.text, /NaN|undefined|Infinity|null|60 min\b.*h 60 min/, w.text);
+    for (const leg of [r.fahrzeug, r.fuss]) {
+      if (!leg || leg.atArea) continue;
+      geprueft++;
+      const ab = Math.max(40, Math.min(leg.latestMin, 1e6));
+      assert.ok(leg.cells.every((c) => kern.has(c) || zu[c] > ab), `${r.positionId}: Weg führt beim spätesten Aufbruch durch Feuer`);
+    }
+  }
+  assert.ok(geprueft > 0, "kein Weg zum Prüfen");
+  const p = SA.forProtocol(res);
+  for (const k of ["weg_frei_bis_min", "einsatzbereit_min", "reserve_min"]) assert.ok(k in p.warnungen[0], `Protokollfeld ${k} fehlt`);
+  assert.ok("weg_gesperrt" in p.fluchtwege[0]);
+  assert.equal(p.warnungen[0].einsatzbereit_min, 40);
+});
+
+test("0.9.12: gleiche Meldungen werden zusammengefasst, kein Standort geht verloren", () => {
+  const g = SA.groupWarnings([{ text: "A", label: "Riegel 1" }, { text: "B", positionId: "fz:7" }, { text: "A", label: "Riegel 2" }, { text: "A", label: "Riegel 1" }]);
+  assert.deepEqual(g, [{ text: "A", labels: ["Riegel 1", "Riegel 2", "Riegel 1"] }, { text: "B", labels: ["fz:7"] }]);
+  assert.deepEqual(SA.groupWarnings([]), []);
+});
+
+test("0.9.12: Zeitangaben runden zuerst (kein „1 h 60 min“)", () => {
+  const Suggest = require(APP + "suggest.js");
+  for (const f of [SA.fmtMin, Suggest.fmtMin]) {
+    assert.equal(f(119.7), "2 h 00 min");
+    assert.equal(f(59.6), "1 h 00 min");
+    assert.equal(f(59.4), "59 min");
+    assert.equal(f(100), "1 h 40 min");
+  }
+});

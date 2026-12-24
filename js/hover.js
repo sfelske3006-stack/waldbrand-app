@@ -143,12 +143,33 @@
       else box.textContent = String(c);
     }
 
+    /**
+     * Nichts still abschneiden (0.9.12). Passt der Text nicht in die Karte (große Fahrzeuggruppe, Handy im Querformat),
+     * wird das Fenster breiter und kleiner beschriftet (Klasse „eng“). Reicht das nicht, fallen ganze Zeilen am Ende
+     * weg, und das Fenster sagt es.
+     */
+    function fit() {
+      const zuHoch = () => box.scrollHeight > box.clientHeight + 1;
+      box.classList.remove("eng");
+      if (!zuHoch()) return;
+      box.classList.add("eng");
+      if (!zuHoch()) return;
+      const rest = doc.createElement("div");
+      rest.className = "wb-hover-rest";
+      rest.textContent = "… gekürzt. Vollständig in der Seitenleiste.";
+      box.appendChild(rest);
+      while (zuHoch() && rest.previousSibling) {
+        for (let n = rest.previousSibling, ende = false; n && !ende;) { const vor = n.previousSibling; ende = n.nodeName === "BR"; n.remove(); n = vor; }
+      }
+    }
+
     function openFor(tt, layer) {
       const el = tt.getElement && tt.getElement();
       if (el) el.classList.add("wb-hover-src"); // Leaflets eigenes Fenster bleibt unsichtbar
       open = { tooltip: tt, layer: layer || null, sticky: !!(tt.options && tt.options.sticky) };
       setContent(tt);
       box.hidden = false;
+      fit();
       place();
     }
     function close() { open = null; box.hidden = true; box.textContent = ""; }

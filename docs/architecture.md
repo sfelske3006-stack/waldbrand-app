@@ -184,7 +184,7 @@ Parameter als Block `PARAMS.safearea` in `js/params.js`.
 | Platz in der Oberfläche | Abschnitt **6** im vorhandenen Reiter „Lage“, direkt hinter den Einsatzvorschlägen | eigener sechster Reiter | Fünf Reiter füllen die Leiste; ein sechster bricht auf dem Tablet im Hochformat in die zweite Zeile um und verdeckt Kartenfläche. Fachlich gehören die Flächen zu den Vorschlägen: sie werden aus den Fahrzeugstandorten berechnet und die Warnung steht an der Fahrzeugkarte. |
 | Parameter | Block `safearea` in `js/params.js` (nicht eigene Datei wie `water-params.js`) | eigene Datei `js/safearea-params.js` | Zum Integrationszeitpunkt war `js/params.js` nur in der Versionszeile verändert, der Block kollidiert also mit nichts. Der Wert gehört zum Modellkern (Flammenlänge, Sicherheitsabstand) und steht damit bei den übrigen Modellparametern. |
 | Maß für „groß genug“ | größter einbeschriebener Kreis (Chamfer-Distanz, abzüglich halber Zellbreite) | Fläche in ha, Bounding Box | Ein langer schmaler Streifen (Wegrand, Bachaue) hat genug Fläche, aber nirgends den geforderten Abstand zum Brennstoff. Der einbeschriebene Kreis ist direkt mit dem Soll-Radius vergleichbar. |
-| Fluchtwege | Dijkstra über das vorhandene 25-m-Raster, 8er-Nachbarschaft, zwei Läufe (Fahrzeug nur auf `drivable`, Fuß über alle passierbaren Zellen) | Routing-Dienst, Luftlinie × Umwegfaktor | Dieselbe Festlegung wie bei der Anfahrtsschätzung (kein Routing-Dienst im Prototyp). Die Luftlinie wäre hier aber falsch, weil ein Rückzug um das Feuer herum führen kann. Kosten: ca. 250–400 ms je Lauf auf dem vollen Gebiet. |
+| Fluchtwege | Dijkstra über das vorhandene 25-m-Raster, 8er-Nachbarschaft, zwei Läufe (Fahrzeug nur auf `drivable`, Fuß über alle passierbaren Zellen) | Routing-Dienst, Luftlinie × Umwegfaktor | Dieselbe Festlegung wie bei der Anfahrtsschätzung (kein Routing-Dienst im Prototyp). Die Luftlinie wäre hier aber falsch, weil ein Rückzug um das Feuer herum führen kann. Kosten: ca. 250–400 ms je Lauf auf dem vollen Gebiet. **Seit 0.9.12** zusätzlich zeitabhängig: Sperrzeit je Zelle (`closeTimes`), spätester Abfahrtszeitpunkt je Zelle rückwärts von den Flächen (`latestField`), schnellster bei Abfahrt offener Weg (`openPath`, A*). Beides läuft nur, wenn ein schnellster Weg gesperrt ist. |
 | Flammenlänge | aus dem vorhandenen Rothermel-Kern (`FireModel.rothermel`, σ aus `rothermel().B` zurückgerechnet) für die ungünstigste Wetterstunde | eigene Brennstofftabelle, feste Werte je Klasse | Keine zweite Brennstoffwelt: die Flammenlänge folgt denselben Annahmen wie die Prognose. Der Hang wirkt **nicht** in der Flammenlänge, sondern über Δ – sonst wäre er doppelt gezählt. |
 | Label-Entzerrung | Delegation an das vorhandene `declutterLabels()` in `js/app.js`; `LABEL_SEL` wird um `.sa-label` erweitert (bis 0.9.1 zusätzlich `.sa-warnbadge`; das Warnschild ist seit 0.9.2 entfallen, der Status hängt am Fahrzeugmarker) | eigene Entzerrung im Modul | Zwei Entzerrer würden gegeneinander arbeiten. Das Modul meldet sich über `opt.declutter` nach jedem Zeichnen an. Falle: `declutterLabels` arbeitet mit `style.transform`; bei Leaflet-Tooltips ist das die Position. |
 | Kartenebenen | zwei getrennte Overlays „Safe Areas“ und „Fluchtwege“ im vorhandenen Ebenenschalter | ein Overlay, eigene Steuerung | Die Fluchtwege überdecken bei vielen Fahrzeugen die Prognose; sie müssen getrennt abschaltbar sein. |
@@ -201,6 +201,18 @@ Loader-Eintrag verlangt).
 **Laufzeit** (gemessen im Browser-Test, Chromium in der Sandbox): `SafeArea.plan()` für 6 Flächen und 19
 Fahrzeugstandorte auf 400 × 400 Zellen ca. **400 ms** (Unit-Test auf demselben Raster ca. 250 ms). Das ist klein
 gegenüber der Ensemble-Rechnung (0,5–1,1 s). Auf dem Tablet ist mit dem Zwei- bis Vierfachen zu rechnen – **zu messen**.
+
+## Ausdruck (0.9.12)
+
+| Thema | Gewählt | Alternativen | Begründung |
+|---|---|---|---|
+| Weg zum PDF | Druckfunktion des Browsers mit eigener Stildatei `css/print.css` | PDF-Bibliothek, Server | Keine zusätzliche Abhängigkeit, funktioniert ohne Netz, Drucker und PDF aus einem Dialog. |
+| Zeitpunkt der Umstellung | `beforeprint`/`afterprint` (`druckAn()`/`druckAus()` in `js/app.js`) | nur am Knopf | Strg+P und Browsermenü liefern dasselbe Blatt. Meldet ein Browser `afterprint` nicht, stellt der nächste Tipp zurück. |
+| Karte | in Bildschirmgröße belassen und mit `transform` verkleinert, Rahmen `.mapfeld` mit `contain: strict` | Karte auf Druckgröße umbauen, Bild erzeugen | Umbauen verschöbe den Ausschnitt und lüde Kacheln nach, die im Druck fehlen. Ohne `contain` rechnet Chromium die volle Kartenbreite in die Seitenbreite ein und verkleinert den ganzen Ausdruck. |
+| Doppelte Inhalte | Klassen `.nur-schirm` und `.nur-druck` direkt am Element | zweite Druckseite | Eine Quelle für beide Ansichten; neue Abschnitte erscheinen von selbst im Ausdruck. |
+
+Falle: Zwischen `.mapwrap` und `#map` liegt seit 0.9.12 das Element `.mapfeld`. Wer vom Kartencontainer nach oben greift, nimmt
+`closest(".mapwrap")`, nicht `parentElement`.
 
 ## Trockenheit / Vorgeschichte des Wetters (0.9.0)
 

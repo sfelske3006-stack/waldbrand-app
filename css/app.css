@@ -181,6 +181,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
   white-space: normal; overflow-wrap: anywhere;
 }
 .wb-hover b { font-weight: 800; }
+/* Text zu lang für die Karte (0.9.12): js/hover.js setzt „eng“ und kürzt erst danach, mit Hinweis */
+.wb-hover.eng { max-width: min(560px, calc(100% - 24px)); font-size: 12px; line-height: 1.3; padding: 5px 8px; }
+.wb-hover-rest { margin-top: 3px; border-top: 1px solid var(--line); font-weight: 700; }
 /* Leaflets eigenes Fenster bleibt die Quelle des Textes (bindTooltip/getTooltip), wird aber nicht
    mehr angezeigt, solange es dieses Modul übernimmt. */
 .leaflet-tooltip.wb-hover-src { display: none !important; }
@@ -346,12 +349,7 @@ td.num, th.num { text-align: right; }
 .alert-msg { font-size: 15px; }
 .st-group { background: #7a0a0a; color: #fff; border: 3px solid #fff; box-shadow: 0 0 0 2px #000; border-radius: 14px; padding: 3px 9px; font-weight: 800; font-size: 13px; white-space: nowrap; }
 
-@media print {
-  .maptools, .tabs, .btnrow, #sec-szenario, .legend { display: none !important; }
-  .layout { display: block; }
-  .mapwrap { height: 60vh; }
-  .tabpanel[hidden] { display: grid !important; }
-}
+/* Ausdruck: css/print.css (seit 0.9.12) */
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 @media (max-width: 520px), (max-height: 520px) { /* 0.9.10: auch im Querformat */
   .tool { min-height: 48px; padding: 0 10px; font-size: 14px; }

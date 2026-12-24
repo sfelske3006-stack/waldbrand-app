@@ -33,7 +33,7 @@
     kritisch: { cls: "sa-krit", sym: "▲", symLabel: "gefülltes Dreieck", short: "Rückzug nicht gesichert" },
     knapp: { cls: "sa-knapp", sym: "△", symLabel: "hohles Dreieck", short: "Rückzug knapp" },
   };
-  const NO_OSM_TEXT = "Rückzug nicht gesichert – keine OSM-Daten geladen: als Rückzugsfläche ist nur die bereits abgebrannte Fläche bekannt. Das ist ein DATENPROBLEM, kein taktisches Ergebnis.";
+  const NO_OSM_TEXT = "Rückzug nicht gesichert – keine OSM-Daten geladen: als Rückzugsfläche ist nur die bereits abgebrannte Fläche bekannt, und der Weg dorthin führt in der Regel durch die Feuerfront. Das ist ein DATENPROBLEM, kein taktisches Ergebnis.";
 
   /**
    * Status, Symbol und Tooltip-Text für den Fahrzeugmarker eines Standorts (0.9.2, Punkt B).
@@ -55,8 +55,8 @@
     lines.push(area
       ? `Rechenweg: Flammenlänge ${num(area.flameM, 1)} m, Soll-Radius ${num(area.requiredRM)} m (freier Radius ${num(area.inscribedRM)} m), nächste Fläche ${area.typLabel} ${num(area.areaHa, 1)} ha`
       : `Rechenweg: keine erreichbare Rückzugsfläche – Flammenlänge und Soll-Radius ohne Bezugsfläche`);
-    lines.push(`Laufzeit ${best ? (best.atArea ? "0 min (Standort liegt in der Fläche)" : `${mins(best.timeMin)} ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"}, ${num(best.lengthM)} m`) : "kein Weg gefunden"}`
-      + `; „möglich“-Front ${mins(w.frontMin)}; Puffer ${w.bufferMin} min; Reserve ${Number.isFinite(w.reserveMin) ? `${Math.round(w.reserveMin)} min` : "–"}`);
+    lines.push(`Laufzeit ${best ? (best.atArea ? "0 min (Standort liegt in der Fläche)" : `${mins(best.timeMin)} ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"}, ${num(best.lengthM)} m`) : w.blocked ? "kein Weg ohne Feuer" : "kein Weg gefunden"}`
+      + `; „möglich“-Front am Standort ${mins(w.frontMin)}${best && !best.atArea ? `, am Weg ${mins(w.routeFreeMin)}` : ""}; Puffer ${w.bufferMin} min; Reserve ${Number.isFinite(w.reserveMin) ? `${Math.round(w.reserveMin)} min` : "–"}`);
     if (noOsm) lines.push(NO_OSM_TEXT);
     return { status: w.status, cls: m.cls, sym: m.sym, symLabel: m.symLabel, short: m.short, lines, noOsm };
   }
@@ -95,7 +95,7 @@
         <div class="sa-lg-row"><span class="sa-sw routefoot"></span><span>Fluchtweg zu Fuß</span></div>
         <div class="sa-lg-row"><span class="sa-sw mk krit">▲</span><span>Fahrzeugmarker: Rückzug nicht gesichert (kritisch)</span></div>
         <div class="sa-lg-row"><span class="sa-sw mk knapp">△</span><span>Fahrzeugmarker: Rückzug knapp</span></div>
-        <div class="sa-lg-note">Flammenlänge nach Byram (1959), Soll-Radius nach Butler &amp; Cohen (1998) mit Hang-/Windzuschlag (Annahme). Vorschlag, keine Anordnung.</div>
+        <div class="sa-lg-note">Fluchtwege sind gegen die „möglich“-Front geprüft. Wo jeder Weg durch das Feuer führt, ist keine Linie gezeichnet. Flammenlänge nach Byram (1959), Soll-Radius nach Butler &amp; Cohen (1998) mit Hang-/Windzuschlag (Annahme). Vorschlag, keine Anordnung.</div>
       </div>`;
     }
 
@@ -165,7 +165,7 @@
           L.polyline(best.latlngs, {
             className: `sa-route ${best.mode}${crit ? " crit" : ""}`, color,
             weight: crit ? 6 : 4, opacity: 0.95, dashArray: best.mode === "fuss" ? "8 6" : null,
-          }).bindTooltip(`${esc(r.label || r.positionId)}: Fluchtweg ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"} ${mins(best.timeMin)}, ${num(best.lengthM)} m`, { sticky: true }).addTo(routeLayer);
+          }).bindTooltip(`${esc(r.label || r.positionId)}: Fluchtweg ${best.mode === "fuss" ? "zu Fuß" : "mit Fahrzeug"} ${mins(best.timeMin)}, ${num(best.lengthM)} m, ${Number.isFinite(best.closeMin) ? `Feuer am Weg ab ${SA().fmtMin(best.closeMin)}` : "Weg bleibt im Prognosezeitraum frei"}`, { sticky: true }).addTo(routeLayer);
           for (const m of arrows(best.latlngs, color)) m.addTo(routeLayer);
         }
         // 0.9.2 (Festlegung Auftraggeber 01.12.2026, Punkt B): KEIN eigenes Warnschild mehr auf der
@@ -181,6 +181,10 @@
 
     function renderPanel(res) {
       const h = [];
+      // Jeder Standort bleibt einzeln aufgeführt; eine wortgleiche Begründung steht nur einmal darüber (0.9.12)
+      const liste = (ws) => SA().groupWarnings(ws).map((g) => (g.labels.length > 1
+        ? `<p class="sa-group">${esc(g.text)} Das gilt für ${g.labels.length} Standorte:</p><ul>${g.labels.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`
+        : `<ul><li>${esc(g.labels[0])}: ${esc(g.text)}</li></ul>`)).join("");
       const crit = res.warnings.filter((w) => w.status === "kritisch");
       const tight = res.warnings.filter((w) => w.status === "knapp");
       // 0.9.2 Punkt B: Sammelhinweis statt dreizehn Kartenschilder. Der GRUND steht hier und am
@@ -193,22 +197,19 @@
       }
       if (crit.length) {
         h.push(`<div class="sa-msg bad" role="alert"><b>Rückzug nicht gesichert bei ${crit.length} Standort(en).</b>
-          Am Fahrzeugmarker: roter Rand und gefülltes Dreieck ▲.<ul>${
-          crit.map((w) => `<li>${esc(w.label || w.positionId)}: ${esc(w.text)}</li>`).join("")}</ul></div>`);
+          Am Fahrzeugmarker: roter Rand und gefülltes Dreieck ▲.${liste(crit)}</div>`);
       }
       if (tight.length) {
         h.push(`<div class="sa-msg cond"><b>Knapp bei ${tight.length} Standort(en).</b>
-          Am Fahrzeugmarker: gestrichelter Rand und hohles Dreieck △.<ul>${
-          tight.map((w) => `<li>${esc(w.label || w.positionId)}: ${esc(w.text)}</li>`).join("")}</ul></div>`);
+          Am Fahrzeugmarker: gestrichelter Rand und hohles Dreieck △.${liste(tight)}</div>`);
       }
 
       h.push(`<h3 class="sa-h">Rückzugsflächen (${res.areas.filter((a) => !a.dismissed).length} von ${res.allAreaCount})</h3>`);
       // Spalten bewusst knapp: in der App ist die Seitenleiste 360–440 px breit. Größe und Flammenlänge
-      // stehen in der Begründungszeile darunter, damit der Knopf „verwerfen“ ohne waagerechtes Scrollen
-      // erreichbar bleibt (Befund bei der Integration 0.7.0).
+      // stehen in der Begründungszeile darunter, seit 0.9.12 auch der Knopf „verwerfen“: als vierte Spalte
+      // ragte er am Schreibtisch 10 px, auf dem Handy bis zu 68 px aus der Leiste.
       h.push(`<div class="sa-tablewrap"><table class="sa-table areas"><thead><tr>
-        <th>Fläche</th><th>Status</th><th class="num">Radius<br>frei / Soll</th>
-        <th></th></tr></thead><tbody>`);
+        <th>Fläche</th><th>Status</th><th class="num">Radius<br>frei / Soll</th></tr></thead><tbody>`);
       for (const a of res.areas) {
         const st = STATUS[a.status];
         const zu = a.drivable === 2 ? "Zufahrt über eine Straße (OSM)." : a.drivable === 1 ? "Zufahrt über einen Weg (OSM), Befahrbarkeit prüfen." : "";
@@ -216,37 +217,40 @@
           <td><button type="button" class="sa-link" data-sa-focus="${esc(a.id)}">${esc(a.typLabel)}</button></td>
           <td><span class="sa-badge ${st.cls}">${esc(st.label)}</span></td>
           <td class="num">${num(a.inscribedRM)} / <b>${num(a.requiredRM)}</b> m</td>
-          <td><button type="button" class="sa-btn small" data-sa-dismiss="${esc(a.id)}">${a.dismissed ? "aufnehmen" : "verwerfen"}</button></td>
         </tr>
-        <tr class="sa-why${a.dismissed ? " sa-dismissed" : ""}"><td colspan="4">${esc(a.reason)} ${esc(zu)}
+        <tr class="sa-why${a.dismissed ? " sa-dismissed" : ""}"><td colspan="3"><button type="button" class="sa-btn small" data-sa-dismiss="${esc(a.id)}">${a.dismissed ? "aufnehmen" : "verwerfen"}</button>${esc(a.reason)} ${esc(zu)}
           ${a.hinweise.length ? `<ul class="sa-hints">${a.hinweise.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
           <span class="sa-sub">Größe ${num(a.areaHa, 1)} ha, Flammenlänge ${num(a.flameM, 1)} m, Randbrennstoff ${esc(a.edgeClass || "–")}, Hang ${num(100 * a.slopeTan)} %, Wind ${num(a.windKmh)} km/h, Faktor Δ ${num(a.delta, 1)} · ${esc(a.id)}</span></td></tr>`);
       }
       h.push(`</tbody></table></div>`);
 
-      h.push(`<h3 class="sa-h">Fluchtwege je Fahrzeug</h3>`);
-      h.push(`<div class="sa-tablewrap"><table class="sa-table routes"><thead><tr>
-        <th>Fahrzeug / Aufgabe</th><th class="num">Fahrzeug</th><th class="num">zu&nbsp;Fuß</th>
-        <th class="num">Front</th><th class="num">Reserve</th></tr></thead><tbody>`);
+      // Im Ausdruck steht der Rückzug je Fahrzeug in der Einsatzübersicht (js/app.js, druckUebersicht)
+      h.push(`<h3 class="sa-h nur-schirm">Fluchtwege je Fahrzeug</h3>`);
+      h.push(`<div class="sa-tablewrap nur-schirm"><table class="sa-table routes"><thead><tr>
+        <th>Aufgabe</th><th class="num">Flucht (min)<br>Fahrz. / Fuß</th>
+        <th class="num">Feuer ab (min)<br>Ort / Weg</th><th class="num">Reserve</th></tr></thead><tbody>`);
+      // Vier statt fünf Spalten (0.9.12): in der Seitenleiste (360–440 px) und auf dem Handy war „Reserve“ abgeschnitten
+      const zahl = (v) => (Number.isFinite(v) ? Math.round(v) : "–");
+      const dauer = (leg) => (leg ? (leg.atArea ? 0 : zahl(leg.timeMin)) : "–");
       for (const r of res.routes) {
         const w = res.warnings.find((x) => x.positionId === r.positionId) || {};
         const cls = WARN[w.status] ? WARN[w.status].cls : "";
         const best = r.fahrzeug || r.fuss;
         h.push(`<tr class="sa-main">
           <td><b>${esc(r.label || r.positionId)}</b><br><span class="sa-sub">${esc(r.vehicleId || "")}</span></td>
-          <td class="num">${r.fahrzeug ? (r.fahrzeug.atArea ? "0 min" : mins(r.fahrzeug.timeMin)) : "–"}</td>
-          <td class="num">${r.fuss ? (r.fuss.atArea ? "0 min" : mins(r.fuss.timeMin)) : "–"}</td>
-          <td class="num">${mins(w.frontMin)}</td>
+          <td class="num">${dauer(r.fahrzeug)} / ${dauer(r.fuss)}</td>
+          <td class="num">${zahl(w.frontMin)} / ${best && !best.atArea ? zahl(w.routeFreeMin) : "–"}</td>
           <td class="num"><span class="sa-badge ${cls}">${Number.isFinite(w.reserveMin) ? `${Math.round(w.reserveMin)} min` : w.status === "ok" ? "offen" : "–"}</span></td>
         </tr>
-        <tr class="sa-why"><td colspan="5">${esc(w.text || "")}${best ? ` <span class="sa-sub">Strecke ${num(best.lengthM)} m, Anstieg ${num(best.ascentM)} m.</span>` : ""}</td></tr>`);
+        <tr class="sa-why"><td colspan="4">${esc(w.text || "")}${best ? ` <span class="sa-sub">Ziel: ${esc(best.area ? best.area.typLabel : "–")}, Strecke ${num(best.lengthM)} m, Anstieg ${num(best.ascentM)} m.</span>` : ""}</td></tr>`);
       }
       h.push(`</tbody></table></div>`);
 
       if (res.notes.length) {
         h.push(`<h3 class="sa-h">Hinweise und Grenzen</h3><ul class="sa-notes">${res.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`);
       }
-      h.push(`<p class="sa-sub">Sicherheitspuffer ${res.params.bufferMin} min, Reaktionszeit ${res.params.reactionMin} min, Fahrzeug ${res.params.roadKmh}/${res.params.trackKmh} km/h (Straße/Weg) – alles Annahmen, siehe ASSUMPTIONS.md. Rechenzeit ${res.durationMs} ms.</p>`);
+      h.push(`<p class="sa-sub">„Feuer ab“ und „Reserve“ zählen ab Prognosebeginn; Reserve = spätester Aufbruch. Ein Weg gilt als gesperrt, sobald die „möglich“-Front eine Zelle neben ihm erreicht (25 m).
+        Sicherheitspuffer ${res.params.bufferMin} min, Reaktionszeit ${res.params.reactionMin} min, Fahrzeug ${res.params.roadKmh}/${res.params.trackKmh} km/h (Straße/Weg) – alles Annahmen, siehe ASSUMPTIONS.md. Rechenzeit ${res.durationMs} ms.</p>`);
       opt.panelEl.innerHTML = h.join("");
 
       for (const b of opt.panelEl.querySelectorAll("[data-sa-dismiss]")) {

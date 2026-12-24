@@ -28,7 +28,7 @@
 
   function fmtMin(m) {
     if (!isFinite(m)) return "nicht innerhalb des Horizonts";
-    const h = Math.floor(m / 60), mm = Math.round(m % 60);
+    const r = Math.round(m), h = Math.floor(r / 60), mm = r % 60; // erst runden: sonst „1 h 60 min“
     return h > 0 ? `${h} h ${String(mm).padStart(2, "0")} min` : `${mm} min`;
   }
 

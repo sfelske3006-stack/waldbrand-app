@@ -80,7 +80,7 @@
     <li><b>Wetterdaten</b> sind Modell- oder Stationswerte, keine Messung am Brandort.</li>
     <li><b>Rothermel-Modell</b> (ohne Größenklassen-Gewichtung; Kopfrate und Ellipse gegen die Referenzbibliothek behave des US Forest Service geprüft, Abweichung der Kopfrate ≤ 0,3 %; das prüft nur die Umsetzung der Gleichungen, nicht die Treffsicherheit), <b>ohne Windbegrenzung</b> (bei starkem Wind auf Gras kann die Rate überschätzt sein, Hinweis im Ergebnis), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
     <li><b>Manuelle Eingriffe auf der Karte</b> (ab 0.8.0): Der Windpfeil unten links setzt den synoptischen 10-m-Wind; das ist ein <b>vom Bediener gesetzter Eingangswert, keine Messung und keine Vorhersage</b>. Jede Überschreibung ist gekennzeichnet („*“ in der Wettertabelle, Vermerk in Protokoll und Export) und mit „Zurück auf echtes Wetter“ aufhebbar. Von Hand gesetzte Fahrzeuge werden mit derselben Prüfung bewertet wie die Vorschläge; das Platzieren bleibt immer erlaubt, die Warnung geht ins Protokoll. Rückgängig gilt nur für die von Hand gesetzten Fahrzeuge, nicht für Windänderungen und Linienanpassungen. Alle Zahlen der Bedienung (Rastung, Zuordnungsradius, Verlängerung, Verschiebung) sind Annahmen.</li>
-    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg, keine zeitabhängige Prüfung entlang des Weges. Siehe „Grenzen“.</li>
+    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Fluchtwege werden ab Version 0.9.12 entlang der ganzen Strecke gegen die „möglich“-Front geprüft. Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg. Siehe „Grenzen“.</li>
     <li><b>Rollen der Fahrzeuge sind getrennt</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug trägt genau <b>eine</b> Rolle. Fahrzeuge mit einer Aufgabe im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – werden <b>nicht zusätzlich</b> für die Wasserversorgung verplant; die Wasserversorgung bedient sich nur aus den Fahrzeugen, die danach übrig sind. Bis 0.9.0 erschien dasselbe Fahrzeug in beiden Reitern in zwei Rollen. Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung unterbesetzt“ mit Fahrzeugzahl – es wird <b>keine</b> schwächere Kette stillschweigend gerechnet.</li>
     <li><b>Taktikwerte der Feuerwehr</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026, keine Annahmen): wirksamer Linienabschnitt <b>100 m je Fahrzeug</b> (vorher 300 m), <b>Aufbauzeit 20 min</b> nach Ankunft (vorher 45 min), Mindest-Wirkzeit <b>30 min unverändert</b>. Daraus abgeleitet: höchstens <b>12 Fahrzeuge je Linie</b> (vorher 4), damit die bisher erreichbare Linienlänge von 1.200 m erhalten bleibt. Eine Linie, die damit <b>nicht durchgehend besetzt</b> ist, wird mit der Länge der Lücke gemeldet; die App behauptet keine Abdeckung, die es nicht gibt. Die Bereitschaftsvorgabe der eigenen Wehr (25/40 min, Vorgabe vom 22.11.2026) ist eine <b>Gesamtzeit und enthält den Aufbau bereits</b> – die 20 min werden dort nicht zusätzlich addiert.</li>
     <li><b>Vorschläge</b> berücksichtigen keine echten Fahrzeiten: Die Anfahrt wird aus der Luftlinie Wache–Einsatzstelle × Umwegfaktor ÷ Durchschnittsgeschwindigkeit + Ausrückzeit <b>geschätzt (kein Routing)</b>; Fahrzeuge ohne Wachenkoordinate werden nicht eingeplant. Rückzugswege und Rückzugsflächen werden ab 0.7.0 geprüft (eigener Abschnitt 6), feuerwehrinterne Sicherheitsregeln sind darüber hinaus nicht abgebildet. Riegel werden nur vorgeschlagen, wenn sie bei Einsatzbereitschaft außerhalb der „möglich“-Zone liegen; sonst erscheint „Keine geeignete Riegelstellung gefunden“.</li>
@@ -172,8 +172,9 @@
   <h3>Bekannte Grenzen</h3>
   <ul>
     <li><b>Kein Routing:</b> Fluchtwege laufen über das 25-m-Raster (8er-Nachbarschaft). Einbahnstraßen, Durchfahrtsbreiten, Wendemöglichkeiten, Tragfähigkeit von Brücken und Gegenverkehr sind nicht berücksichtigt.</li>
-    <li><b>Rauch, Sicht und Hitze unterwegs</b> werden nicht modelliert; ein Weg am Feuer entlang wird nicht schlechter bewertet als einer, der davon wegführt. <b>Offen.</b></li>
-    <li><b>Keine zeitabhängige Prüfung des Weges:</b> geprüft wird die Front am Standort, nicht entlang des Weges während der Flucht. <b>Offen, fachlich relevant.</b></li>
+    <li><b>Prüfung entlang des Weges (ab 0.9.12):</b> Jede Zelle des Fluchtwegs muss 15 min vor der „möglich“-Front passiert sein. Als gesperrt gilt sie, sobald die Front sie selbst oder eine Nachbarzelle (25 m) erreicht; einmal gesperrt bleibt gesperrt, auch wenn die Front durchgezogen ist (<b>Annahmen</b>). Ein Weg quer durch die Front auf die abgebrannte Fläche wird deshalb nicht mehr vorgeschlagen. Der schnellste Weg gilt, wenn er bis 2 h nach der Einsatzbereitschaft offen bleibt, sonst wird ein Umweg gesucht (<b>Annahme</b>).</li>
+    <li><b>Die Prüfung ist so gut wie die Prognose:</b> Läuft das Feuer schneller oder in eine andere Richtung als gerechnet, kann ein als frei gemeldeter Weg gesperrt sein. Flugfeuer über den Weg hinweg ist nicht erfasst. Fluchtweg vor Ort erkunden und beobachten (LACES).</li>
+    <li><b>Rauch, Sicht und Hitze unterwegs</b> werden nicht modelliert; ein Weg in 50 m Abstand vom Feuer wird nicht schlechter bewertet als einer, der davon wegführt. <b>Offen.</b></li>
     <li>Kronenfeuer, Flugfeuer, Totholz und Bestandsaufbau sind nicht erfasst – Kronenfeuer würde die Soll-Radien deutlich vergrößern. Gewässertiefe, Ufer und Zugänglichkeit werden nicht geprüft.</li>
     <li>Mehrere Fahrzeuge auf derselben Fläche werden beim Platzbedarf nicht addiert (je Standort ein Fahrzeug, neun Einsatzkräfte).</li>
     <li>Die abgebrannte Fläche wird aus der <b>gezeichneten</b> Brandfläche abgeleitet, nicht aus einer Beobachtung; ob sie durchgebrannt und abgekühlt ist, weiß die App nicht.</li>
@@ -545,9 +546,9 @@
     }
     const areaHa = polyAreaHa(S.poly);
     $("poly-status").innerHTML = kreis
-      ? `Erzeugte <b>Kreisfläche</b>, Radius <b>${fmtNum(kreis.r, 0)} m</b>, ca. <b>${fmtNum(areaHa, 2)} ha</b>. Auf der Karte ein <b>Mittelpunktgriff</b>: ziehen verschiebt den Kreis. Radius über „Startradius Zündpunkt“. Automatisch gespeichert.
+      ? `Erzeugte <b>Kreisfläche</b>, Radius <b>${fmtNum(kreis.r, 0)} m</b>, ca. <b>${fmtNum(areaHa, 2)} ha</b>. <span class="nur-schirm">Auf der Karte ein <b>Mittelpunktgriff</b>: ziehen verschiebt den Kreis. Radius über „Startradius Zündpunkt“. Automatisch gespeichert.</span>
          <button type="button" class="btn small" id="btn-poly-vertices">Eckpunkte bearbeiten</button>`
-      : `Brandfläche mit ${S.poly.length} Punkten, ca. <b>${fmtNum(areaHa, 2)} ha</b>. Punkte auf der Karte verschiebbar. Automatisch gespeichert.`;
+      : `Brandfläche mit ${S.poly.length} Punkten, ca. <b>${fmtNum(areaHa, 2)} ha</b>. <span class="nur-schirm">Punkte auf der Karte verschiebbar. Automatisch gespeichert.</span>`;
     const bv = $("btn-poly-vertices");
     if (bv) bv.onclick = () => {
       S.polyCircle = null; store.del("wb_poly_circle");
@@ -1802,21 +1803,23 @@
     const z = currentRollen();
     const e = z && z.byId.get(String(v.vehicleId));
     if (!e) return "";
-    return `<p class="small rolle"><b>Rolle:</b> ${esc(e.rolle)} – Stufe ${e.stufe} (${esc(e.stufeLabel)}), geführt im ${esc(Rollen.BEREICH_LABEL[e.bereich])}. `
+    return `<p class="small rolle nur-schirm"><b>Rolle:</b> ${esc(e.rolle)} – Stufe ${e.stufe} (${esc(e.stufeLabel)}), geführt im ${esc(Rollen.BEREICH_LABEL[e.bereich])}. `
       + `Rollentrennung: dieses Fahrzeug wird <b>nicht zusätzlich</b> in der Wasserversorgung verplant.</p>`;
   }
 
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
+    // 0.9.12: Der Rückzugstext steht in der eigenen Zeile (saWarnHtml), hier sonst wortgleich ein zweites Mal
+    const grund = v.reason.replace(v.rueckzugText || "\u0000", "").replace((sub && S.sug.stageInfo?.reason) || "\u0000", "");
     return `<div class="${sub ? "sug-sub" : "sug"}${v.locked ? " locked" : ""}${v.moved ? " moved" : ""}" data-id="${esc(v.id)}">
         <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${v.spaet ? '<span class="flag nachr" title="Verstärkung: war für die Linie zu spät, eine zweite Linie kam nicht zustande. Trifft NACH der Front an der Linie ein.">Nachrücker</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
         ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
-        <p>${esc(sub ? v.reason.replace(S.sug.stageInfo?.reason || "\u0000", "").trim() : v.reason)}</p>
+        <p>${esc(grund.trim())}</p>
         ${v.check ? `<p class="${v.check.ok ? "" : "ov"}"><b>Prüfung nach Verschieben:</b> ${esc(v.check.text)}</p>` : ""}
         ${saWarnHtml(v)}
         ${v.waterInfo ? `<p><b>Wasser:</b> ${esc(v.waterInfo)}</p>` : ""}
-        <p class="muted small">${esc(v.vehicle.bezeichnung || "")}, ${esc(tank)} (${esc(v.vehicle.tank_quelle || "")}). Quelle: ${esc(v.source)}</p>
+        <p class="muted small nur-schirm">${esc(v.vehicle.bezeichnung || "")}, ${esc(tank)} (${esc(v.vehicle.tank_quelle || "")}). Quelle: ${esc(v.source)}</p>
         <div class="btnrow"><button class="btn small" data-act="lock" type="button">${v.locked ? "Entsperren" : "Sperren (behalten)"}</button><button class="btn small danger" data-act="discard" type="button">Verwerfen</button><button class="btn small" data-act="zoom" type="button">Zeigen</button></div>
       </div>`;
   }
@@ -1863,6 +1866,13 @@
       // 0.9.3 Punkt B: Kennwort „Nachrücker“ am Marker. Kurz, weil der Marker klein bleiben muss;
       // der Rechenweg steht im Hover-Fenster und in der Fahrzeugkarte.
       const nachrSym = '<span class="nachr-mk" title="Nachrücker: Verstärkung, trifft nach der Front an der Linie ein">Nachrücker</span>';
+      // 0.9.12: Bei mehreren Fahrzeugen steht die Rückzugswarnung zuerst und nur einmal. Vorher hing sie an jeder Zeile und
+      // der Rechenweg am Ende, wo das Hover-Fenster bei großen Gruppen abschnitt. Am Fahrzeug steht sie nur, wenn nicht alle betroffen sind.
+      const betroffen = worst ? marks.filter((m) => m && m.status === worst.status).length : 0;
+      const alle = betroffen === gr.items.length;
+      const saZeile = (q) => (marks[q] && !alle ? ` – ${esc(marks[q].short)}` : "");
+      const saKopf = !worst ? "" : `<b>${esc(worst.short)} (${esc(worst.status)}): ${alle ? `alle ${betroffen} Fahrzeuge` : `${betroffen} von ${gr.items.length} Fahrzeugen`}</b><br>`
+        + `${worst.lines.slice(1).map((t) => esc(t.replace(/^Rechenweg:/, `Rechenweg für ${vehShort(gr.items[marks.indexOf(worst)].vehicle)}:`))).join("<br>")}<br><br>`;
       if (gr.items.length === 1) {
         const v = gr.items[0];
         icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker${v.locked ? " locked" : ""}${saCls}">${saSym}${esc(vehShort(v.vehicle))}${v.spaet ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [30, 14] });
@@ -1870,13 +1880,11 @@
         if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
       } else if (isStage) {
         icon = L.divIcon({ className: VEH_ICON_CLS, html: `<div class="veh-group stage${saCls}">${saSym}<b>Bereitstellungsraum</b> <span class="cnt">${gr.items.length}</span><ul>${gr.items.map((v) => `<li>${esc(vehShort(v.vehicle))} – ${esc(v.role || v.task)}</li>`).join("")}</ul></div>`, iconSize: null, iconAnchor: [14, 14] });
-        tip = `Bereitstellungsraum:<br>${gr.items.map((v) => `${esc(vehShort(v.vehicle))} – ${esc(v.role || "")}, Anfahrt ${esc(anfLabel(v.anfahrt))}`).join("<br>")}`;
-        if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
+        tip = `${saKopf}Bereitstellungsraum:<br>${gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} – ${esc(v.role || "")}, Anfahrt ${esc(anfLabel(v.anfahrt))}${saZeile(q)}`).join("<br>")}`;
       } else {
         // dicht beieinander (Bildschirm): kompakter Sammelmarker, Liste im Tooltip; hineinzoomen trennt
         icon = L.divIcon({ className: VEH_ICON_CLS, html: `<span class="veh-marker multi${saCls}">${saSym}${gr.items.length} Fz${gr.items.some((v) => v.spaet) ? nachrSym : ""}</span>`, iconSize: null, iconAnchor: [18, 14] });
-        tip = gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${marks[q] ? ` – ${esc(marks[q].short)}` : ""}`).join("<br>");
-        if (worst) tip += `<br>${worst.lines.map((t) => esc(t)).join("<br>")}`;
+        tip = saKopf + gr.items.map((v, q) => `${esc(vehShort(v.vehicle))} (Rolle ${esc(v.taskKind || "–")})${v.spaet ? " <b>Nachrücker</b>" : ""}: ${esc(v.task)}, Anfahrt ${esc(anfLabel(v.anfahrt))}${saZeile(q)}`).join("<br>");
       }
       /*
        * 0.9.4 (D): Stapelreihenfolge. Leaflet legt jeden Marker mit z-index = Bildschirm-y (+ Offset)
@@ -2008,7 +2016,7 @@
     if (!run || !S.sug) { S.sa = null; saUi.render(null, null); return; }
     const positions = S.sug.vehicles.map((v) => ({
       id: v.id, vehicleId: v.vehicleId, lat: v.lat, lon: v.lon,
-      label: v.task, taskKind: v.taskKind,
+      label: v.task, taskKind: v.taskKind, readyMin: bereitMin(v), // Weg muss offen sein, wenn das Fahrzeug einsatzbereit ist (0.9.12)
       name: v.vehicle ? (v.vehicle.bezeichnung || v.vehicle.typ) : v.vehicleId,
     }));
     const osm = run.osmApplied || null;
@@ -2020,9 +2028,15 @@
     saUi.render(S.sa, run.grid);
     Protocol.add("safearea", SafeArea.forProtocol(S.sa));
     // Der Satz „Rückzugsweg nicht geprüft.“ aus js/suggest.js ist jetzt falsch – durch das Ergebnis ersetzen.
+    // 0.9.12: auch eine FRÜHERE Bewertung ersetzen. Bis 0.9.11 blieb nach „Fläche verwerfen“ oder nach dem
+    // Verschieben der alte Text stehen („Weg bis dahin frei“), obwohl die neue Bewertung „kritisch“ lautete.
+    const ungeprueft = " Rückzugsweg nicht geprüft.";
     for (const v of S.sug.vehicles) {
       const w = S.sa.warnings.find((x) => x.positionId === v.id);
-      if (w) v.reason = v.reason.replace(" Rückzugsweg nicht geprüft.", " Rückzug: " + w.text);
+      if (!w) continue;
+      if (v.rueckzugText) v.reason = v.reason.replace(v.rueckzugText, ungeprueft);
+      v.rueckzugText = " Rückzug: " + w.text;
+      v.reason = v.reason.replace(ungeprueft, () => v.rueckzugText);
     }
     // Warnungen in die vorhandene Warnliste der Vorschläge: erst die alten Rückzugswarnungen entfernen,
     // damit beim Verwerfen einer Fläche keine veralteten Zeilen stehen bleiben.
@@ -2126,16 +2140,45 @@
   }
   map.on("zoomend moveend", scheduleDeclutter);
 
+  /**
+   * Einsatzbereitschaft eines Fahrzeugs an seinem JETZIGEN Standort (min ab Prognosebeginn), nach derselben Regel
+   * wie bei den Vorschlägen (Dispatch.readiness: eigene Löschzüge 25/40 min, sonst Anfahrt + Aufbau).
+   * 0.9.12: Bereitstellung und von Hand gesetzte Fahrzeuge bringen keine Zeit mit, verschobene nur die des alten
+   * Standorts. Ohne sie prüfte der Rückzug nicht, ob das Fahrzeug erst nach dem spätesten Aufbruch eintrifft.
+   */
+  function bereitMin(v) {
+    if (Number.isFinite(v.readyMin) && !v.moved) return v.readyMin;
+    const setup = v.taskKind === "Objektschutz" ? P.suggestions.objectSetupMin : P.suggestions.setupMin;
+    const r = v.vehicle ? Dispatch.readiness(v.vehicle, Dispatch.stationMap(S.stations), v.lat, v.lon, setup, P, S.sug && S.sug.lineInfo ? S.sug.lineInfo.teil : null) : null;
+    return r && r.ok ? r.ready : P.suggestions.anfahrtMin + setup; // Anfahrt unbekannt: pauschaler Ersatzwert wie in js/suggest.js
+  }
+
   function moveVehicle(v, lat, lon) {
     v.lat = lat; v.lon = lon; v.moved = true; v.locked = true;
-    const st = Dispatch.stationMap(S.stations);
-    const e = Dispatch.estimate(v.vehicle, st, lat, lon, P);
-    const setup = v.taskKind === "Objektschutz" ? P.suggestions.objectSetupMin : P.suggestions.setupMin;
-    const chk = Suggest.checkPosition(S.run.grid, S.run.result, S.sugCtx, P, v.lat, v.lon, e.ok ? e.min + setup : undefined);
+    const e = Dispatch.estimate(v.vehicle, Dispatch.stationMap(S.stations), lat, lon, P);
+    v.readyMin = bereitMin(v); // 0.9.12: vorher Anfahrt + Aufbau, die Vorgabe 25/40 min der eigenen Löschzüge galt hier nicht
+    const chk = Suggest.checkPosition(S.run.grid, S.run.result, S.sugCtx, P, v.lat, v.lon, v.readyMin);
     if (e.ok) v.anfahrt = e;
     v.check = chk;
     S.sugState.locked.set(v.id, v);
     Protocol.add("vorschlag_verschoben", { id: v.id, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), pruefung: chk.text });
+  }
+
+  /**
+   * Hinweis mit langer Fahrzeugliste (über 12 Einträge): im Ausdruck steht die Zahl statt der Namen (0.9.12,
+   * sonst füllten drei Hinweise zwei Seiten). Auf dem Bildschirm unverändert. Es zählen nur Doppelpunkt, Komma
+   * und Semikolon außerhalb von Klammern: In den Klammern stehen Bedingungen, Einheiten und Riegel.
+   */
+  function noteHtml(n) {
+    let k = -1, tiefe = 0, teile = 1;
+    for (let i = 0; i < n.length; i++) {
+      const c = n[i];
+      if (c === "(") tiefe++; else if (c === ")") tiefe--;
+      else if (tiefe === 0 && k < 0 && c === ":" && n[i + 1] === " ") k = i;
+      else if (tiefe === 0 && k >= 0 && (c === "," || c === ";")) teile++;
+    }
+    if (k < 0 || teile <= 12) return esc(n);
+    return `${esc(n.slice(0, k + 2))}<span class="nur-schirm">${esc(n.slice(k + 2))}</span><span class="nur-druck">${teile} Fahrzeuge (Namen in der App).</span>`;
   }
 
   function renderSuggestions() {
@@ -2173,7 +2216,7 @@
         }
       }
     }
-    if (res.notes.length) html.push(res.notes.map((n) => msg("warn", esc(n))).join(""));
+    if (res.notes.length) html.push(res.notes.map((n) => msg("warn", noteHtml(n))).join(""));
     res.lines.forEach((l, idx) => {
       const name = `R${idx + 1}`;
       L.polyline(l.latlngs, { color: "#ffffff", weight: 12, opacity: 0.9 }).addTo(sugLayer);
@@ -2387,8 +2430,9 @@
    * Karte); ihre Knöpfe waren dort nicht antippbar. Solange ein Fenster offen ist, treten diese Felder
    * zurück (css/app.css). Das Suchfeld bleibt sichtbar (Festlegung 29.11.2026), das Fenster hält Abstand dazu.
    */
-  map.on("popupopen", () => map.getContainer().parentElement.classList.add("fenster-offen"));
-  map.on("popupclose", () => map.getContainer().parentElement.classList.remove("fenster-offen"));
+  const kartenbereich = map.getContainer().closest(".mapwrap"); // nicht parentElement: dazwischen liegt seit 0.9.12 der Druckrahmen .mapfeld
+  map.on("popupopen", () => kartenbereich.classList.add("fenster-offen"));
+  map.on("popupclose", () => kartenbereich.classList.remove("fenster-offen"));
   map.on("popupopen", (e) => {
     const el = e.popup.getElement();
     el.querySelectorAll("button[data-w]").forEach((b) => b.addEventListener("click", () => {
@@ -2963,7 +3007,8 @@
     const all = Protocol.all();
     const v = Protocol.verify();
     $("proto-verify").innerHTML = v.ok ? msg("ok", `Prüfsummenkette intakt (${v.count} Einträge, SHA-256).`) : msg("err", `Prüfsummenkette verletzt ab Eintrag ${v.at}.`);
-    $("proto-list").innerHTML = all.slice(-80).reverse().map((e) => `<div class="pe"><b>#${e.nr} ${esc(e.typ)}</b> · ${fmtTime(e.zeit)}<br><code>${esc(JSON.stringify(e.daten).slice(0, 220))}</code><br><code>hash ${e.hash.slice(0, 16)}…</code></div>`).join("");
+    $("proto-list").innerHTML = all.slice(-80).reverse().map((e) => `<div class="pe"><b>#${e.nr} ${esc(e.typ)}</b> · ${fmtTime(e.zeit)}<br><code>${esc(JSON.stringify(e.daten).slice(0, 220))}</code><br><code>hash ${e.hash.slice(0, 16)}…</code></div>`).join("")
+      + (all.length > 80 ? `<p class="muted small">Gezeigt sind die letzten 80 von ${all.length} Einträgen. Vollständig: „Protokoll exportieren (JSON)“.</p>` : "");
   }
   function openExport(name, text) {
     $("exp-title").textContent = `Export: ${name}`;
@@ -2993,6 +3038,95 @@
   };
   $("btn-print").hidden = ARTIFACT;
   $("btn-print").onclick = () => window.print();
+
+  /*
+   * AUSDRUCK (0.9.12). Was auf Papier erscheint, regelt css/print.css. Hier wird kurz vor dem Druck gesetzt,
+   * was CSS nicht kann: Größe und Verkleinerung der Karte, Platz der Beschriftungen in Druckgröße, Diagramme
+   * in Druckbreite und Tagfarben, Druckzeit und Datenalter. Es hängt an beforeprint/afterprint, damit der
+   * Knopf „Drucken / PDF“, Strg+P und das Browsermenü dasselbe Blatt liefern.
+   * Der Kartenausschnitt bleibt, wie er eingestellt ist (Festlegung 0.9.1) – die Kacheln sind dann schon da.
+   */
+  const DRUCK = { breitePx: 700, hoeheMaxPx: 590, schrift: 0.8 }; // A4 hoch bei 12 mm Rand; Schrift der Karte auf höchstens 80 % verkleinern
+  let druckVorher = null;
+  /** Ein Fehler in der Anzeige darf den Druck nicht verhindern. */
+  const druckVersuch = (fn) => { try { fn(); } catch (e) { console.error(e); } };
+  function druckNeuZeichnen() {
+    if (waterUI) druckVersuch(() => waterUI.redraw());
+    if (saUi) druckVersuch(() => saUi.redraw());
+    if (fhUi) druckVersuch(() => fhUi.draw());
+    druckVersuch(declutterLabels);
+    if (ortLayer && ortLayer.refresh) druckVersuch(() => ortLayer.refresh());
+  }
+  /** Druckzeit und Alter der Daten beim Druck: im Kopf des Blatts und in der Fußzeile jeder Seite. */
+  function druckKopf() {
+    const jetzt = Date.now();
+    const alt = (t) => `beim Druck ${Suggest.fmtMin(Math.max(0, (jetzt - t) / 60000))} alt`;
+    $("druck-kopf").textContent = [`Ausdruck vom ${fmtTime(jetzt)}`,
+      S.run ? `Prognose vom ${fmtTime(S.run.finishedAt)} (${alt(S.run.finishedAt)})` : "keine Prognose berechnet",
+      S.wx ? `Wetter: ${S.wx.source}, abgerufen ${fmtTime(S.wx.fetchedAt)} (${alt(S.wx.fetchedAt)})` : "keine Wetterdaten"].join(" · ");
+    // Quellenvermerk der Kartenebenen als eigene Zeile unter der Karte: In der Karte verdeckte er bei eingeschalteten
+    // Rettungspunkten (Pflichtvermerk, zwei bis drei Zeilen) Maßstab und Windangabe.
+    const quelle = map.attributionControl.getContainer().textContent.trim();
+    $("druck-quelle").textContent = `Karte: ${quelle}${/OpenStreetMap/.test(quelle) ? " – www.openstreetmap.org/copyright" : ""}`;
+    document.documentElement.style.setProperty("--dk-stand", JSON.stringify(`Ausdruck ${fmtTime(jetzt)} · ${S.run ? `Prognose ${fmtTime(S.run.finishedAt)}` : "ohne Prognose"} · `));
+  }
+  /**
+   * Einsatzübersicht hinter der Karte: Warnungen und alle eingeplanten Fahrzeuge mit Aufgabe, Bereitschaft und
+   * Rückzug. Mit UHRZEITEN, weil „nach 43 min“ auf Papier niemandem hilft; sie zählen ab Prognosebeginn, wie
+   * alle Zeiten der App.
+   */
+  function druckUebersicht() {
+    if (!S.sug || !S.run) return msg("warn", "Keine Prognose berechnet: Es gibt noch keine Einsatzvorschläge.");
+    const uhr = (min) => new Date(S.run.startTime + min * 60000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const zeit = (min) => (Number.isFinite(min) ? `<b>${uhr(min)}</b> <span class="muted">(${Suggest.fmtMin(min)})</span>` : "–");
+    const menge = (w, q) => (w === null || w === undefined ? "offen" : `${w}${/^Annahme/i.test(q || "") ? "*" : ""}`);
+    const zeile = (v, aufgabe, bereit, rueck) => `<tr><td><b>${esc(v.bezeichnung || v.typ)}</b><br><span class="muted">${esc(v.kommune || "–")}</span></td><td>${aufgabe}</td><td>${bereit}</td><td class="num">${menge(v.tank_l, v.tank_quelle)}<br>${menge(v.pumpe_lpm, v.pumpe_quelle)}</td><td>${rueck}</td></tr>`;
+    const rueckzug = (id) => {
+      const w = S.sa && S.sa.warnings.find((x) => x.positionId === id), r = S.sa && S.sa.routes.find((x) => x.positionId === id);
+      if (!w) return "nicht geprüft";
+      const leg = r && (r.fahrzeug || r.fuss);
+      const cls = { ok: "ok", knapp: "cond", kritisch: "bad" }[w.status];
+      const weg = !leg ? "" : leg.atArea ? "steht auf der Rückzugsfläche" : `${r.fahrzeug ? "Fahrzeug" : "nur zu Fuß"} ${Suggest.fmtMin(leg.timeMin)} → ${esc(leg.area ? leg.area.typLabel : "–")}`;
+      const bis = w.status === "kritisch" && !(w.reserveMin > 0) ? "kein gesicherter Rückzug" : Number.isFinite(w.reserveMin) ? `Aufbruch bis ${zeit(w.reserveMin)}` : "im Prognosezeitraum frei";
+      return `<span class="sa-badge ${cls}">${esc(w.status)}</span> ${bis}${weg ? `<br><span class="muted">${weg}</span>` : ""}`;
+    };
+    const zeilen = S.sug.vehicles.map((v) => zeile(v.vehicle, `${esc(v.task)}${v.pflicht ? ' <span class="flag w">Pflicht</span>' : ""}${v.spaet ? ' <span class="flag nachr">Nachrücker</span>' : ""}${v.moved ? ' <span class="flag a">verschoben</span>' : ""}`, zeit(bereitMin(v)), rueckzug(v.id)));
+    for (const a of currentGrundschutz().list) if (a.vehicle) zeilen.push(zeile(a.vehicle, `Grundschutz ${esc(a.wache ? a.wache.name : a.wacheId)}`, a.anfahrt && a.anfahrt.ok ? `Anfahrt ${esc(a.anfahrt.short)}` : "–", "am Gerätehaus"));
+    return `${(S.sug.alerts || []).map((a) => `<div class="msg err">${esc(a)}</div>`).join("")}
+      <p>Uhrzeiten ab Prognosebeginn <b>${uhr(0)} Uhr</b>, in Klammern die Zeit danach. Anfahrt geschätzt, kein Routing. Pumpe in l/min, * = Annahme (Normwert). „Aufbruch bis“ enthält ${P.safearea.bufferMin} min Puffer. Fahrzeuge der Wasserversorgung: siehe dort.</p>
+      <table class="data"><thead><tr><th>Fahrzeug</th><th>Aufgabe</th><th>löschbereit ab</th><th class="num">Tank l<br>Pumpe</th><th>Rückzug</th></tr></thead><tbody>${zeilen.join("")}</tbody></table>`;
+  }
+  function druckAn() {
+    if (druckVorher) return;
+    const root = document.documentElement;
+    druckVorher = { titel: document.title, theme: root.getAttribute("data-theme"), rollen: [...document.querySelectorAll(".layout, .panel")].map((el) => [el, el.scrollTop]), wLegende: $("w-legend").innerHTML };
+    const g = map.getSize(), f = g.x && g.y ? Math.min(DRUCK.breitePx / g.x, DRUCK.hoeheMaxPx / g.y) : 1;
+    for (const [k, w] of [["--dk-b", `${g.x}px`], ["--dk-h", `${g.y}px`], ["--dk-f", f.toFixed(4)], ["--dk-z", Math.max(1, DRUCK.schrift / f).toFixed(3)]]) root.style.setProperty(k, w);
+    document.title = `Waldbrand-Lagebild ${fmtTime(Date.now()).replace(", ", " ").replace(":", "-")}`; // Vorschlag für den Dateinamen des PDF
+    root.setAttribute("data-theme", "light");
+    root.classList.add("druck", "druck-messen");
+    Protocol.add("ausdruck", { text: "Ausdruck geöffnet (Drucken / PDF)", prognose: S.run ? new Date(S.run.finishedAt).toISOString() : null });
+    druckVersuch(refreshProtocol); druckVersuch(updateHeader); druckVersuch(updateOffView); druckVersuch(druckKopf);
+    druckVersuch(() => { $("druck-uebersicht").innerHTML = druckUebersicht(); });
+    if (waterUI && waterUI.result) druckVersuch(() => waterUI.setLegend(true));
+    druckNeuZeichnen();
+    root.classList.remove("druck-messen");
+  }
+  function druckAus() {
+    if (!druckVorher) return;
+    const root = document.documentElement, v = druckVorher;
+    druckVorher = null;
+    document.title = v.titel;
+    root.classList.remove("druck", "druck-messen");
+    if (v.theme) root.setAttribute("data-theme", v.theme); else root.removeAttribute("data-theme");
+    $("w-legend").innerHTML = v.wLegende;
+    druckNeuZeichnen();
+    v.rollen.forEach(([el, y]) => { el.scrollTop = y; });
+  }
+  window.addEventListener("beforeprint", druckAn);
+  window.addEventListener("afterprint", druckAus);
+  // Falls ein Browser afterprint nicht meldet: Der Druckdialog sperrt die Seite, also ist er beim nächsten Tippen zu.
+  for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, druckAus, true);
 
   function cellsToMultiPolygon(g, pred) {
     const polys = [];
@@ -3047,13 +3181,15 @@
       });
       S.sa.routes.forEach((r) => {
         const wa = S.sa.warnings.find((x) => x.positionId === r.positionId) || {};
+        const runde = (x) => (Number.isFinite(x) ? Math.round(x) : null); // Zeiten ab Prognosebeginn; null = nicht im Prognosehorizont
         for (const [mode, leg] of [["fahrzeug", r.fahrzeug], ["fuss", r.fuss]]) {
           if (!leg || !leg.latlngs || leg.latlngs.length < 2) continue;
           feats.push({ type: "Feature", properties: {
             typ: "fluchtweg", art: mode, standort: r.positionId, fahrzeug: r.vehicleId, aufgabe: r.label,
             status: wa.status || null, ziel: leg.areaId || null,
-            fluchtzeit_min: Number.isFinite(wa.escapeMin) ? Math.round(wa.escapeMin) : null,
-            reserve_min: Number.isFinite(wa.reserveMin) ? Math.round(wa.reserveMin) : null,
+            fluchtzeit_min: Math.round(leg.timeMin),
+            reserve_min: runde(leg.atArea ? Infinity : Math.min(wa.frontMin - leg.timeMin - wa.bufferMin, leg.latestMin)),
+            feuer_am_standort_ab_min: runde(wa.frontMin), feuer_am_weg_ab_min: runde(leg.closeMin),
             strecke_m: Math.round(leg.lengthM), warnung: wa.status && wa.status !== "ok" ? wa.text : null,
             geometrie: "Raster 25 m, 8er-Nachbarschaft – KEIN Straßenrouting",
           }, geometry: { type: "LineString", coordinates: leg.latlngs.map(([la, lo]) => [+lo.toFixed(7), +la.toFixed(7)]) } });

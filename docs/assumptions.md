@@ -425,6 +425,7 @@ NRW 2022 – beide nicht öffnbar).
 | `maxRouteMin` | 60 min Suchgrenze | Annahme |
 | `bufferMin` | 15 min Sicherheitspuffer auf die Fluchtzeit | **Annahme** |
 | `warnReserveMin` | unter 10 min Reserve = „knapp“ | **Annahme** |
+| `routeHoldMin` (0.9.12) | 120 min: so lange nach der Einsatzbereitschaft soll der Weg offen bleiben, sonst wird ein Umweg gesucht | **Annahme** |
 
 **Herleitung von Δ (Annahme).** Die Originaltabelle lag nicht vor. Δ wird multiplikativ angesetzt und auf die beiden
 belegten Stützstellen gelegt:
@@ -464,10 +465,9 @@ einbeschriebene Kreis, nicht die Fläche in ha. Ziel der Fluchtwege ist der Kern
 * **Kein Routing.** Die Fluchtwege laufen über das 25-m-Raster der App (8er-Nachbarschaft), nicht über ein
   Straßennetz. Einbahnstraßen, Durchfahrtsbreiten, Wendemöglichkeiten, Tragfähigkeit von Brücken und Gegenverkehr sind
   **nicht** berücksichtigt.
-* **Rauch, Sicht, Hitze unterwegs** werden nicht modelliert. Ein Fluchtweg, der am Feuer entlangführt, wird nicht
-  schlechter bewertet als einer, der davon wegführt. **Offen.**
-* **Keine zeitabhängige Prüfung des Weges:** geprüft wird die Front am Standort (`result.tPossible`), nicht entlang des
-  Weges während der Flucht. **Offen, fachlich relevant.**
+* **Rauch, Sicht, Hitze unterwegs** werden nicht modelliert. Ein Fluchtweg, der mit mehr als 25 m Abstand am Feuer
+  entlangführt, wird nicht schlechter bewertet als einer, der davon wegführt. **Offen.**
+* ~~Keine zeitabhängige Prüfung des Weges~~: **seit 0.9.12 geprüft**, siehe „Neu in 0.9.12“.
 * Flammenlänge am Rand nur aus dem OSM-Brennstoff; Bestandsaufbau, Kronenfeuer, Flugfeuer und Totholz fehlen –
   Kronenfeuer würde die Soll-Radien deutlich vergrößern.
 * Gewässertiefe, Ufer und Zugänglichkeit werden nicht geprüft.
@@ -2432,3 +2432,82 @@ Messung in Chromium, Startansicht mit manuellem Wind, Legende offen, Raster 8 px
   1440 × 900 und 1920 × 1080 ist nichts verdeckt.
 - Nicht auf echten Geräten geprüft.
 
+# Neu in 0.9.12: Fluchtwege gegen das Feuer, Ausdruck
+
+Auftrag vom 24.12.2026: Antwort „Ja“ auf die Frage, ob zuerst Fluchtwege und Ausdruck korrigiert werden sollen. Zu den
+Einzelheiten gibt es keine Festlegung, **alle Werte dieses Abschnitts sind Annahmen `[A]`** und mit der Feuerwehr zu klären.
+
+## Fluchtwege
+
+**Befund bis 0.9.11.** Der schnellste Weg galt ungeprüft; verglichen wurde nur die Ankunft der Front am Standort. Ohne OSM-Daten
+ist die abgebrannte Fläche das einzige Ziel. Die App führte deshalb jeden Standort vor der Front quer durch das Feuer dorthin und
+meldete „ok“.
+
+| Regel | Wert | Status |
+|---|---|---|
+| Sperrung | Eine Zelle ist gesperrt, sobald die „möglich“-Front sie oder eine ihrer acht Nachbarzellen erreicht (25 m) | `[A]` |
+| Dauer | Gesperrt bleibt gesperrt bis zum Ende der Prognose, auch wenn die Fläche inzwischen abgebrannt wäre | `[A]`, vorsichtig |
+| Puffer unterwegs | Jede Zelle ist 15 min vor ihrer Sperrung passiert (`bufferMin`, derselbe Wert wie am Standort) | `[A]` |
+| Ziel | Der Kernbereich der Rückzugsfläche ist ausgenommen, dort deckt der Soll-Radius das Feuer am Rand ab | `[A]` |
+| Haltezeit | Gesucht wird der schnellste Weg, der bis 120 min nach der Einsatzbereitschaft offen bleibt (`routeHoldMin`) | `[A]` |
+| Umweg | Nur wenn er den spätesten Aufbruch um mehr hinausschiebt, als er länger dauert. Ist der schnellste Weg selbst knapp, zählt jede Minute | `[A]` |
+| Bereitschaft | Spätester Aufbruch vor der Einsatzbereitschaft = kritisch, weniger als 10 min danach = knapp | `[A]` |
+| Fahrzeug eingeschlossen | Kein offener Fahrzeugweg, aber ein Fußweg = kritisch, der Fußweg wird genannt | `[A]` |
+| Nur Fußweg in den Daten | Enthalten die OSM-Daten keinen Fahrweg zu einer Fläche, zählt der Fußweg. Reicht die Zeit, bleibt der Standort „ok“ (wie bisher), Text und Ausdruck nennen „nur Fußweg“ | `[A]`, **offen** |
+
+Warum die Nachbarzellen zählen: Befestigte Straßen brennen im Modell nicht und haben deshalb **nie** eine eigene Ankunftszeit.
+Eine Straße durch brennenden Wald hätte sonst immer als frei gegolten.
+
+Einsatzbereitschaft: dieselbe Regel wie bei den Vorschlägen (`Dispatch.readiness`, eigene Löschzüge 25/40 min nach Vorgabe). Ist
+die Anfahrt unbekannt, gilt der pauschale Ersatzwert (30 min + Aufbau).
+
+**Messung** in Chromium mit synthetischen Lagen, gleiche Standorte. „Durch Feuer“ heißt: Mindestens eine Zelle des Wegs brennt,
+wenn man zum spätesten angezeigten Zeitpunkt aufbricht.
+
+| Lage | Standorte | Wege „ok/knapp“ bis 0.9.11 | davon durch Feuer | Wege ab 0.9.12 | davon durch Feuer | Status ab 0.9.12 |
+|---|---|---|---|---|---|---|
+| Wegenetz am Hang, Beispielwetter | 20 | 20 | 10 | 20 | 0 | 19 ok, 1 knapp |
+| Park-/Sportplatz, Teich, Beispielwetter | 20 | 19 | 8 | 19 | 0 | 20 ok |
+| dieselbe Lage, Wind aus 300° | 22 | 21 | 14 | 21 | 0 | 22 ok |
+| ohne OSM-Daten | 19 | 19 | 19 | 0 | – | 19 kritisch |
+
+Die Zahlen hängen von der Uhrzeit des Beispielwetters ab. Rechenzeit der Rückzugsprüfung bisher 49 bis 404 ms, jetzt 49 bis
+522 ms (Laborrechner).
+
+**Gegenprobe:** 400 Zufallslagen mit zufälligen Fronten, Straßen und Zielflächen gegen eine unabhängige Suche: 427 Wege, davon 190
+Umwege, keiner durch Feuer; 92-mal „gesperrt“ gemeldet, kein einziges Mal zu Unrecht. 120 dieser Lagen laufen als Unit-Test mit.
+
+**Hover-Fenster:** Bis 0.9.11 schnitt das Fenster lange Texte ohne Hinweis ab. Lage ohne OSM-Daten, je 21 Fenster: am PC 1, am Handy
+hochkant 1, quer 7. Weil dort jetzt jedes Fahrzeug warnt, wären es 1, 3 und 21 geworden, in 3 davon hätte die Warnung selbst gefehlt.
+Deshalb steht sie jetzt oben, und zu lange Texte werden mit Hinweis gekürzt (PC 0, hochkant 1, quer 12).
+
+**Grenzen:** Rauch, Hitze und Sicht fehlen weiter. Die Prüfung ist so gut wie die Prognose: Dreht der Wind, stimmt auch der Weg nicht
+mehr. Nach jeder Änderung neu rechnen.
+
+**Offen, nicht geändert – Standorte auf befestigten Straßen:** Die Standortregel der *Vorschläge* (`Suggest.safeCell`,
+`Suggest.checkPosition`) sieht nur die eigene Zelle. Auf befestigten Straßen ist sie deshalb immer erfüllt. In Testlagen mit Brand
+150 bis 500 m neben einer Straße galten bis zu 37 von 166 Straßenzellen als sicher, obwohl es daneben ab 63 min brennt (gefordert
+100 min). 4 Fahrzeuge schlug die App dort an Stellen vor, an denen es daneben mehr als 5 min zu früh brennt. Die Rückzugsprüfung
+meldet alle 4 als kritisch.
+
+## Ausdruck
+
+**Befund bis 0.9.11.** Die App ist am Bildschirm so hoch wie das Fenster und rollt innen. Dieselben Regeln galten auf Papier, deshalb
+wurde nur der sichtbare Teil gedruckt: eine Seite. Die Legende war ausgeblendet, Hintergrundfarben ließ der Browser weg; weiße Schrift
+stand auf Weiß.
+
+| Entscheidung | Wert | Status |
+|---|---|---|
+| Kartenausschnitt | wie am Bildschirm eingestellt; die App verschiebt ihn nicht (Festlegung vom 29.11.2026) | `[V]` |
+| Größe der Karte | höchstens 700 × 590 px auf A4 hoch, damit die Legende mit auf Blatt 1 passt | `[A]` |
+| Beschriftung in der Karte | höchstens auf 80 % verkleinert, auf großen Bildschirmen wird sie dafür vor dem Druck vergrößert | `[A]` |
+| Zeiten der Einsatzübersicht | Uhrzeit ab Prognosebeginn, in Klammern die Dauer | `[A]` |
+| Lange Fahrzeuglisten | ab 13 Einträgen nur die Anzahl, Namen in der App | `[A]` |
+| Nicht gedruckt | nicht eingeplante Fahrzeuge, Wachenkoordinaten, Einzelwerte der Wettervorgeschichte, Einzeltabelle der Fluchtwege, Quellenkapitel; ungekürzt rund 80 Seiten | `[A]` |
+
+Gemessen in Chromium, Lage mit 20 Fahrzeugen und 8 Becken: 17 Seiten, unabhängig vom Gerät (390, 820, 1180, 1280, 1920 und 2560 px
+Breite, Tag und Nacht), PDF in 0,6 bis 1,7 s. Ohne Prognose 5 Seiten.
+
+- **Nicht auf einem echten Drucker und nur in Chromium geprüft.** Fußzeile und Seitenzahl brauchen Randfelder (`@page`). Kann ein
+  Browser das nicht, steht „TESTVERSION“ an jeder Überschrift, Druckzeit und Datenalter auf Blatt 1; Seitenzahlen fehlen dann.
+- Fehlende Kartenkacheln werden nicht nachgeladen. Gedruckt wird, was am Bildschirm steht.

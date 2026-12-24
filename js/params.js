@@ -18,7 +18,7 @@
   const TPA = 0.0459137; // 1 ton/acre (US short ton) in lb/ft²
 
   const PARAMS = {
-    version: "0.9.11-prototyp",
+    version: "0.9.12-prototyp",
     modelName: "Rothermel-1972-Raster-MTT (vereinfachte Eigenimplementierung)",
 
     // Prognosehorizonte in Stunden (Spezifikation 2.3)
@@ -405,6 +405,9 @@
       minAreaCells: 4, maxAreas: 12, maxAreaDistM: 3000, blackAfterMin: 30, edgeShareMin: 0.05,
       // Fluchtwege (Fahrzeuggeschwindigkeiten OHNE BELEG, Fußweg nach Tobler 1993)
       roadKmh: 40, trackKmh: 20, slopeSlowK: 4, footOffPath: 0.6, reactionMin: 2, maxRouteMin: 60,
+      // ANNAHME (0.9.12): Der schnellste Weg zählt, wenn er bis 120 min nach der Einsatzbereitschaft offen bleibt;
+      // sperrt ihn das Feuer früher, sucht die App einen Umweg, der länger offen ist.
+      routeHoldMin: 120,
       // Warnung (ANNAHME). WANDERT NICHT MIT: „knapp“/„kritisch“ bewerten die FLUCHTZEIT gegen die
       // Ankunft der „möglich“-Front, nicht die Größe der Fläche. Der Soll-Radius geht dort nicht ein.
       bufferMin: 15, warnReserveMin: 10,

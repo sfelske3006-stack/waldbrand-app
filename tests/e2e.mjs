@@ -166,6 +166,13 @@ try {
   // Dieser Lauf hat KEINE OSM-Daten: als Rückzugsfläche ist nur die abgebrannte Fläche bekannt.
   // Wird sie verworfen, bleibt KEIN Fluchtziel – genau die Lage, in der bis 0.9.1 ein rotes Schild
   // je Standort die Karte zudeckte. Der Zustand wird danach wieder aufgenommen.
+  // Seit 0.9.12 sind die Standorte schon vorher kritisch: Der Weg zur abgebrannten Fläche führt durch die Front.
+  const lageB = () => page.evaluate(() => ({
+    verworfen: window.__wb.state.saState.dismissed.length,
+    standorte: window.__wb.safearea().warnings.map((w) => `${w.positionId}: ${w.status} ${w.text}`).sort(),
+    marker: [...document.querySelectorAll("#map .veh-marker:not(.st-marker), #map .veh-group")].map((e) => `${e.textContent.trim()} ${e.classList.contains("sa-krit")} ${e.classList.contains("sa-knapp")}`).sort(),
+  }));
+  const vorB = await lageB();
   const bDismiss = await page.evaluate(async () => {
     const b = document.querySelector("#sa-panel [data-sa-dismiss]");
     if (!b) return null;
@@ -282,9 +289,11 @@ try {
     await page.evaluate(async (id) => { document.querySelector(`#sa-panel [data-sa-dismiss="${id}"]`)?.click(); await new Promise((r) => setTimeout(r, 400)); }, bDismiss);
     await page.waitForTimeout(400);
   }
-  check("0.9.2 (B): Zustand nach dem Aufnehmen der Fläche wieder wie vorher (keine Warnmarker)",
-    (await page.locator("#map .veh-marker.sa-krit, #map .veh-group.sa-krit").count()) === 0
-    && (await page.evaluate(() => window.__wb.state.saState.dismissed.length)) === 0);
+  // Bis 0.9.11 stand hier „keine Warnmarker“: Ohne OSM-Daten galt jeder Weg quer durch das Feuer als „ok“.
+  const nachB = await lageB();
+  check("0.9.2 (B): Zustand nach dem Aufnehmen der Fläche wieder wie vorher (Bewertungen und Marker)",
+    !!bDismiss && vorB.verworfen === 0 && vorB.standorte.length >= 1 && vorB.marker.length >= 1 && JSON.stringify(nachB) === JSON.stringify(vorB),
+    `${nachB.standorte.length} Standorte, davon kritisch vorher ${vorB.standorte.filter((x) => /: kritisch /.test(x)).length}, nachher ${nachB.standorte.filter((x) => /: kritisch /.test(x)).length}; ${nachB.marker.length} Marker`);
   check("Geländewind im Ergebnis angegeben (aktiv)", res1.includes("Geländewind: aktiv"), (res1.match(/Geländewind:[^\n]*/) || [""])[0].slice(0, 120));
   check("Anfahrt je Fahrzeug in den Vorschlägen (geschätzt bzw. Vorgabe), Pflichtfahrzeuge, Grundschutz", /Anfahrt:/.test(sug1) && /Pflichtfahrzeug/.test(sug1) && /Grundschutz/.test(sug1) && /(geschätzt, kein Routing|Vorgabe)/.test(sug1));
   const protoTw = await page.evaluate(() => JSON.stringify(Protocol.all().filter((e) => e.typ === "prognose").pop().daten.gelaendewind));
@@ -1697,6 +1706,184 @@ try {
   await pg.context().close();
 } catch (e) {
   check("Testablauf Rückzugsflächen ohne OSM/DGM", false, e.message);
+}
+
+// ------------------------------------------------------------------ 0.9.12 Fluchtwege gegen das Feuer geprüft, Ausdruck über mehrere Seiten
+try {
+  const { hillOsm } = await import("./synth-osm.mjs");
+  const lat0 = 50.8045, lon0 = 7.3405, rM = 60;
+  const flaeche = Array.from({ length: 12 }, (_, k) => [lat0 + (rM / 111195) * Math.cos((k / 12) * 2 * Math.PI), lon0 + (rM / (111195 * Math.cos((lat0 * Math.PI) / 180))) * Math.sin((k / 12) * 2 * Math.PI)]);
+  const seite = async (width, height, colorScheme = "light", hasTouch = false) => {
+    const pg = await (await browser.newContext({ viewport: { width, height }, colorScheme, hasTouch })).newPage();
+    pg.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+    pg.on("pageerror", (e) => consoleErrors.push("PAGEERROR " + e.message));
+    await pg.route("**/*", (route) => { const u = new URL(route.request().url()); if (u.hostname === "localhost") return route.continue(); blocked.add(u.hostname); return route.abort("blockedbyclient"); });
+    await ack(pg);
+    await pg.evaluate(() => window.__wb.demReady());
+    return pg;
+  };
+  const rechnen = async (pg) => {
+    await pg.evaluate((p) => window.__wb.setPolygon(p), flaeche);
+    await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), hillOsm(lat0, lon0));
+    await pg.click("#btn-wx-sample");
+    await pg.click("#btn-run");
+    await pg.waitForFunction(() => document.querySelector("#suggestions")?.innerText.length > 0, null, { timeout: 60000 });
+    await pg.evaluate(([la, lo]) => window.__wb.map.setView([la, lo], 15, { animate: false }), [lat0, lon0]);
+    await pg.waitForTimeout(600);
+  };
+  // PDF wie über „Drucken / PDF“: page.pdf() löst beforeprint und afterprint aus. Text je Seite nur, wenn pdftotext da ist.
+  const drucken = async (pg, name) => {
+    const pdf = await pg.pdf({ preferCSSPageSize: true, format: "A4" });
+    const seiten = (pdf.toString("latin1").match(/\/Type\s*\/Page(?!s)/g) || []).length;
+    let text = null;
+    const datei = path.join(os.tmpdir(), `wb-druck-${process.pid}-${name}.pdf`);
+    fs.writeFileSync(datei, pdf);
+    try { text = execFileSync("pdftotext", ["-layout", datei, "-"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\f").slice(0, seiten); } catch { /* Werkzeug fehlt: Prüfung nur über Seitenzahl und Druckansicht */ }
+    fs.unlinkSync(datei);
+    return { seiten, text };
+  };
+  // Druckansicht im Browser: Zustand nach beforeprint, Druckmedium, Seitenbreite A4
+  const druckansicht = async (pg, fn) => {
+    const vp = pg.viewportSize();
+    await pg.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+    await pg.emulateMedia({ media: "print" });
+    await pg.setViewportSize({ width: 703, height: 1000 });
+    const r = await pg.evaluate(fn);
+    await pg.emulateMedia({ media: null }); // nicht "screen": das gälte auch für das nächste page.pdf()
+    await pg.setViewportSize(vp);
+    await pg.evaluate(() => window.dispatchEvent(new Event("afterprint")));
+    return r;
+  };
+  const zustand = (pg) => pg.evaluate(() => {
+    const m = window.__wb.map, r = document.documentElement;
+    return JSON.stringify({ zoom: m.getZoom(), mitte: m.getCenter(), theme: r.getAttribute("data-theme"), klassen: r.className, titel: document.title,
+      reiter: [...document.querySelectorAll(".tabpanel")].map((p) => p.hidden), rollen: [".panel", ".layout"].map((q) => document.querySelector(q).scrollTop),
+      legende: [document.querySelector("#legend-body").hidden, document.querySelector("#w-legend").innerHTML.length], druckteile: [...document.querySelectorAll(".nur-druck")].filter((e) => e.offsetHeight > 0).length });
+  });
+
+  const pg = await seite(1280, 860);
+  const leer = await drucken(pg, "leer");
+  const leerText = await druckansicht(pg, () => document.querySelector("#druck-uebersicht").innerText + " | " + document.querySelector("#druck-kopf").innerText);
+  check("0.9.12: Ausdruck ohne Prognose läuft durch und sagt, dass Vorschläge fehlen", leer.seiten >= 2 && /Keine Prognose berechnet/.test(leerText) && /keine Wetterdaten/.test(leerText), `${leer.seiten} Seiten; ${leerText.replace(/\s+/g, " ").slice(0, 140)}`);
+  await rechnen(pg);
+
+  // --- Fluchtwege
+  const wege = await pg.evaluate(() => {
+    const S = window.__wb.state, zu = SafeArea.closeTimes(S.run.grid, S.run.result.tPossible);
+    const kern = new Set(S.sa.areas.flatMap((a) => [...(a.coreCells || a.cells)]));
+    let n = 0, durchFeuer = 0, ohneBereitschaft = 0;
+    for (const r of S.sa.routes) {
+      if (!Number.isFinite(r.readyMin)) ohneBereitschaft++;
+      for (const leg of [r.fahrzeug, r.fuss]) { if (!leg || leg.atArea) continue; n++; const ab = Math.max(r.readyMin || 0, Math.min(leg.latestMin, 1e6)); if (leg.cells.some((c) => !kern.has(c) && zu[c] <= ab)) durchFeuer++; }
+    }
+    const t = document.querySelector("#sa-panel").innerText;
+    const wraps = [...document.querySelectorAll("#sa-panel .sa-tablewrap")].filter((e) => e.offsetHeight > 0);
+    return { n, durchFeuer, ohneBereitschaft, standorte: S.sa.routes.length, umwege: S.sa.warnings.filter((w) => /Umweg/.test(w.text)).length, unsinn: /NaN|undefined|Infinity/.test(t), zuBreit: wraps.filter((e) => e.scrollWidth > e.clientWidth + 1).length, tabellen: wraps.length };
+  });
+  check("0.9.12: kein angebotener Fluchtweg führt zum spätesten Aufbruch durch das Feuer; jede Prüfung kennt die Einsatzbereitschaft",
+    wege.n >= 10 && wege.durchFeuer === 0 && wege.ohneBereitschaft === 0 && wege.umwege > 0 && !wege.unsinn, JSON.stringify(wege));
+  check("0.9.12: Tabellen im Abschnitt Rückzug passen in die Seitenleiste", wege.tabellen >= 2 && wege.zuBreit === 0, `${wege.tabellen} Tabellen, ${wege.zuBreit} zu breit`);
+
+  // --- Ausdruck am Schreibtisch
+  await pg.click("#tab-protokoll");
+  const vorher = await zustand(pg);
+  const pdf = await drucken(pg, "schreibtisch");
+  await pg.waitForTimeout(300);
+  const nachher = await zustand(pg);
+  check("0.9.12: Ausdruck umfasst die ganze Lage statt einer Seite (bis 0.9.11: genau 1), aber keine Papierflut", pdf.seiten >= 10 && pdf.seiten <= 25, `${pdf.seiten} Seiten`);
+  check("0.9.12: „TESTVERSION – nicht für den Einsatz“, Druckzeit und Seitenzahl stehen auf jeder Seite",
+    pdf.text ? pdf.text.length === pdf.seiten && pdf.text.every((s, i) => /TESTVERSION – nicht für den Einsatz/.test(s) && new RegExp(`Seite ${i + 1} von ${pdf.seiten}`).test(s) && /Ausdruck \d\d\.\d\d\.\d{4}/.test(s))
+      : /TESTVERSION – nicht für den Einsatz/.test(fs.readFileSync(path.join(root, "css/print.css"), "utf8")),
+    pdf.text ? `${pdf.text.length} Seiten gelesen` : "pdftotext fehlt, nur die Regel in css/print.css geprüft");
+  check("0.9.12: nach dem Druck ist der Bildschirm wie vorher (Ausschnitt, Reiter, Rollstand, Farben, Legende, Titel)", vorher === nachher, vorher === nachher ? "" : `vorher ${vorher} / nachher ${nachher}`);
+
+  const papier = await druckansicht(pg, () => {
+    const S = window.__wb.state, da = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+    const uhr = (min) => new Date(S.run.startTime + min * 60000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const zeilen = [...document.querySelectorAll("#druck-uebersicht tbody tr")], karte = document.querySelector(".mapfeld").getBoundingClientRect();
+    const falsch = S.sug.vehicles.filter((v, i) => {
+      const t = zeilen[i].innerText, w = S.sa.warnings.find((x) => x.positionId === v.id), r = S.sa.routes.find((x) => x.positionId === v.id);
+      return !t.includes(v.vehicle.bezeichnung || v.vehicle.typ) || !t.includes(w.status) || !t.includes(uhr(r.readyMin)) || t.includes("nur zu Fuß") !== (!r.fahrzeug && !!r.fuss && !r.fuss.atArea) || (w.reserveMin > 0 && Number.isFinite(w.reserveMin) && !t.includes(`Aufbruch bis ${uhr(w.reserveMin)}`));
+    }).length;
+    return {
+      titel: [...document.querySelectorAll(".card h2")].filter(da).map((h) => h.textContent.trim()),
+      legende: document.querySelector(".legend").innerText, karte: [Math.round(karte.width), Math.round(karte.height)],
+      knoepfe: [...document.querySelectorAll("button, select, input, textarea")].filter((e) => da(e) && !e.closest("#modal-ack") && !e.matches(".sa-link")).map((e) => e.id || e.className || e.textContent.slice(0, 20)),
+      zeilen: zeilen.length, fahrzeuge: S.sug.vehicles.length, falsch, warnungen: [document.querySelectorAll("#druck-uebersicht .msg.err").length, S.sug.alerts.length],
+      kopf: document.querySelector("#druck-kopf").innerText, quelle: document.querySelector("#druck-quelle").innerText, breite: document.documentElement.scrollWidth,
+      protokoll: Protocol.all().filter((x) => x.typ === "ausdruck").length, namen: document.querySelector("#suggestions").innerText.match(/\d+ Fahrzeuge \(Namen in der App\)/g)?.length || 0,
+    };
+  });
+  const teile = ["Einsatzübersicht", "Brandfläche", "Wetter", "Modellprognose", "Einsatzvorschläge", "Rückzugsflächen und Fluchtwege", "Wasserversorgung (Simulation)", "Sitzungsprotokoll", "Modellgrenzen", "Datenquellen", "Haftung und Freigabe", "Nicht gedruckt"];
+  check("0.9.12: Ausdruck enthält alle Abschnitte aus allen Reitern, keine Bedienelemente, nichts breiter als die Seite",
+    teile.every((t) => papier.titel.some((h) => h.replace(/^\d\w?/, "").trim() === t)) && papier.knoepfe.length === 0 && papier.breite <= 703,
+    `fehlt: ${teile.filter((t) => !papier.titel.some((h) => h.replace(/^\d\w?/, "").trim() === t)).join(", ") || "nichts"}; Bedienelemente: ${papier.knoepfe.slice(0, 5).join(", ") || "keine"}; Breite ${papier.breite}`);
+  check("0.9.12: Karte mit Legende (Prognose, Rückzug, Wasser), Quellenvermerk und Datenalter auf dem ersten Blatt",
+    papier.karte[0] > 400 && papier.karte[0] <= 703 && papier.karte[1] > 300 && papier.karte[1] <= 592 && /Referenzlauf/.test(papier.legende) && /Fluchtweg zu Fuß/.test(papier.legende) && /Pendelroute/.test(papier.legende)
+    && /Geobasis NRW/.test(papier.quelle) && /Prognose vom .*beim Druck .* alt/.test(papier.kopf) && /BEISPIELDATEN/.test(papier.kopf), `Karte ${papier.karte.join(" × ")}; ${papier.quelle.slice(0, 80)}; ${papier.kopf.slice(0, 120)}`);
+  check("0.9.12: Einsatzübersicht nennt jedes eingeplante Fahrzeug mit Uhrzeit der Bereitschaft, Rückzugsstatus und spätestem Aufbruch",
+    papier.zeilen >= papier.fahrzeuge && papier.fahrzeuge >= 10 && papier.falsch === 0 && papier.warnungen[0] === papier.warnungen[1] && papier.warnungen[0] > 0, `${papier.zeilen} Zeilen für ${papier.fahrzeuge} Fahrzeuge + Grundschutz, ${papier.falsch} falsch, Warnungen ${papier.warnungen.join("/")}`);
+  check("0.9.12: jeder Ausdruck steht im Protokoll, lange Fahrzeuglisten sind auf Papier gezählt statt ausgeschrieben", papier.protokoll >= 3 && papier.namen >= 1, `${papier.protokoll} Einträge, ${papier.namen} Listen gekürzt`);
+
+  // --- Offenes Kartenfenster und eingeschaltete Rettungspunkte
+  await pg.click("#tab-lage");
+  await pg.evaluate(() => window.__wb.setRpLayer(true));
+  await pg.waitForFunction(() => document.querySelectorAll(".sx-rp-marker").length > 0, null, { timeout: 20000 });
+  await pg.evaluate(() => document.querySelector(".sx-rp-marker").closest(".leaflet-marker-icon").dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  await pg.waitForSelector(".leaflet-popup-content");
+  await pg.waitForTimeout(400);
+  const amSchirm = await pg.evaluate(() => getComputedStyle(document.querySelector(".legend")).visibility);
+  const mitFenster = await druckansicht(pg, () => {
+    const da = (q) => { const e = document.querySelector(q); return !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility === "visible"; };
+    return { legende: da(".legend"), wind: da(".leaflet-control .wb-wind"), massstab: da(".leaflet-control-scale-line"), fenster: da(".leaflet-popup-content"), quelle: document.querySelector("#druck-quelle").innerText };
+  });
+  check("0.9.12: offenes Kartenfenster – am Bildschirm tritt die Legende zurück, auf Papier sind Legende, Wind und Maßstab da, das Fenster nicht",
+    amSchirm === "hidden" && mitFenster.legende && mitFenster.wind && mitFenster.massstab && !mitFenster.fenster, JSON.stringify({ amSchirm, ...mitFenster, quelle: undefined }));
+  check("0.9.12: Pflichtvermerk der Rettungspunkte steht unter der gedruckten Karte", /© KWF-Rettungspunkte v2\.21, Datenurheber, www\.rettungspunkte-forst\.de/.test(mitFenster.quelle), mitFenster.quelle.slice(0, 200));
+
+  // --- „Fläche verwerfen“: Begründungen an den Fahrzeugen zeigen den neuen Stand (bis 0.9.11 blieb der alte Text stehen)
+  const verworfen = await pg.evaluate(async () => {
+    const S = window.__wb.state, passt = () => S.sug.vehicles.filter((v) => /Rückzug:/.test(v.reason)).map((v) => v.reason.includes(S.sa.warnings.find((w) => w.positionId === v.id).text));
+    const alt = new Map(S.sa.warnings.map((w) => [w.positionId, w.text])), vor = passt(), ziele = {};
+    for (const r of S.sa.routes) { const l = r.fahrzeug || r.fuss; if (l) ziele[l.areaId] = (ziele[l.areaId] || 0) + 1; }
+    const id = Object.entries(ziele).sort((a, b) => b[1] - a[1])[0][0];
+    document.querySelector(`[data-sa-dismiss="${id}"]`).click();
+    await new Promise((r) => setTimeout(r, 900));
+    return { vor, nach: passt(), geaendert: S.sa.warnings.filter((w) => alt.get(w.positionId) !== w.text).length, doppelt: S.sug.vehicles.filter((v) => (v.reason.match(/Rückzug:/g) || []).length > 1).length };
+  });
+  check("0.9.12: nach „Fläche verwerfen“ steht in jeder Fahrzeugbegründung der aktuelle Rückzugsstand",
+    verworfen.vor.length >= 10 && verworfen.vor.every(Boolean) && verworfen.nach.length === verworfen.vor.length && verworfen.nach.every(Boolean) && verworfen.geaendert > 0 && verworfen.doppelt === 0,
+    `${verworfen.nach.filter(Boolean).length} von ${verworfen.nach.length} aktuell, ${verworfen.geaendert} Meldungen geändert`);
+
+  // --- Knopf und Rückfall: Browser, die afterprint nicht melden, stellen beim nächsten Tippen zurück
+  const knopf = await pg.evaluate(() => {
+    let n = 0; const alt = window.print; window.print = () => { n++; };
+    document.querySelector("#btn-print").click(); window.print = alt;
+    const vor = document.documentElement.className;
+    window.dispatchEvent(new Event("beforeprint")); const im = document.documentElement.className;
+    window.dispatchEvent(new Event("pointerdown")); return { n, im, zurueck: document.documentElement.className === vor };
+  });
+  check("0.9.12: Knopf „Drucken / PDF“ druckt; ohne afterprint stellt der nächste Tipp den Bildschirm zurück", knopf.n === 1 && /druck/.test(knopf.im) && knopf.zurueck, JSON.stringify(knopf));
+  await pg.context().close();
+
+  // --- Großer Bildschirm im Nachtmodus und Handy, gleichzeitig
+  const [gross, handy] = await Promise.all([[1920, 1080, "dark", false], [390, 844, "dark", true]].map(async ([b, h, farbe, touch]) => {
+    const p = await seite(b, h, farbe, touch);
+    await rechnen(p);
+    const vor = await zustand(p), blatt = await drucken(p, `b${b}`);
+    await p.waitForTimeout(300);
+    const nach = await zustand(p);
+    const farben = await druckansicht(p, () => ({ karte: getComputedStyle(document.querySelector(".card")).backgroundColor, schrift: getComputedStyle(document.querySelector("#druck-uebersicht td")).color, legende: document.querySelector("#legend-body").getClientRects().length > 0, breite: document.documentElement.scrollWidth, feld: document.querySelector(".mapfeld").getBoundingClientRect().width }));
+    const eng = await p.evaluate(() => [...document.querySelectorAll("#sa-panel .sa-tablewrap")].filter((e) => e.offsetHeight > 0 && e.scrollWidth > e.clientWidth + 1).length);
+    await p.context().close();
+    return { seiten: blatt.seiten, gleich: vor === nach, ...farben, eng };
+  }));
+  const hell = (x) => x.karte === "rgb(255, 255, 255)" && x.schrift === "rgb(0, 0, 0)";
+  check("0.9.12: großer Bildschirm (1920 × 1080) druckt gleich groß wie der Schreibtisch, nicht verkleinert", Math.abs(gross.seiten - pdf.seiten) <= 2 && gross.feld <= 703 && gross.breite <= 703, `${gross.seiten} gegen ${pdf.seiten} Seiten, Karte ${Math.round(gross.feld)} px`);
+  check("0.9.12: Handy druckt dieselbe Lage, Legende trotz eingeklappter Anzeige dabei", Math.abs(handy.seiten - pdf.seiten) <= 2 && handy.legende && handy.breite <= 703 && handy.eng === 0, `${handy.seiten} Seiten, ${handy.eng} Tabellen zu breit`);
+  check("0.9.12: Nachtmodus druckt schwarz auf weiß und kommt danach zurück", hell(gross) && hell(handy) && gross.gleich && handy.gleich, JSON.stringify({ gross, handy }));
+} catch (e) {
+  check("Testablauf 0.9.12 Fluchtwege und Ausdruck", false, e.message);
 }
 
 // ------------------------------------------------------------------ Karten-Interaktion (0.8.0)
@@ -3413,6 +3600,39 @@ try {
   check("0.9.3 (A): Fenster schließt, wenn der Zeiger das Fahrzeug verlässt",
     await pgH.evaluate(() => { const b = document.querySelector("#map .wb-hover"); return !!b && b.hidden; }));
 
+  // 0.9.12: Ohne OSM-Daten sind alle Standorte kritisch, die Texte großer Fahrzeuggruppen damit lang. Das Fenster schneidet
+  // nichts still ab, und die Rückzugswarnung liegt immer im sichtbaren Teil – auch am Handy im Querformat.
+  const alleFenster = () => pgH.evaluate(async () => {
+    const m = window.__wb.map, c0 = m.getCenter(), z0 = m.getZoom(), o = { karte: `${m.getSize().x} × ${m.getSize().y}`, fenster: 0, groesste: 0, still: 0, warnmarker: 0, ohneWarnung: 0, mehrfach: 0, gekuerzt: 0 };
+    for (const z of [z0 - 2, z0 - 1, z0]) {
+      m.setView(c0, z, { animate: false });
+      await new Promise((r) => setTimeout(r, 400));
+      const mk = [];
+      m.eachLayer((l) => { if (l._icon && l.getTooltip && l.getTooltip() && l._icon.querySelector(".veh-marker:not(.st-marker), .veh-group")) mk.push(l); });
+      for (const l of mk) {
+        l.openTooltip();
+        const b = document.querySelector("#map .wb-hover"), unten = b.getBoundingClientRect().bottom, texte = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+        const n = +(l._icon.textContent.match(/(\d+) Fz/) || l._icon.textContent.match(/raum\s*(\d+)/) || [0, 1])[1];
+        let sichtbar = false;
+        while (texte.nextNode()) if (/nicht gesichert|Rückzug knapp/.test(texte.currentNode.data)) { const r = document.createRange(); r.selectNodeContents(texte.currentNode); sichtbar = sichtbar || r.getBoundingClientRect().bottom <= unten; }
+        o.fenster++; o.groesste = Math.max(o.groesste, n);
+        if (b.scrollHeight > b.clientHeight + 1) o.still++;
+        if (l._icon.querySelector(".sa-krit, .sa-knapp")) { o.warnmarker++; if (!sichtbar) o.ohneWarnung++; }
+        if (/alle \d+ Fahrzeuge/.test(b.innerText) && (b.innerText.match(/nicht gesichert/g) || []).length > 2) o.mehrfach++; // Kopfzeile + Hinweis auf fehlende OSM-Daten
+        if (/gekürzt\. Vollständig in der Seitenleiste/.test(b.innerText)) o.gekuerzt++;
+        l.closeTooltip();
+      }
+    }
+    m.setView(c0, z0, { animate: false });
+    return o;
+  });
+  const fensterPc = await alleFenster();
+  await pgH.setViewportSize({ width: 844, height: 390 });
+  await pgH.waitForTimeout(600);
+  const fensterQuer = await alleFenster();
+  const vollstaendig = (f) => f.fenster >= 5 && f.groesste >= 5 && f.still === 0 && f.warnmarker >= 3 && f.ohneWarnung === 0 && f.mehrfach === 0;
+  check("0.9.12: Hover-Fenster schneidet nichts still ab, Rückzugswarnung steht bei Gruppen oben und nur einmal (PC und Handy quer)",
+    vollstaendig(fensterPc) && vollstaendig(fensterQuer) && fensterQuer.gekuerzt >= 1, JSON.stringify([fensterPc, fensterQuer]));
   // Dauerhafte Beschriftungen (Rettungspunkt-Nummern) bleiben unberührt
   await pgH.context().close();
 } catch (e) {

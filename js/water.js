@@ -1157,7 +1157,7 @@
 
     // ---------------- Diagnose
     const D = [], G = W.diagnose;
-    const fmtT = (m) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).padStart(2, "0")} h`;
+    const fmtT = (m) => `${Math.floor(Math.round(m) / 60)}:${String(Math.round(m) % 60).padStart(2, "0")} h`; // erst runden: sonst „1:60 h“
     const pct = (v) => `${Math.round(v * 100)} %`;
     const overloaded = sources.filter((s) => s.utilization >= G.quelleAuslastung && s.meanWaitMin > G.quelleWartenMin);
     // Engpass: Wartezeit gesamt über der Schwelle; benannt wird jeder Anteil ab einem Drittel der Schwelle

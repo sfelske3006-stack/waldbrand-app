@@ -94,6 +94,7 @@
 .sa-msg.cond { border-left-color: var(--sa-cond); background: var(--sa-cond-bg); }
 .sa-msg ul { margin: 6px 0 0; padding-left: 20px; }
 .sa-msg li { margin-bottom: 3px; }
+.sa-msg .sa-group { margin: 6px 0 0; font-weight: 700; }
 
 .sa-tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .sa-table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -109,10 +110,13 @@
 .sa-table tr.sa-dismissed { opacity: .55; }
 .sa-table tr.sa-dismissed .sa-link { text-decoration: line-through; }
 /* schmale Seitenleiste (App: 360–440 px): Statusmarke und Kopfzeilen dürfen umbrechen,
-   die Aktionsspalte bleibt so schmal wie ihr Knopf */
+   die Begründung läuft um den Knopf „verwerfen“ herum */
 .sa-table.areas .sa-badge { white-space: normal; }
-.sa-table.areas td:last-child, .sa-table.areas th:last-child { width: 1%; }
-.sa-table th { white-space: normal; }
+.sa-table.areas .sa-why .sa-btn { float: right; margin: 0 0 4px 10px; }
+.sa-table th, .sa-table th.num { white-space: normal; }
+/* Fluchtwege: Kopf ohne Sperrung und Großbuchstaben, sonst verdrängt er die Spalte „Reserve“ (0.9.12) */
+.sa-table.routes th { text-transform: none; letter-spacing: 0; font-size: 12px; }
+.sa-table.routes td:first-child { overflow-wrap: anywhere; min-width: 96px; }
 .sa-sub { color: var(--muted, #4a5662); font-size: 12px; }
 .sa-hints { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted, #4a5662); }
 .sa-notes { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 4px; }
@@ -145,7 +149,7 @@
   .sa-lg { max-width: 220px; font-size: 11px; }
 }
 @media print {
-  .sa-btn, .sa-lg { display: none !important; }
+  .sa-btn { display: none !important; }
   .sa-tablewrap { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { .sa-arrow { filter: none; } }

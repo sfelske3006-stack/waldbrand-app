@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.11-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.12-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -67,12 +67,57 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
    **Pflichtfahrzeuge** (Vorgabe Auftraggeber): HLF 20, LF 20 und LF KatS des LZ Seelscheid werden bei jedem Einsatz vorrangig eingebunden (unabhängig von der Anfahrtsgrenze, Sicherheitsregeln gelten weiter); ohne sichere Aufgabe „Pflichtfahrzeug – bereitgestellt“ im Bereitstellungsraum mit Begründung. Häkchen „Pflicht“ je Fahrzeug in der Fahrzeugliste.
    **Grundschutz** (Vorgabe Auftraggeber): je ein wasserführendes Fahrzeug aus einer Nachbarkommune an den Gerätehäusern Neunkirchen und Seelscheid (bevorzugt HLF/LF, dann TLF/MLF/TSF-W, kürzeste geschätzte Anfahrt zum Gerätehaus; Annahme), manuell tauschbar, auf der Karte („GS“), in Liste, Protokoll und Export. **Ab 0.4.2** wird der Grundschutz direkt nach den Einsatzaufgaben und VOR Verstärkung, Flanke und Bereitstellungsraum vergeben; ein Grundschutzfahrzeug steht am Gerätehaus und nie im Bereitstellungsraum.
    **Geländewind** (Abschnitt 3, Schalter „Geländewind: an/aus“): lokaler Wind und Feuchte je Zelle aus dem DGM, Ebene „Geländewind“ mit Pfeilen (alle 250 m, Farbe = Faktor lokal/synoptisch). Aus = einheitlicher Wind im ganzen Rechengebiet (Prüfsummentest).
-7. **Rückzugsflächen und Fluchtwege (Abschnitt 6 im Reiter „Lage“, neu in 0.7.0)**: Nach jeder Prognose werden aus Landnutzung (OSM) und Gelände Flächen ohne Brandlast vorgeschlagen (Gewässer, abgebrannte Fläche, Steinbruch, Parkplatz, Sportfläche, Hoffläche, Acker, Grünland), je Fläche mit Soll-Radius, Status (geeignet / bedingt geeignet / ungeeignet) und Begründung, dazu je eingesetztem Fahrzeug ein Fluchtweg (Fahrzeug und zu Fuß) mit geschätzter Zeit. Ist die Fluchtzeit plus Sicherheitspuffer größer als die Zeit, bis die „möglich“-Front den Standort erreichen kann, erscheint eine Warnung an der Fahrzeugkarte, auf der Karte und im Protokoll. Jede Fläche lässt sich verwerfen (bleibt über Neuberechnungen erhalten, wird protokolliert). **Ohne OSM-Daten wird nichts erfunden**: dann bleibt nur die abgebrannte Fläche und ein Hinweis. Details und Quellenlage: Abschnitt „Rückzugsflächen und Fluchtwege“.
+7. **Rückzugsflächen und Fluchtwege (Abschnitt 6 im Reiter „Lage“, neu in 0.7.0)**: Nach jeder Prognose werden aus Landnutzung (OSM) und Gelände Flächen ohne Brandlast vorgeschlagen (Gewässer, abgebrannte Fläche, Steinbruch, Parkplatz, Sportfläche, Hoffläche, Acker, Grünland), je Fläche mit Soll-Radius, Status (geeignet / bedingt geeignet / ungeeignet) und Begründung, dazu je eingesetztem Fahrzeug ein Fluchtweg (Fahrzeug und zu Fuß) mit geschätzter Zeit. Ist die Fluchtzeit plus Sicherheitspuffer größer als die Zeit, bis die „möglich“-Front den Standort erreichen kann, erscheint eine Warnung an der Fahrzeugkarte, auf der Karte und im Protokoll. **Seit 0.9.12** wird auch der Weg selbst gegen die „möglich“-Front geprüft: Ist der schnellste Weg gesperrt, sucht die App einen Umweg; gibt es keinen, zeigt sie keine Linie und meldet „kritisch“. Jede Fläche lässt sich verwerfen (bleibt über Neuberechnungen erhalten, wird protokolliert). **Ohne OSM-Daten wird nichts erfunden**: dann bleibt nur die abgebrannte Fläche und ein Hinweis. Details und Quellenlage: Abschnitt „Rückzugsflächen und Fluchtwege“.
 8. **Wasserversorgung (Reiter „Wasser“, neu in 0.6.0)**: Aus den Fahrzeugvorschlägen (Riegel, Auffanglinie, Flanke, Objektschutz), den Entnahmestellen, dem Wegenetz und dem Gelände wird eine **Simulation** der Löschwasserversorgung über 6 h gerechnet: Pufferbecken (Faltbehälter 5.000 l), Förderstrecken bis 600 m Schlauchweg, sonst Pendelverkehr. Zeitregler mit Abspielen (1× / 10× / 60×) bewegt Fahrzeuge und Füllstände, je Becken ein Diagramm (Füllstand, Zufluss, Verbrauch). Becken lassen sich auf der Karte verschieben, hinzufügen und löschen – es wird jedes Mal neu gerechnet. Details: Abschnitt „Wasserversorgung“.
 9. **Windpfeil unten links auf der Karte (neu in 0.8.0)**: Richtung durch Ziehen am Pfeilkopf (Maus, Finger, Stift), Stärke am eigenen großen Regler, Feinmodus 1° / 0,5 km/h, Tastatur am fokussierten Pfeil (Pfeiltasten, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende, `0` = echtes Wetter). Jede Änderung ist **als manuelle Überschreibung gekennzeichnet** (rote Marke am Pfeil, „*“ in der Wettertabelle, Vermerk in Protokoll und Export) und löst nach ca. 300 ms eine **neue Prognose** mit Fortschrittsanzeige und Abbruch aus; „Zurück auf echtes Wetter“ nimmt alles zurück. Über „Zeitplan …“ lassen sich Stützstellen setzen (ab Uhrzeit Richtung/Stärke, dazwischen interpoliert).
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
-12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON.
+13. **Drucken / PDF** (Reiter „Protokoll“, auch Strg+P): Blatt 1 zeigt den eingestellten Kartenausschnitt mit Legende, dahinter folgt eine Einsatzübersicht mit Uhrzeiten, danach alle Abschnitte. Vorher die Karte so einstellen, wie sie gedruckt werden soll.
+
+## Änderungen in Version 0.9.12
+
+Auftrag vom **24.12.2026** (Fluchtwege und Ausdruck korrigieren). Messwerte und Annahmen:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.12“.
+
+**Fluchtwege führen nicht mehr durch das Feuer**
+
+- **Fehler bis 0.9.11:** Geprüft wurde nur, wann das Feuer den Standort erreicht, nicht der Weg. In vier Testlagen führten
+  **51 von 79** als „ok“ gezeigten Wegen durch brennende Zellen, oft quer durch die Front auf die abgebrannte Fläche.
+- **Jetzt** wird jede Zelle des Wegs gegen die „möglich“-Front geprüft, mit 15 min Puffer. Ist der schnellste Weg gesperrt,
+  sucht die App einen Umweg und nennt den Grund. Gibt es keinen, zeigt sie keine Linie und meldet „kritisch“.
+  Dieselben Testlagen: **0 von 60** Wegen durch das Feuer.
+- **Die Einsatzbereitschaft zählt mit:** Müsste ein Fahrzeug abrücken, bevor es überhaupt löschbereit ist, ist der Standort
+  kritisch. Bleiben danach weniger als 10 min, ist er knapp.
+- Kommt nur noch die Mannschaft zu Fuß heraus, das Fahrzeug aber nicht, ist der Standort ebenfalls kritisch.
+- **Ohne OSM-Daten sind jetzt in der Regel alle Standorte kritisch.** Die App kennt dann nur die abgebrannte Fläche, und der
+  Weg dorthin führt durch die Front. Abhilfe: OSM-Daten laden oder den Rückzug vor Ort festlegen.
+- Gleichlautende Warnungen stehen zusammengefasst mit allen betroffenen Standorten.
+- Protokoll und GeoJSON nennen zusätzlich, ab wann der Weg gesperrt ist und wann das Fahrzeug einsatzbereit ist.
+
+**Der Ausdruck zeigt die ganze Lage**
+
+- **Fehler bis 0.9.11:** „Drucken / PDF“ lieferte genau **eine** Seite. Vorschläge, Fahrzeuge, Rückzug, Wasser und Protokoll
+  fehlten ohne Hinweis, die Legende auch.
+- **Jetzt:** Blatt 1 mit Karte und Legende. Dahinter eine **Einsatzübersicht**: je Fahrzeug Aufgabe, Uhrzeit der
+  Löschbereitschaft, Tank und Pumpe, Rückzug mit Uhrzeit des spätesten Aufbruchs. Danach alle Abschnitte. Eine volle Testlage
+  mit 20 Fahrzeugen und 8 Becken ergibt 17 Seiten.
+- Auf jeder Seite stehen „TESTVERSION – nicht für den Einsatz“, Druckzeit, Prognosezeit und Seitenzahl.
+- Gedruckt wird der **eingestellte Kartenausschnitt**; reicht die Lage darüber hinaus, steht das unter der Karte. Auch im
+  Nachtmodus wird schwarz auf weiß gedruckt.
+- Am Ende steht, was nicht gedruckt wird, zum Beispiel nicht eingeplante Fahrzeuge und Quellenkapitel.
+- Jeder Ausdruck wird im Protokoll vermerkt (`ausdruck`).
+
+**Dabei gefundene Fehler, behoben**
+
+- Nach „Fläche verwerfen“ blieb in der Fahrzeugbegründung der alte Rückzugstext stehen, auch wenn der Standort inzwischen
+  kritisch war.
+- Verschobene Fahrzeuge der eigenen Löschzüge wurden mit geschätzter Anfahrt geprüft statt mit der Vorgabe 25/40 min.
+- Der Knopf „verwerfen“ ragte auf dem Handy bis zu 68 px aus der Seitenleiste.
+- Das Hover-Fenster großer Fahrzeuggruppen schnitt unten ohne Hinweis ab (Testlage: am PC 1 von 21, am Handy im Querformat
+  7 von 21). Die Rückzugswarnung steht dort jetzt oben und nur einmal. Zu lange Texte werden kleiner gesetzt und erst danach
+  mit Hinweis gekürzt.
+- Zeiten wie „1 h 60 min“ durch falsches Runden.
 
 ## Änderungen in Version 0.9.11
 
@@ -1104,9 +1149,8 @@ Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, 
 
 * **Kein Routing**: Fluchtwege laufen über das 25-m-Raster (8er-Nachbarschaft). Einbahnstraßen, Durchfahrtsbreiten,
   Wendemöglichkeiten, Tragfähigkeit von Brücken und Gegenverkehr sind nicht berücksichtigt.
-* **Rauch, Sicht und Hitze unterwegs** werden nicht modelliert; ein Weg am Feuer entlang wird nicht schlechter
-  bewertet. **Keine zeitabhängige Prüfung entlang des Weges** – geprüft wird die Front am Standort. Fachlich relevant,
-  offen.
+* **Rauch, Sicht und Hitze unterwegs** werden nicht modelliert. Seit 0.9.12 wird der Weg gegen die „möglich“-Front geprüft
+  (Umkreis 25 m, 15 min Puffer); ein Weg, der in größerem Abstand am Feuer entlangführt, wird aber nicht schlechter bewertet.
 * Flammenlänge statt Flammenhöhe (konservativ, aber nicht identisch mit der Quelle); der Wind wirkt über Rothermel
   **und** über Δ und wird dadurch möglicherweise doppelt gezählt.
 * Kein Kronenfeuer, kein Flugfeuer, kein Totholz; Gewässertiefe, Ufer und Zugänglichkeit werden nicht geprüft.
@@ -1130,8 +1174,10 @@ Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, 
    befahrbar)? Gilt dasselbe für Acker und Grünland, deren Erntezustand aus OSM nicht hervorgeht?
 6. Mit welcher Personalstärke je Standort soll der Platzbedarf gerechnet werden (hier eine Gruppe, 9 Einsatzkräfte,
    ein Fahrzeug)?
-7. Soll der Rückzugsweg zeitabhängig gegen die Front geprüft werden (Weg während der Flucht), und wie sind Rauch und
-   Sicht zu bewerten?
+7. ~~Soll der Rückzugsweg zeitabhängig gegen die Front geprüft werden?~~ **Seit 0.9.12 umgesetzt.** Offen: Welcher Abstand
+   zum Feuer und welcher Zeitpuffer gelten unterwegs (hier 25 m und 15 min, Annahmen), und wie sind Rauch und Sicht zu bewerten?
+8. Wie ist ein Standort zu bewerten, von dem **nur ein Fußweg** zur Rückzugsfläche führt, weil die OSM-Daten keinen Fahrweg
+   enthalten? Hier bleibt er „ok“, wenn die Zeit reicht; Text und Ausdruck nennen „nur Fußweg“.
 
 ## Änderungen in Version 0.4.2
 
@@ -1198,6 +1244,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt, Leaflet 1.9.4 lokal unter `vendor
 | `js/search.js` | Ortssuche: Index laden (lazy), Bewertung/Ranking, Hausnummern, Rettungspunkt-Nummern, Koordinatenparser (Grad/UTM, Krüger-Reihen ohne proj4), Online-Abfrage (Nominatim, gedrosselt), Quellenvermerke. Ohne Abhängigkeiten, auch unter Node (Tests). |
 | `js/search-ui.js` | Bedienung der Suche (Leaflet): Combobox/Listbox, Tastatur, Ergebniskarte, Marker/Rechtecke, Kartenebene „Rettungspunkte“ mit Nummern-Entzerrung. |
 | `css/search.css` | Stile der Suche (Präfix `sx-`), nutzt die Tokens aus `css/app.css` (Tag-/Nachtmodus). |
+| `css/print.css` | Ausdruck (0.9.12), wird als letzte Stildatei geladen. Klassen `.nur-druck` und `.nur-schirm`; Kartengröße, Einsatzübersicht und Tagfarben setzt `druckAn()` in `js/app.js` kurz vor dem Druck. |
 | `js/app.js` | UI, verdrahtet auch die Suche (Zündpunkt, Protokoll, Ebene, Quellenangaben), die Wasserversorgung (Adapter `waterInput()`, Reiter, Ebenen, Protokoll, Export) und die Rückzugsflächen (`computeSafeAreas()` am Ende von `computeSuggestions()`, Warnung je Fahrzeugkarte und Marker, Protokoll, Export) und die Karten-Interaktion (Windpfeil als Control, `Windrose.applyOverride()` in `buildInputs()`, entprellte Neuberechnung, `VehicleDrag.attach()`, Ziehgriffe in der Fahrzeugliste, A/B-Anzeige, Protokoll, Export) und die Trockenheit (`ladeVorgeschichte()`, `droughtForHours()` in `buildInputs()`, Zusammenfassung mit Datenalter, Protokolltyp `trockenheit`, Export, Quellenkarte). |
 | `data/fahrzeuge.json` | Fahrzeug- und Wachendaten Rhein-Sieg-Kreis (schema 2), editierbar, Quelle/Quellentyp je Eintrag (ca. 220 KB). |
 | `data/gemeindeteile.json` | Gemarkungen Neunkirchen-Seelscheid (ALKIS) mit Zuordnung zu den Gemeindeteilen (ca. 50 KB). |
@@ -1276,7 +1323,7 @@ Die Grenze der früheren Gemeinden Neunkirchen und Seelscheid (Zusammenschluss 1
 - Routing und echte Anfahrtszeiten (OSRM/Valhalla/GraphHopper), fahrzeugtypabhängige Wegeinschränkungen. Anfahrt nur entfernungsbasiert geschätzt; auch der Pendelverkehr der Wasserversorgung rechnet mit Luftlinie × 1,3 und angenommenen Geschwindigkeiten (25 km/h Straße, 10 km/h Waldweg).
 - Wasserversorgung **ab 0.6.0 simuliert** (Becken, Förderstrecke mit Höhenprofil und Verstärkerpumpen, Pendelverkehr mit Warteschlangen, Engpassdiagnose), aber **ohne** Löschwasserkataster, Pumpenkennlinien, zwei parallele B-Leitungen, Personal-/Ablöseplan, Verfügbarkeit und Transport der Faltbehälter und ohne Rückwirkung der Entnahme auf das Trinkwassernetz. Die Zahl der Einspeisestellen je Becken ist seit 0.9.1 eine Festlegung des Auftraggebers (3).
 - Offline/PWA (Service Worker, Kachel-Cache, vorab gepacktes Datenpaket). Vorbereitet: keine CDN-Abhängigkeit, Rechnung clientseitig, letzte Wetterdaten im lokalen Speicher, Geländemodell und Schummerung als lokale Datei (`data/dgm25.*`).
-- ATKIS/Forstdaten, CORINE. Vektorielle Wind-Hang-Kombination. Massenkonsistentes Windfeld (WindNinja, Phase 3).
+- ATKIS/Forstdaten, CORINE. Massenkonsistentes Windfeld (WindNinja, Phase 3).
 - DWD Open Data und DWD-Waldbrandgefahrenindex; automatischer Quellen-Fallback zwischen zwei Wetterquellen.
 - Brandfront als Linie (nur Polygon und Zündpunkt + Radius).
 - Drohnen-/Wärmebildimport, Mehrbenutzer-Synchronisation.
