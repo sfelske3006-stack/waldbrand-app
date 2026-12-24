@@ -2527,19 +2527,22 @@ Zu den Einzelheiten gibt es keine Festlegung, **die Werte sind Annahmen `[A]`**.
 
 Die Regel steht nur noch an einer Stelle (`Grid.nearMin`).
 
-**Gemessen:** 64 synthetische Lagen (8 Windrichtungen, Brand 150/300/500/800 m neben einer befestigten Straße, 2 Lagen mit
-gleichem Straßennetz), 0.9.12 gegen 0.9.13 auf denselben Prognosen.
+**Gemessen:** 32 synthetische Lagen (8 Windrichtungen, Brand 150/300/500/800 m neben einer befestigten Straße), 0.9.12 gegen
+0.9.13 auf denselben Prognosen.
 
 | | 0.9.12 | 0.9.13 |
 |---|---|---|
-| Fahrzeuge mit Aufgabe / davon an Riegeln | 358 / 268 | 350 / 260 |
-| Feuer nebenan zu früh | 16 (14 auf Straßen), bis 35 min | 0 |
-| Bereitstellungsraum zu früh gefährdet | 16 von 64 | 0 von 64 |
-| Linien | 50 | 50 |
-| Hinweise „kein sicherer Standort“ | 68 | 86 |
+| Fahrzeuge mit Aufgabe / davon an Riegeln | 179 / 134 | 175 / 130 |
+| Feuer nebenan zu früh | 8 (7 auf Straßen), bis 35 min | 0 |
+| Bereitstellungsraum zu früh gefährdet | 8 von 32 | 0 von 32 |
+| Linien | 25 | 25 |
+| Hinweise „kein sicherer Standort“ | 34 | 43 |
 | Abstand Fahrzeug zur Linie im Mittel | 0 m | 2 m |
 
-186 Standorte oder Aufgaben haben sich geändert. Rechenzeit je Lage 148 ms gegen 162 ms (Laborrechner).
+93 Standorte oder Aufgaben haben sich geändert. Rechenzeit je Lage 148 ms gegen 162 ms (Laborrechner).
+
+**Richtigstellung vom 24.12.2026:** Hier standen die doppelten Zahlen aus 64 Lagen. Zwei Datensätze mit gleichem Straßennetz
+liefern dieselben Vorschläge, jede Lage war doppelt gezählt. An den Verhältnissen ändert sich nichts.
 
 ## Nachprüfung behaltener Elemente
 
@@ -2574,5 +2577,61 @@ Rückzugsfläche führt, als „knapp“ gelten soll.
 | Front erreicht den Standort im Prognosezeitraum nicht | ebenfalls „knapp“ | `[A]`, aus dem Wortlaut |
 | Fahrzeug steht schon in der Rückzugsfläche | „ok“, es braucht keinen Weg | `[A]` |
 
-**Gemessen:** 32 synthetische Lagen (2 Datensätze mit gleichem Straßennetz, 8 Windrichtungen, 2 Brandorte), 560 Standorte:
-252 wechseln von „ok“ auf „knapp“, 308 bleiben „ok“. Der Anteil hängt vom Wegenetz ab; mit echten OSM-Daten nicht gemessen.
+**Gemessen:** 16 synthetische Lagen (8 Windrichtungen, 2 Brandorte), 280 Standorte: 126 wechseln von „ok“ auf „knapp“, 154
+bleiben „ok“. Der Anteil hängt vom Wegenetz ab. Auf der echten Karte haben nur 5 von 5.482 Standorten bloß einen Fußweg (Messung
+unter „Neu in 0.9.15“).
+
+**Richtigstellung vom 24.12.2026:** Hier standen 32 Lagen, 560 Standorte und 252 Wechsel. Die beiden Datensätze liefern aber
+dieselben Vorschläge, jede Lage war doppelt gezählt.
+
+# Neu in 0.9.15: Standorte bevorzugt mit offenem Fahrweg
+
+Festlegung des Auftraggebers vom 24.12.2026, Antwort „Ja, Fahrweg bevorzugen“ auf die Frage, ob Bereitstellungsraum und Standorte
+bevorzugt dort vorgeschlagen werden sollen, wo es einen Fahrweg zur Rückzugsfläche gibt.
+
+**Befund bis 0.9.14.** Der Fahrweg spielte bei der Standortwahl keine Rolle, die App warnte hinterher. Auf der echten Karte lag das
+selten an einem fehlenden Weg: Von 79 Standorten mit Warnung hatten 5 nur einen Fußweg, bei 74 konnte das Feuer den Fahrweg zu früh
+abschneiden. „Bevorzugen“ heißt deshalb: Der Fahrweg muss **offen bleiben**, nicht nur vorhanden sein.
+
+| Regel | Wert | Status |
+|---|---|---|
+| Vorrang | Plätze mit offenem Fahrweg gehen vor, erst danach zählen Nähe, Zeit bis zum Feuer und Straßenart wie bisher | `[V]` |
+| Kein Zwang | Gibt es im Suchradius keinen solchen Platz, bleibt der sonst gewählte, mit Warnung. Kein Fahrzeug verliert seine Aufgabe | `[A]`, aus „bevorzugt“ |
+| Sicherheitsregeln und Suchradius | unverändert (500 m am Riegel und an der Flanke, 300 m Objektschutz, 200 bis 400 m Wasser, 3 km Bereitstellungsraum) | wie bisher |
+| „Offen“ | Der späteste Aufbruch liegt mindestens 10 min nach der Einsatzbereitschaft (`warnReserveMin`). Dieselbe Rechnung wie in der Rückzugsprüfung, 2 min Reaktion und 15 min Puffer sind abgezogen | `[A]` |
+| Rangfolge | offen, dann knapp, dann „kein Fahrweg“ und „vom Feuer gesperrt“ gleichauf: In beiden Fällen kommt das Fahrzeug nicht weg | `[A]` |
+| Bereitstellungsraum | Maßgeblich ist das Fahrzeug, das zuletzt eintrifft | `[A]` |
+| Schlauchhinweis | wenn ein versetztes Riegelfahrzeug mehr als 300 m (`hoseMaxM`) von seinem Linienabschnitt entfernt steht | `[A]` |
+| „Fläche verwerfen“ und „aufnehmen“ | berechnet die Vorschläge neu, analog zur Festlegung „Automatisch neu rechnen“ für Entnahmestellen | `[A]` |
+| Riegellinien | werden nicht nach dem Fahrweg ausgesucht | nicht beauftragt |
+
+**Messung auf der echten Karte:** 240 Lagen im Raum Neunkirchen-Seelscheid (zufälliger Brandort am nächsten Wald, 8 Windrichtungen, 10/18/30 km/h),
+je 24 Läufe, gleiche Prognose für beide Versionen, dieselbe Rückzugsprüfung.
+
+| | 0.9.14 | 0.9.15 |
+|---|---|---|
+| Standorte | 5.482 | 5.482 |
+| davon „kritisch“ | 56 | **2** |
+| davon „knapp“, weil die Zeit kaum reicht | 18 | 12 |
+| davon „knapp“, weil nur ein Fußweg | 5 | **0** |
+| Fahrzeuge mit Aufgabe | 4.013 | 4.013 |
+| Riegellinien | 577 | 577 |
+| Riegelfahrzeuge über 300 m vom eigenen Linienabschnitt | 39 | 63 |
+
+- Betroffen sind 24 der 240 Lagen. In 2 davon wandert der Bereitstellungsraum (202 und 500 m).
+- 57 Einsatzfahrzeuge werden versetzt: Median 292 m, 90 % bis 474 m, höchstens 605 m.
+- Künstliche Lagen mit dünnem Wegenetz (64 Lagen, je zwei mit gleichem Straßennetz, aber anderen Rückzugsflächen; 1.164 Standorte):
+  „ok“ 628 → 758. Das kommt fast nur vom Bereitstellungsraum, er wandert dort 0,6 bis 1,4 km.
+- Rechenzeit für Vorschläge und Rückzugsprüfung unverändert (Median 287 → 283 ms, Laborrechner), weil beide dasselbe Wegenetz
+  nutzen.
+
+**Gegenprobe:** Die Vorhersage je Rasterzelle stimmt bei allen 5.482 Standorten mit der anschließenden Rückzugsprüfung überein. Ein
+Unit-Test vergleicht beides zusätzlich für jede dritte befahrbare Zelle in fünf Lagen, auch dicht an den Grenzwerten.
+
+**Grenzen**
+
+- Die Kartendaten der Messung stammen aus Overture Maps (Stand 16.12.2026, Quelle OpenStreetMap), nicht aus der Abfrage der App. Es
+  fehlen darin die Wegequalität (`tracktype`, alle Waldwege gelten als befahrbar) und einzelne Gebäude. Das Wetter ist konstant.
+- Ein als offen gemeldeter Weg ist nicht vor Ort geprüft. Schranken, Tragfähigkeit, Breite und Wendemöglichkeit kennt die App nicht.
+- Der Vorrang ist streng: Auch 400 m Versatz werden in Kauf genommen, wenn näher kein Fahrweg offen bleibt. Ob das taktisch passt,
+  muss die Feuerwehr entscheiden.

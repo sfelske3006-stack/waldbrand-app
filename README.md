@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.14-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.15-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -67,13 +67,30 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
    **Pflichtfahrzeuge** (Vorgabe Auftraggeber): HLF 20, LF 20 und LF KatS des LZ Seelscheid werden bei jedem Einsatz vorrangig eingebunden (unabhängig von der Anfahrtsgrenze, Sicherheitsregeln gelten weiter); ohne sichere Aufgabe „Pflichtfahrzeug – bereitgestellt“ im Bereitstellungsraum mit Begründung. Häkchen „Pflicht“ je Fahrzeug in der Fahrzeugliste.
    **Grundschutz** (Vorgabe Auftraggeber): je ein wasserführendes Fahrzeug aus einer Nachbarkommune an den Gerätehäusern Neunkirchen und Seelscheid (bevorzugt HLF/LF, dann TLF/MLF/TSF-W, kürzeste geschätzte Anfahrt zum Gerätehaus; Annahme), manuell tauschbar, auf der Karte („GS“), in Liste, Protokoll und Export. **Ab 0.4.2** wird der Grundschutz direkt nach den Einsatzaufgaben und VOR Verstärkung, Flanke und Bereitstellungsraum vergeben; ein Grundschutzfahrzeug steht am Gerätehaus und nie im Bereitstellungsraum.
    **Geländewind** (Abschnitt 3, Schalter „Geländewind: an/aus“): lokaler Wind und Feuchte je Zelle aus dem DGM, Ebene „Geländewind“ mit Pfeilen (alle 250 m, Farbe = Faktor lokal/synoptisch). Aus = einheitlicher Wind im ganzen Rechengebiet (Prüfsummentest).
-7. **Rückzugsflächen und Fluchtwege (Abschnitt 6 im Reiter „Lage“, neu in 0.7.0)**: Nach jeder Prognose werden aus Landnutzung (OSM) und Gelände Flächen ohne Brandlast vorgeschlagen (Gewässer, abgebrannte Fläche, Steinbruch, Parkplatz, Sportfläche, Hoffläche, Acker, Grünland), je Fläche mit Soll-Radius, Status (geeignet / bedingt geeignet / ungeeignet) und Begründung, dazu je eingesetztem Fahrzeug ein Fluchtweg (Fahrzeug und zu Fuß) mit geschätzter Zeit. Ist die Fluchtzeit plus Sicherheitspuffer größer als die Zeit, bis die „möglich“-Front den Standort erreichen kann, erscheint eine Warnung an der Fahrzeugkarte, auf der Karte und im Protokoll. **Seit 0.9.12** wird auch der Weg selbst gegen die „möglich“-Front geprüft: Ist der schnellste Weg gesperrt, sucht die App einen Umweg; gibt es keinen, zeigt sie keine Linie und meldet „kritisch“. Jede Fläche lässt sich verwerfen (bleibt über Neuberechnungen erhalten, wird protokolliert). **Ohne OSM-Daten wird nichts erfunden**: dann bleibt nur die abgebrannte Fläche und ein Hinweis. Details und Quellenlage: Abschnitt „Rückzugsflächen und Fluchtwege“.
+7. **Rückzugsflächen und Fluchtwege (Abschnitt 6 im Reiter „Lage“, neu in 0.7.0)**: Nach jeder Prognose werden aus Landnutzung (OSM) und Gelände Flächen ohne Brandlast vorgeschlagen (Gewässer, abgebrannte Fläche, Steinbruch, Parkplatz, Sportfläche, Hoffläche, Acker, Grünland), je Fläche mit Soll-Radius, Status (geeignet / bedingt geeignet / ungeeignet) und Begründung, dazu je eingesetztem Fahrzeug ein Fluchtweg (Fahrzeug und zu Fuß) mit geschätzter Zeit. Ist die Fluchtzeit plus Sicherheitspuffer größer als die Zeit, bis die „möglich“-Front den Standort erreichen kann, erscheint eine Warnung an der Fahrzeugkarte, auf der Karte und im Protokoll. **Seit 0.9.12** wird auch der Weg selbst gegen die „möglich“-Front geprüft: Ist der schnellste Weg gesperrt, sucht die App einen Umweg; gibt es keinen, zeigt sie keine Linie und meldet „kritisch“. **Seit 0.9.15** schlägt sie Standorte bevorzugt dort vor, wo ein Fahrweg offen bleibt. Jede Fläche lässt sich verwerfen (bleibt über Neuberechnungen erhalten, wird protokolliert, die Vorschläge werden danach neu berechnet). **Ohne OSM-Daten wird nichts erfunden**: dann bleibt nur die abgebrannte Fläche und ein Hinweis. Details und Quellenlage: Abschnitt „Rückzugsflächen und Fluchtwege“.
 8. **Wasserversorgung (Reiter „Wasser“, neu in 0.6.0)**: Aus den Fahrzeugvorschlägen (Riegel, Auffanglinie, Flanke, Objektschutz), den Entnahmestellen, dem Wegenetz und dem Gelände wird eine **Simulation** der Löschwasserversorgung über 6 h gerechnet: Pufferbecken (Faltbehälter 5.000 l), Förderstrecken bis 600 m Schlauchweg, sonst Pendelverkehr. Zeitregler mit Abspielen (1× / 10× / 60×) bewegt Fahrzeuge und Füllstände, je Becken ein Diagramm (Füllstand, Zufluss, Verbrauch). Becken lassen sich auf der Karte verschieben, hinzufügen und löschen – es wird jedes Mal neu gerechnet. Details: Abschnitt „Wasserversorgung“.
 9. **Windpfeil unten links auf der Karte (neu in 0.8.0)**: Richtung durch Ziehen am Pfeilkopf (Maus, Finger, Stift), Stärke am eigenen großen Regler, Feinmodus 1° / 0,5 km/h, Tastatur am fokussierten Pfeil (Pfeiltasten, Umschalt = fein, Bild auf/ab = 45°, Pos1/Ende, `0` = echtes Wetter). Jede Änderung ist **als manuelle Überschreibung gekennzeichnet** (rote Marke am Pfeil, „*“ in der Wettertabelle, Vermerk in Protokoll und Export) und löst nach ca. 300 ms eine **neue Prognose** mit Fortschrittsanzeige und Abbruch aus; „Zurück auf echtes Wetter“ nimmt alles zurück. Über „Zeitplan …“ lassen sich Stützstellen setzen (ab Uhrzeit Richtung/Stärke, dazwischen interpoliert).
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON.
 13. **Drucken / PDF** (Reiter „Protokoll“, auch Strg+P): Blatt 1 zeigt den eingestellten Kartenausschnitt mit Legende, dahinter folgt eine Einsatzübersicht mit Uhrzeiten, danach alle Abschnitte. Vorher die Karte so einstellen, wie sie gedruckt werden soll.
+
+## Änderungen in Version 0.9.15
+
+Festlegung vom **24.12.2026**: Fahrzeugstandorte und Bereitstellungsraum liegen **bevorzugt dort, wo ein Fahrweg zu einer
+Rückzugsfläche offen bleibt**. Messwerte und Annahmen: [docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.15“.
+
+- **Bisher** warnte die App nur. Der Grund war auf der echten Karte fast immer derselbe: Das Feuer konnte den Fahrweg abschneiden,
+  bevor das Fahrzeug einsatzbereit ist. Dass ein Fahrweg ganz fehlt, kam kaum vor.
+- **Jetzt** gehen unter den sicheren Plätzen im bisherigen Suchradius die mit offenem Fahrweg vor. Gibt es keinen, bleibt der
+  bisherige Platz mit Warnung. Kein Fahrzeug verliert dadurch seine Aufgabe, die Sicherheitsregeln sind unverändert.
+- **240 Lagen auf der echten Karte, 5.482 Standorte:** „kritisch“ **56 → 2**, „knapp“ **23 → 12**.
+- **Preis:** 57 Einsatzfahrzeuge werden dafür versetzt, im Median um 290 m, höchstens um 605 m. Liegt der eigene Linienabschnitt
+  danach mehr als 300 m entfernt, steht „Schlauchbedarf prüfen“ dabei.
+- Die Zeile **„Fahrweg:“** an der Fahrzeugkarte nennt Versatz und Grund. Beides steht auch im Protokoll.
+- **„Fläche verwerfen“ und „aufnehmen“ rechnen die Vorschläge jetzt selbst neu**, weil die Standorte davon abhängen. Gesperrte und
+  von Hand gesetzte Fahrzeuge bleiben stehen.
+- Ohne OSM-Daten ändert sich nichts. Riegellinien werden nicht nach dem Fahrweg ausgesucht.
 
 ## Änderungen in Version 0.9.14
 
@@ -82,8 +99,10 @@ Festlegung vom **24.12.2026**: Führt nur ein **Fußweg** zur Rückzugsfläche, 
 - Bisher war er „ok“, wenn die Zeit reichte. Das Fahrzeug müsste dort aber stehen bleiben.
 - Die Warnung steht gelb an der Fahrzeugkarte, als △ am Marker, im Abschnitt Rückzug, im Ausdruck und im Protokoll.
 - „Kritisch“ bleibt „kritisch“. Steht das Fahrzeug schon in der Rückzugsfläche, bleibt der Standort „ok“.
-- **Folge:** deutlich mehr gelbe Hinweise. In 32 künstlichen Testlagen wechseln 252 von 560 Standorten von „ok“ auf „knapp“.
-  Fehlt ein Weg in den OSM-Daten, obwohl es ihn gibt, warnt die App ebenfalls. Vor Ort prüfen.
+- **Folge:** mehr gelbe Hinweise, wo Wege fehlen. In künstlichen Testlagen mit dünnem Wegenetz wechseln 126 von 280 Standorten von
+  „ok“ auf „knapp“, auf der echten Karte sind es 5 von 5.482. (Richtigstellung vom 24.12.2026: Hier standen 252 von 560, dabei
+  waren gleiche Lagen doppelt gezählt.)
+- Fehlt ein Weg in den OSM-Daten, obwohl es ihn gibt, warnt die App ebenfalls. Vor Ort prüfen.
 - **Dabei behoben:** Die Seitenleiste lief bei den Einsatzvorschlägen seitlich über, weil das Auswahlfeld „Fahrzeug tauschen“ so
   breit war wie sein längster Eintrag. Und „(geschätzt)“ stand bei manchen Anfahrten doppelt.
 
@@ -98,8 +117,9 @@ Auftrag vom **24.12.2026** (Fahrzeugstandorte auf Straßen korrigieren). Messwer
   galten deshalb immer als sicher, auch mit Feuer direkt daneben.
 - **Jetzt** zählt Feuer in einer Nachbarzelle (25 m) als Feuer am Standort. Das gilt für Vorschläge, Bereitstellungsraum,
   Ankunftszeit an Linien, gezogene Fahrzeuge und Becken, wie seit 0.9.12 für Fluchtwege.
-- 64 Testlagen: Fahrzeuge mit zu frühem Feuer nebenan **16 → 0**, zu früh gefährdeter Bereitstellungsraum **16 → 0**.
-- **Folge:** Wo es keinen sicheren Platz gibt, bleibt die Stelle leer. In den Testlagen haben 350 statt 358 Fahrzeuge eine Aufgabe.
+- 32 Testlagen: Fahrzeuge mit zu frühem Feuer nebenan **8 → 0**, zu früh gefährdeter Bereitstellungsraum **8 → 0**.
+- **Folge:** Wo es keinen sicheren Platz gibt, bleibt die Stelle leer. In den Testlagen haben 175 statt 179 Fahrzeuge eine Aufgabe.
+  (Richtigstellung vom 24.12.2026: Hier standen die doppelten Zahlen aus 64 Lagen, je zwei davon waren gleich.)
 
 **Neue Prognose, neue Prüfung**
 
@@ -1120,8 +1140,9 @@ zeichnet – A durchgezogen, B gestrichelt, also **ohne Farbe unterscheidbar**.
 
 Neu in 0.7.0. Abschnitt **6 „Rückzugsflächen und Fluchtwege“** im Reiter „Lage“ (bewusst **kein eigener Reiter**: ein
 sechster Reiter bricht auf dem Tablet im Hochformat in die zweite Zeile um, und die Flächen gehören fachlich zu den
-Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, also bei **jeder** Neuberechnung
-(Prognose, „Vorschläge neu berechnen“, Fahrzeug auf der Karte verschieben, Fläche verwerfen).
+Einsatzvorschlägen). Die Prüfung läuft am Ende von `computeSuggestions()`, also bei **jeder** Neuberechnung
+(Prognose, „Vorschläge neu berechnen“, Fahrzeug auf der Karte verschieben, Fläche verwerfen). Flächen und Wegenetz stehen seit
+0.9.15 schon vorher fest, weil die Standortwahl sie braucht (`rueckzugsGrundlage()` in `js/app.js`).
 
 ### Bedienung
 
@@ -1129,7 +1150,7 @@ Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, 
   freier Radius (größter einbeschriebener Kreis) gegen Soll-Radius, Flammenlänge, Begründung, Randbrennstoff, Hang,
   Wind, Faktor Δ und – wenn aus OSM bekannt – die Zufahrt. Knopf **„verworfen“/„aufnehmen“** je Zeile; verworfene
   Flächen werden durchgestrichen, nicht mehr als Fluchtziel verwendet, bleiben über Neuberechnungen hinweg verworfen
-  und erscheinen im Protokoll (`safearea_verworfen`). Der Flächenname ist ein Knopf und zentriert die Karte.
+  und erscheinen im Protokoll (`safearea_verworfen`). Mit OSM-Daten berechnet die App danach die Vorschläge neu (seit 0.9.15). Der Flächenname ist ein Knopf und zentriert die Karte.
 * **Tabelle „Fluchtwege je Fahrzeug“**: Fahrzeugweg und Fußweg in Minuten, Strecke, Anstieg, Zeit bis zur
   „möglich“-Front und **Reserve**. Reserve = Front − (Fluchtzeit + Puffer 15 min). Status `kritisch` bei Reserve ≤ 0
   oder fehlendem Fluchtweg, `knapp` unter 10 min, sonst `ok`.
@@ -1221,6 +1242,8 @@ Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, 
    zum Feuer und welcher Zeitpuffer gelten unterwegs (hier 25 m und 15 min, Annahmen), und wie sind Rauch und Sicht zu bewerten?
 8. ~~Wie ist ein Standort zu bewerten, von dem **nur ein Fußweg** zur Rückzugsfläche führt?~~ **Festgelegt am 24.12.2026:**
    mindestens „knapp“, auch wenn die Zeit reicht (seit 0.9.14).
+9. ~~Sollen Standorte mit offenem Fahrweg bevorzugt werden?~~ **Festgelegt am 24.12.2026:** ja (seit 0.9.15). Offen: Wie weit darf
+   ein Fahrzeug dafür von seinem Linienabschnitt entfernt stehen (hier bis zum Rand des Suchradius von 500 m, Annahme)?
 
 ## Änderungen in Version 0.4.2
 
@@ -1352,7 +1375,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt, Leaflet 1.9.4 lokal unter `vendor
 - **Fahrzeugstandorte** (0.9.13): Feuer am Standort oder in einer Nachbarzelle (25 m) zählt. Hitze, Rauch und Flugfeuer aus größerer Entfernung sind nicht erfasst.
 - **Raster** 25 m, Gebiet 10 × 10 km um den Brandschwerpunkt. Wege schmaler als eine Zelle werden nicht als Barriere gerechnet (konservativ), Straßen ab „residential“ und Flüsse schon (optimistisch).
 - **Ensemble**: 24 Läufe, Windrichtung ±25°, Windstärke ×0,75–1,35, Tote-Brennstoff-Feuchte ±2 %-Punkte, gleichverteilt; „wahrscheinlich“ ≥ 50 %, „möglich“ ≥ 10 % der Läufe.
-- **Vorschläge**: Riegel nur, wenn zum Prüfzeitpunkt (früheste Bereitschaft eines Löschfahrzeugs + Mindest-Wirkzeit 30 min; bis 0.3.0 pauschal 30 + 45 + 30 = 105 min) vollständig außerhalb der „möglich“-Zone (≥ 50 m Abstand), quer (≥ 45°) und vor der Front; Bewertung heuristisch (Barrieretyp, Vorlauf, Länge, Schutzwirkung, Lage, Abdeckung der Frontbreite). Fahrzeugstandorte: „möglich“-Front frühestens 60 min nach Bereitschaft, kein Lauf vor der Bereitschaft, ≥ 100 m vom 1-h-Bereich. Anfahrt anderer Kommunen ist eine **entfernungsbasierte Schätzung** (kein Routing), keine Rückzugswege.
+- **Vorschläge**: Riegel nur, wenn zum Prüfzeitpunkt (früheste Bereitschaft eines Löschfahrzeugs + Mindest-Wirkzeit 30 min; bis 0.3.0 pauschal 30 + 45 + 30 = 105 min) vollständig außerhalb der „möglich“-Zone (≥ 50 m Abstand), quer (≥ 45°) und vor der Front; Bewertung heuristisch (Barrieretyp, Vorlauf, Länge, Schutzwirkung, Lage, Abdeckung der Frontbreite). Fahrzeugstandorte: „möglich“-Front frühestens 60 min nach Bereitschaft, kein Lauf vor der Bereitschaft, ≥ 100 m vom 1-h-Bereich; seit 0.9.15 bevorzugt mit offenem Fahrweg zu einer Rückzugsfläche. Anfahrt anderer Kommunen ist eine **entfernungsbasierte Schätzung** (kein Routing).
 - **Wasserversorgung** (0.6.0, Reiter „Wasser“): Simulation mit Annahmen, keine Einsatzplanung. Keine Routen (Luftlinie × 1,3), keine Pumpenkennlinien (fest 8 bar), kein Löschwasserkataster (Ergiebigkeiten sind Annahmen, OSM-Punkte ungeprüft), **drei Einspeisestellen je Becken** (Festlegung Auftraggeber 29.11.2026; bis 0.9.0 eine), kein Personal-/Ablöseplan über 6 h hinaus, Untergrund und Platzbedarf der Faltbehälter nicht geprüft. Becken ohne zugeordneten Abnehmer werden als „Reservestandort“ gekennzeichnet und nicht eingeplant. Ohne OSM-Daten keine Entnahmestellen (es werden keine erfunden) und keine Befahrbarkeitsprüfung.
 - **Darstellung**: Konturen sind eine Glättung des 25-m-Rasters. Flächenabweichung zur Rasterfläche in den Tests < 5 % ab 200 Zellen (12,5 ha), < 6 % ab 100 Zellen; bei sehr kleinen Flächen (wenige Zellen) bis ca. 35 %, dann zeigt die Legende einen Hinweis (Rasteransicht prüfen).
 

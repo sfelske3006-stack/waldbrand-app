@@ -80,7 +80,7 @@
     <li><b>Wetterdaten</b> sind Modell- oder Stationswerte, keine Messung am Brandort.</li>
     <li><b>Rothermel-Modell</b> (ohne Größenklassen-Gewichtung; Kopfrate und Ellipse gegen die Referenzbibliothek behave des US Forest Service geprüft, Abweichung der Kopfrate ≤ 0,3 %; das prüft nur die Umsetzung der Gleichungen, nicht die Treffsicherheit), <b>ohne Windbegrenzung</b> (bei starkem Wind auf Gras kann die Rate überschätzt sein, Hinweis im Ergebnis), Ellipsenform nach Anderson (1983), Rasterrechnung (25 m). Tote-Brennstoff-Feuchte aus einem einfachen Ansatz (Gleichgewichtsfeuchte + Regenzuschlag). Das Modell ist unvalidiert.</li>
     <li><b>Manuelle Eingriffe auf der Karte</b> (ab 0.8.0): Der Windpfeil unten links setzt den synoptischen 10-m-Wind; das ist ein <b>vom Bediener gesetzter Eingangswert, keine Messung und keine Vorhersage</b>. Jede Überschreibung ist gekennzeichnet („*“ in der Wettertabelle, Vermerk in Protokoll und Export) und mit „Zurück auf echtes Wetter“ aufhebbar. Von Hand gesetzte Fahrzeuge werden mit derselben Prüfung bewertet wie die Vorschläge; das Platzieren bleibt immer erlaubt, die Warnung geht ins Protokoll. Rückgängig gilt nur für die von Hand gesetzten Fahrzeuge, nicht für Windänderungen und Linienanpassungen. Alle Zahlen der Bedienung (Rastung, Zuordnungsradius, Verlängerung, Verschiebung) sind Annahmen.</li>
-    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Fluchtwege werden ab Version 0.9.12 entlang der ganzen Strecke gegen die „möglich“-Front geprüft. Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg. Siehe „Grenzen“.</li>
+    <li><b>Rückzugsflächen und Fluchtwege</b> (ab 0.7.0) sind Vorschläge aus Landnutzung und Gelände. Der Soll-Radius wird ab Version 0.9.1 mit dem <b>6-Fachen der Flammenlänge</b> bemessen – <b>Festlegung des Auftraggebers vom 29.11.2026</b>, gestützt auf Page &amp; Butler (2017); die bis 0.9.0 verwendete Vierfach-Regel (Butler &amp; Cohen 1998) gilt nach dieser Arbeit als <b>zu klein</b>. <b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen</b> zur Größe eines Sicherheitsbereichs; die Dimensionierung stützt sich vollständig auf US-Literatur (Butler &amp; Cohen 1998, Butler 2014, Page &amp; Butler 2017). Fluchtwege werden ab Version 0.9.12 entlang der ganzen Strecke gegen die „möglich“-Front geprüft, ab 0.9.15 schlägt die App Standorte bevorzugt dort vor, wo ein Fahrweg offen bleibt. Kein Straßenrouting (Raster 25 m), keine Prüfung von Rauch, Sicht und Hitze auf dem Weg. Siehe „Grenzen“.</li>
     <li><b>Rollen der Fahrzeuge sind getrennt</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026): Ein Fahrzeug trägt genau <b>eine</b> Rolle. Fahrzeuge mit einer Aufgabe im Reiter „Lage“ – Einsatzaufgabe, Grundschutz, Verstärkung/Flanke oder Bereitstellungsraum – werden <b>nicht zusätzlich</b> für die Wasserversorgung verplant; die Wasserversorgung bedient sich nur aus den Fahrzeugen, die danach übrig sind. Bis 0.9.0 erschien dasselbe Fahrzeug in beiden Reitern in zwei Rollen. Reichen die übrigen Fahrzeuge nicht, erscheint die Warnung „Wasserversorgung unterbesetzt“ mit Fahrzeugzahl – es wird <b>keine</b> schwächere Kette stillschweigend gerechnet.</li>
     <li><b>Taktikwerte der Feuerwehr</b> (ab 0.9.1, Festlegung des Auftraggebers vom 29.11.2026, keine Annahmen): wirksamer Linienabschnitt <b>100 m je Fahrzeug</b> (vorher 300 m), <b>Aufbauzeit 20 min</b> nach Ankunft (vorher 45 min), Mindest-Wirkzeit <b>30 min unverändert</b>. Daraus abgeleitet: höchstens <b>12 Fahrzeuge je Linie</b> (vorher 4), damit die bisher erreichbare Linienlänge von 1.200 m erhalten bleibt. Eine Linie, die damit <b>nicht durchgehend besetzt</b> ist, wird mit der Länge der Lücke gemeldet; die App behauptet keine Abdeckung, die es nicht gibt. Die Bereitschaftsvorgabe der eigenen Wehr (25/40 min, Vorgabe vom 22.11.2026) ist eine <b>Gesamtzeit und enthält den Aufbau bereits</b> – die 20 min werden dort nicht zusätzlich addiert.</li>
     <li><b>Vorschläge</b> berücksichtigen keine echten Fahrzeiten: Die Anfahrt wird aus der Luftlinie Wache–Einsatzstelle × Umwegfaktor ÷ Durchschnittsgeschwindigkeit + Ausrückzeit <b>geschätzt (kein Routing)</b>; Fahrzeuge ohne Wachenkoordinate werden nicht eingeplant. Rückzugswege und Rückzugsflächen werden ab 0.7.0 geprüft (eigener Abschnitt 6), feuerwehrinterne Sicherheitsregeln sind darüber hinaus nicht abgebildet. Riegel werden nur vorgeschlagen, wenn sie bei Einsatzbereitschaft außerhalb der „möglich“-Zone liegen; sonst erscheint „Keine geeignete Riegelstellung gefunden“.</li>
@@ -145,6 +145,14 @@
       <code>js/params.js</code>); ein Test hält den Wert fest.</li>
     <li><b>Es gibt weiterhin keine belegte deutsche Vorgabe mit Zahlen.</b> Die Festlegung ist eine
       Entscheidung des Auftraggebers auf Grundlage von US-Literatur, keine deutsche Norm.</li>
+    <li><b>Nur ein Fußweg zur Rückzugsfläche = mindestens „knapp“</b> (Festlegung vom 24.12.2026, ab
+      0.9.14), auch wenn die Zeit reicht: Das Fahrzeug müsste stehen bleiben.</li>
+    <li><b>Standorte bevorzugt mit offenem Fahrweg</b> (Festlegung vom 24.12.2026, ab 0.9.15): Unter den
+      sicheren Plätzen im Suchradius gehen die vor, von denen das Fahrzeug auf Wegen zu einer
+      Rückzugsfläche fahren kann und dafür nach der Einsatzbereitschaft noch mindestens 10 min Zeit hat
+      (Annahme, dieselbe Schwelle wie bei „knapp“). Das gilt auch für den Bereitstellungsraum. Gibt es
+      keinen solchen Platz, bleibt der sonst gewählte, mit Warnung. Riegellinien werden nicht danach
+      ausgesucht.</li>
     <li><b>Nicht mitgewandert</b> (jeweils eigene Bezugsgröße, Begründung in <code>js/params.js</code>):
       Mindestradius 10 m (Butler &amp; Cohen 1998: Flächen breiter als 20 m), Obergrenze des Faktors Δ
       (NWCG 1–10), Sicherheitspuffer 15 min und Schwelle „knapp“ 10 min (bewerten die <b>Fluchtzeit</b>,
@@ -1669,7 +1677,11 @@
     // 0.9.6 (A): „Pendeln zuerst“ (Festlegung Auftraggeber 23.12.2026) – Rollen.mitPendelVorrang rechnet
     // die Vorschläge und hält Fahrzeuge frei, die sonst dem Pendelverkehr fehlen. Von Hand gesetzte
     // Becken gehören zur alten Rechnung und gehen hier nicht ein (updateWater() setzt sie ohnehin zurück).
-    const compute = (o) => Suggest.compute(run.grid, run.result, useOsm, run.ignition, S.vehicles, P, run.metrics.mainDirDeg, S.sugState, { stations: S.stations, maxAnfahrtMin: S.maxAnf, grundschutzOverride: S.gsOverride, grenzen: S.grenzen, teilMode: S.teilMode, ...o });
+    // 0.9.15: Fahrweg zu den Rückzugsflächen schon VOR der Standortwahl. Scheitert das, wird ohne Bevorzugung gewählt;
+    // den Fehler selbst meldet computeSafeAreas() am Ende.
+    let fahrweg = null;
+    if (useOsm) try { fahrweg = rueckzugsGrundlage().fahrweg(); } catch (e) { console.error(e); }
+    const compute = (o) => Suggest.compute(run.grid, run.result, useOsm, run.ignition, S.vehicles, P, run.metrics.mainDirDeg, S.sugState, { stations: S.stations, maxAnfahrtMin: S.maxAnf, grundschutzOverride: S.gsOverride, grenzen: S.grenzen, teilMode: S.teilMode, fahrweg, ...o });
     let res, pendelInfo;
     try {
       const v = Rollen.mitPendelVorrang({
@@ -1699,7 +1711,7 @@
     $("sug-diff").innerHTML = d ? msg("", `Neu berechnet${anlass ? ` (automatisch: ${esc(anlass)})` : ""}: ${d.added.length} neu, ${d.removed.length} entfallen, ${d.changed.length} geändert. Gesperrte/verschobene Elemente bleiben erhalten.${d.removed.length ? `<br>Entfallen: ${d.removed.map(esc).join(", ")}` : ""}${manDiff && manDiff.text ? `<br>${esc(manDiff.text)}` : ""}`) : "";
     Protocol.add(isRecompute ? "vorschlaege_neu" : "vorschlaege", {
       linien: res.lines.map((l) => ({ id: l.id, laenge_m: Math.round(l.lengthM), frueheste_ankunft_moeglich_min: Math.round(l.minArrivalMin), vorlauf_nach_bereitschaft_min: l.leadMin !== undefined ? Math.round(l.leadMin) : null, begruendung: l.reason, ...pruefProto(l), gesperrt: !!l.locked })),
-      fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, ...pruefProto(v), gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
+      fahrzeuge: res.vehicles.map((v) => ({ id: v.id, aufgabe: v.task, lat: +v.lat.toFixed(6), lon: +v.lon.toFixed(6), begruendung: v.reason, ...pruefProto(v), ...(v.fahrweg ? { fahrweg_rueckzug: ["offen", "knapp", "nur Fußweg", "gesperrt"][v.fahrweg.stufe], standort_versetzt_m: v.fahrweg.versatzM } : {}), gesperrt: !!v.locked, verschoben: !!v.moved, pflicht: !!v.pflicht, anfahrt_min_geschaetzt: v.anfahrt && v.anfahrt.ok ? Math.round(v.anfahrt.min) : null, zu_spaet_fuer: v.lateFor || null })),
       hinweise: res.notes, warnungen: res.alerts, differenz: d, pendeln_zuerst: pendelInfo, automatisch_wegen: anlass || null,
       gemeindeteil: res.lineInfo.teil ? { teil: res.lineInfo.teil.teil, innerhalb: res.lineInfo.teil.innerhalb, quelle: res.lineInfo.teil.quelle, annahme: res.lineInfo.teil.annahme, modus: S.teilMode } : null,
       riegel_pruefung: { bereitschaft_min: res.lineInfo.readyMin, bereitschaft_text: res.lineInfo.readyText, zweite_pruefgrenze: res.lineInfo.second, anfahrt_min: res.lineInfo.anfahrtMin, anfahrt_quelle: res.lineInfo.anfahrtSource, anfahrt_text: res.lineInfo.anfahrtText, aufbau_min: res.lineInfo.setupMin, gefunden: res.lineInfo.found, verworfen: res.lineInfo.rejected, begruendung: res.lineInfo.reason },
@@ -1823,13 +1835,16 @@
   function vehCard(v, sub) {
     const tank = v.vehicle.tank_l === null || v.vehicle.tank_l === undefined ? "Tank offen" : `${v.vehicle.tank_l} l`;
     // 0.9.12: Der Rückzugstext steht in der eigenen Zeile (saWarnHtml), hier sonst wortgleich ein zweites Mal
-    const grund = v.reason.replace(v.rueckzugText || "\u0000", "").replace((sub && S.sug.stageInfo?.reason) || "\u0000", "");
+    // 0.9.15: „Fahrweg:“ ebenso, solange der Standort der frische Vorschlag ist; danach bleibt der Satz in der alten Begründung
+    const fahrweg = !v.check && v.fahrwegText || "";
+    const grund = v.reason.replace(v.rueckzugText || "\u0000", "").replace((sub && S.sug.stageInfo?.reason) || "\u0000", "").replace(fahrweg || "\u0000", "");
     return `<div class="${sub ? "sug-sub" : "sug"}${v.locked ? " locked" : ""}${v.moved ? " moved" : ""}" data-id="${esc(v.id)}">
         <h3><span class="badge v">${esc(vehShort(v.vehicle))}</span> ${esc(v.task)} ${v.pflicht ? '<span class="flag w">Pflichtfahrzeug</span>' : ""}${v.spaet ? '<span class="flag nachr" title="Verstärkung: war für die Linie zu spät, eine zweite Linie kam nicht zustande. Trifft NACH der Front an der Linie ein.">Nachrücker</span>' : ""}${(v.lateFor || []).map((l) => `<span class="flag late">zu spät für Riegel ${esc(l)}</span>`).join("")}${v.moved ? '<span class="flag a">manuell verschoben</span>' : ""}${v.locked && !v.moved ? '<span class="flag w">gesperrt</span>' : ""}</h3>
         ${rolleHtml(v)}
         <p class="small anf"><b>Anfahrt:</b> ${esc(anfLabel(v.anfahrt))}</p>
         ${pruefHtml(v, "Standort")}
         <p>${v.check && v.source ? "<b>Begründung beim Vorschlag:</b> " : ""}${esc(grund.trim())}</p>
+        ${fahrweg ? `<p><b>Fahrweg:</b> ${esc(fahrweg.trim())}</p>` : ""}
         ${saWarnHtml(v)}
         ${v.waterInfo ? `<p><b>Wasser:</b> ${esc(v.waterInfo)}</p>` : ""}
         <p class="muted small nur-schirm">${esc(v.vehicle.bezeichnung || "")}, ${esc(tank)} (${esc(v.vehicle.tank_quelle || "")}). Quelle: ${esc(v.source)}</p>
@@ -1947,6 +1962,8 @@
       computeSafeAreas();
       renderSuggestions();
       refreshProtocol();
+      // 0.9.15: Die Standorte sind nach dem Fahrweg zu den Flächen gewählt, also mit dem neuen Stand neu suchen
+      if (S.run && S.run.osmApplied) vorschlaegeNeu(q < 0 ? "Rückzugsfläche verworfen" : "Rückzugsfläche wieder aufgenommen");
     },
     onFocus(a) { map.setView([a.lat, a.lon], Math.max(map.getZoom(), 15)); },
   });
@@ -2055,6 +2072,23 @@
   });
 
   /**
+   * Rückzugsflächen, Wegenetz und Fahrweg je Zelle für die aktuelle Prognose (0.9.15). Die Standortwahl braucht sie vor
+   * den Vorschlägen, computeSafeAreas() danach. Gemerkt je Prognose und Stand der verworfenen Flächen. Der Fahrweg wird
+   * getrennt gerechnet: Ein Fehler dort darf nur die Bevorzugung kosten, nicht die Rückzugsprüfung.
+   */
+  function rueckzugsGrundlage() {
+    const run = S.run, key = [...S.saState.dismissed].sort().join("|");
+    if (run.rueckzug && run.rueckzug.key === key) return run.rueckzug;
+    const osm = run.osmApplied || null;
+    if (osm && S.osm && !osm.safeAreaExtra) osm.safeAreaExtra = SafeArea.rasterExtra(run.grid, S.osm.json);
+    const inp = { grid: run.grid, result: run.result, osm, ignition: run.ignition, weatherHours: run.hours, P, state: S.saState };
+    const found = SafeArea.findAreas(inp), wege = SafeArea.wegeModell({ ...inp, areas: found.areas });
+    let feld;
+    run.rueckzug = { key, found, wege, fahrweg: () => (feld === undefined ? (feld = SafeArea.fahrwegFeld({ ...inp, areas: found.areas, wege })) : feld) };
+    return run.rueckzug;
+  }
+
+  /**
    * Rückzugsflächen, Fluchtwege und Warnungen berechnen. Läuft am Ende von computeSuggestions(),
    * also bei JEDER Neuberechnung (Prognose, Vorschläge neu, Fahrzeug verschoben, Fläche verworfen).
    * Ohne OSM-Daten wird NICHTS erfunden: dann bleibt nur die abgebrannte Fläche plus Hinweis.
@@ -2067,11 +2101,10 @@
       label: v.task, taskKind: v.taskKind, readyMin: bereitMin(v), // Weg muss offen sein, wenn das Fahrzeug einsatzbereit ist (0.9.12)
       name: v.vehicle ? (v.vehicle.bezeichnung || v.vehicle.typ) : v.vehicleId,
     }));
-    const osm = run.osmApplied || null;
-    if (osm && S.osm && !osm.safeAreaExtra) osm.safeAreaExtra = SafeArea.rasterExtra(run.grid, S.osm.json);
+    const { found, wege } = rueckzugsGrundlage();
     S.sa = SafeArea.plan({
-      grid: run.grid, result: run.result, osm, ignition: run.ignition,
-      weatherHours: run.hours, positions, P, state: S.saState,
+      grid: run.grid, result: run.result, osm: run.osmApplied || null, ignition: run.ignition,
+      weatherHours: run.hours, positions, P, state: S.saState, found, wege,
     });
     saUi.render(S.sa, run.grid);
     Protocol.add("safearea", SafeArea.forProtocol(S.sa));
@@ -2436,13 +2469,17 @@
    * Wasserversorgung gerechnet. Ohne Prognose gibt es keine Vorschläge, dann nur der Hinweis im Reiter „Wasser“.
    * Die Meldung steht auf der Karte, weil dort gearbeitet wird und sich Fahrzeuge verschieben können.
    */
-  let waterChangeTimer = null;
   function waterChanged(anlass) {
     map.closePopup(); renderWater(); refreshProtocol();
-    clearTimeout(waterChangeTimer);
-    if (!S.run || !S.sug) { updateWater(); return; }
+    if (!S.run || !S.sug) { clearTimeout(neuTimer); updateWater(); return; }
+    vorschlaegeNeu(anlass);
+  }
+  let neuTimer = null;
+  /** Vorschläge ohne Knopfdruck neu berechnen, Meldung auf der Karte. Seit 0.9.15 auch nach „Fläche verwerfen“. */
+  function vorschlaegeNeu(anlass) {
+    clearTimeout(neuTimer);
     mapNote("Vorschläge werden neu berechnet …");
-    waterChangeTimer = setTimeout(() => { // erst die Meldung zeichnen lassen: die Rechnung blockiert 0,3 s, auf langsamen Geräten länger
+    neuTimer = setTimeout(() => { // erst die Meldung zeichnen lassen: die Rechnung blockiert 0,3 s, auf langsamen Geräten länger
       const becken = !!(waterUI && waterUI.hasManualBasins());
       try {
         const d = computeSuggestions(true, anlass);

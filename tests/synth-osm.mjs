@@ -54,3 +54,20 @@ export function safeAreaOsm(lat0, lon0) {
   );
   return base;
 }
+
+/**
+ * „Falle“ (0.9.15), für Wind aus Süden: Der einzige Weg von der Riegelstraße zu einer Rückzugsfläche führt durch den Brand
+ * im Ursprung. 150 m neben ihrem Ende beginnt ein zweites, nicht verbundenes Wegstück mit freiem Abzug nach Norden.
+ * Wer den Fahrweg nicht prüft, stellt die Fahrzeuge auf die Riegelstraße. SYNTHETISCH, keine echten Daten.
+ */
+export function fallenOsm(lat0, lon0) {
+  const { pt, rect, way } = makeTools(lat0, lon0);
+  return { version: 0.6, osm3s: { timestamp_osm_base: "SYNTHETISCHE TESTDATEN" }, elements: [
+    way({ natural: "scrub" }, rect(-6000, -6000, 6000, 6000)),
+    way({ highway: "secondary", name: "Riegelstraße" }, [pt(-700, 900), pt(-50, 900)]),
+    way({ highway: "track", name: "Weg durch den Brand" }, [pt(-50, 900), pt(-50, -700)]),
+    way({ amenity: "parking", name: "Parkplatz Süd" }, rect(-250, -1100, 150, -700)),
+    way({ highway: "track", name: "Freier Weg" }, [pt(100, 950), pt(100, 1700)]),
+    way({ amenity: "parking", name: "Parkplatz Nord" }, rect(-100, 1700, 300, 2100)),
+  ] };
+}

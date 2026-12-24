@@ -733,26 +733,17 @@
   function toblerKmh(s) { return 6 * Math.exp(-3.5 * Math.abs(s + 0.05)); }
 
   /**
-   * Fluchtwege aller Standorte zu den geeigneten/bedingt geeigneten Flächen.
-   *
-   * WEG UND FEUER (0.9.12): Mit `result` wird jeder Weg entlang der Strecke gegen die „möglich“-Front
-   * geprüft, nicht nur der Standort. Gewählt wird der schnellste Weg, der bis routeHoldMin nach der
-   * Einsatzbereitschaft offen bleibt (oder bis der Standort selbst geräumt sein muss). Gibt es keinen,
-   * der mit dem spätesten möglichen Aufbruch. Ist jeder Weg schon gesperrt, wenn das Fahrzeug
-   * einsatzbereit ist, wird KEIN Weg geliefert, sondern blocked[Modus]: ein Weg durchs Feuer ist keiner.
-   * Bis 0.9.11 galt der schnellste Weg ungeprüft, auch quer durch die Front auf die abgebrannte Fläche.
-   * @param inp {grid, osm, areas, positions, P, result?}
-   *   positions: [{id, lat, lon, label?, vehicleId?, taskKind?, readyMin?}]
-   * @returns {routes, fields}  je Weg zusätzlich latestMin (spätester Aufbruch nach der Wegregel, Puffer
-   *   abgezogen), closeMin (Sperrzeit der Engstelle), closeAtM (Entfernung dorthin), insteadOf (gemiedener
-   *   schnellster Weg)
+   * Wegenetz zu den Rückzugsflächen, unabhängig von einzelnen Standorten: Ziele, Geschwindigkeiten, Sperrzeiten,
+   * schnellste Restzeit je Zelle. Grundlage der Fluchtwege (escapeRoutes) und seit 0.9.15 auch der Standortwahl
+   * (fahrwegFeld), damit Auswahl und Prüfung nach denselben Regeln rechnen.
+   * @param inp {grid, osm, areas, P, result?}
+   * @returns {areas, areaOf, closed, until, modes, fields, lateOf(modus)}
    */
-  function escapeRoutes(inp) {
+  function wegeModell(inp) {
     const { grid, P } = inp;
     const s = params(P);
     const osm = inp.osm || null;
     const areas = (inp.areas || []).filter((a) => !a.dismissed && a.status !== "ungeeignet");
-    const positions = inp.positions || [];
     const drv = osm && osm.drivable ? osm.drivable : null;
 
     // Ziele sind NICHT die ganze Fläche, sondern ihr Kernbereich: Zellen mit ausreichendem Abstand
@@ -817,8 +808,89 @@
     for (const [name, m] of Object.entries(modes)) {
       if (m.targets.length) fields[name] = timeField(grid, m.targets, m.at, m.edge, s.maxRouteMin);
     }
-    // Nur rechnen, wenn ein schnellster Weg vom Feuer abgeschnitten wird
-    const lateOf = (m) => m.late || (m.late = latestField(grid, m.targets, m.at, m.edge, until, -s.bufferMin));
+    // Spätester Aufbruch je Zelle: erst rechnen, wenn er gebraucht wird, dann merken
+    const lateOf = (name) => { const m = modes[name]; return m.late || (m.late = latestField(grid, m.targets, m.at, m.edge, until, -s.bufferMin)); };
+    return { areas, areaOf, closed, until, modes, fields, lateOf };
+  }
+
+  /**
+   * Zelle, an der der Weg beginnt: der Standort selbst oder die nächste Zelle im Umkreis von 100 m, von der aus eine
+   * Fläche erreichbar ist (Fahrzeuge stehen nicht immer genau auf einem Weg). -1 = keine.
+   */
+  function zugang(grid, time, start) {
+    if (isFinite(time[start])) return start;
+    let best = -1, bd = Infinity;
+    const r = Math.ceil(100 / grid.cell);
+    const si = start % grid.nx, sj = (start - si) / grid.nx;
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      const a = si + di, b = sj + dj;
+      if (a < 0 || b < 0 || a >= grid.nx || b >= grid.ny) continue;
+      const q = b * grid.nx + a;
+      if (!isFinite(time[q])) continue;
+      const d = Math.hypot(di, dj);
+      if (d < bd || (d === bd && q < best)) { bd = d; best = q; }
+    }
+    return best;
+  }
+
+  /**
+   * Fahrweg je Zelle für die Standortwahl (0.9.15, Festlegung Auftraggeber 24.12.2026: „Ja, Fahrweg bevorzugen“):
+   * Bis wann kann ein Fahrzeug, das hier steht, noch auf Wegen zu einer Rückzugsfläche fahren? Dieselben Regeln wie
+   * escapeRoutes() und checkRoutes(), nur für alle befahrbaren Zellen auf einmal statt für einzelne Standorte.
+   * @param inp {grid, osm, areas, P, result, wege?}
+   * @returns null ohne Wegenetz (keine OSM-Daten), sonst {weg, spaet, stufe(k, readyMin)}
+   *   weg[k]   1 = es gibt einen Fahrweg (Feuer nicht betrachtet)
+   *   spaet[k] spätester Aufbruch (min nach Prognosebeginn, Reaktionszeit und Puffer abgezogen); -Infinity = kein offener Weg
+   *   stufe()  0 = offen mit Reserve (Prüfung „ok“), 1 = offen, aber knapp, 2 = kein Fahrweg, höchstens zu Fuß („knapp“),
+   *            3 = vor der Einsatzbereitschaft vom Feuer gesperrt („kritisch“)
+   */
+  function fahrwegFeld(inp) {
+    const { grid, P } = inp;
+    const drv = inp.osm && inp.osm.drivable ? inp.osm.drivable : null;
+    if (!drv) return null;
+    const s = params(P), n = grid.nx * grid.ny;
+    const w = inp.wege || wegeModell(inp), f = w.fields.fahrzeug;
+    const weg = new Uint8Array(n), spaet = new Float32Array(n).fill(-Infinity);
+    const late = f && w.until ? w.lateOf("fahrzeug") : null;
+    if (f) for (let k = 0; k < n; k++) {
+      if (!drv[k]) continue; // Fahrzeugstandorte liegen mit OSM-Daten immer auf befahrbaren Zellen
+      const from = zugang(grid, f.time, k);
+      if (from < 0) continue;
+      weg[k] = 1;
+      if (!late || (from === k && f.time[k] === 0)) { spaet[k] = Infinity; continue; } // steht schon in der Fläche
+      const [ax, ay] = G.cellCenter(grid, k), [bx, by] = G.cellCenter(grid, from);
+      const ab = s.reactionMin + (Math.hypot(bx - ax, by - ay) / 1000 / w.modes.fahrzeug.approachKmh) * 60;
+      spaet[k] = Math.min(late[from] - ab, w.until[k] - ab, w.closed[k] - s.bufferMin - ab - f.time[from]);
+    }
+    const stufe = (k, readyMin) => {
+      if (!weg[k]) return 2;
+      const reserve = spaet[k] - Math.max(0, readyMin || 0);
+      return reserve >= s.warnReserveMin ? 0 : reserve > 0 ? 1 : 3;
+    };
+    return { weg, spaet, stufe };
+  }
+
+  /**
+   * Fluchtwege aller Standorte zu den geeigneten/bedingt geeigneten Flächen.
+   *
+   * WEG UND FEUER (0.9.12): Mit `result` wird jeder Weg entlang der Strecke gegen die „möglich“-Front
+   * geprüft, nicht nur der Standort. Gewählt wird der schnellste Weg, der bis routeHoldMin nach der
+   * Einsatzbereitschaft offen bleibt (oder bis der Standort selbst geräumt sein muss). Gibt es keinen,
+   * der mit dem spätesten möglichen Aufbruch. Ist jeder Weg schon gesperrt, wenn das Fahrzeug
+   * einsatzbereit ist, wird KEIN Weg geliefert, sondern blocked[Modus]: ein Weg durchs Feuer ist keiner.
+   * Bis 0.9.11 galt der schnellste Weg ungeprüft, auch quer durch die Front auf die abgebrannte Fläche.
+   * @param inp {grid, osm, areas, positions, P, result?, wege?}  wege: Ergebnis von wegeModell() für dieselben Flächen
+   *   positions: [{id, lat, lon, label?, vehicleId?, taskKind?, readyMin?}]
+   * @returns {routes, fields}  je Weg zusätzlich latestMin (spätester Aufbruch nach der Wegregel, Puffer
+   *   abgezogen), closeMin (Sperrzeit der Engstelle), closeAtM (Entfernung dorthin), insteadOf (gemiedener
+   *   schnellster Weg)
+   */
+  function escapeRoutes(inp) {
+    const { grid, P } = inp;
+    const s = params(P);
+    const positions = inp.positions || [];
+    const w = inp.wege || wegeModell(inp);
+    const { areas, areaOf, closed, until, modes, fields } = w;
 
     /** Zeit, Länge und Fristen eines Wegs. startUntil: Frist des Standorts selbst (und der Anfahrt zum Weg). */
     const rate = (m, cells, off0, startUntil) => {
@@ -851,23 +923,8 @@
       for (const mode of ["fahrzeug", "fuss"]) {
         const f = fields[mode], m = modes[mode];
         if (!f) continue;
-        let from = start;
-        // Fahrzeug steht evtl. nicht exakt auf einem Weg: nächstgelegene erreichbare Zelle im Umkreis
-        if (!isFinite(f.time[from])) {
-          let best = -1, bd = Infinity;
-          const r = Math.ceil(100 / grid.cell);
-          const si = start % grid.nx, sj = (start - si) / grid.nx;
-          for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
-            const a = si + di, b = sj + dj;
-            if (a < 0 || b < 0 || a >= grid.nx || b >= grid.ny) continue;
-            const q = b * grid.nx + a;
-            if (!isFinite(f.time[q])) continue;
-            const d = Math.hypot(di, dj);
-            if (d < bd || (d === bd && q < best)) { bd = d; best = q; }
-          }
-          if (best < 0) continue;
-          from = best;
-        }
+        const from = zugang(grid, f.time, start);
+        if (from < 0) continue;
         const path = [];
         let k = from, guard = 0;
         while (k >= 0 && guard++ < grid.nx * grid.ny) {
@@ -897,7 +954,7 @@
           const reserve = (c) => Math.min(closed[start] - s.bufferMin - c.timeMin, c.latestMin);
           const wanted = Math.min(closed[start] - s.bufferMin - fastest.timeMin, ready + s.routeHoldMin);
           if (fastest.latestMin < wanted) {
-            const late = lateOf(m);
+            const late = w.lateOf(mode);
             let lo = reserve(fastest), hi = Math.min(wanted, startUntil - off0, late[from] - off0), d = hi;
             for (let it = 0; it < 6 && d > lo + 1e-6; it++) {
               const cells = openPath(grid, from, d + off0, f.time, late, m.at, m.edge, s.maxRouteMin);
@@ -1076,14 +1133,16 @@
   // ------------------------------------------------------------------ Gesamtlauf
   /**
    * Vollständige Planung: Flächen, Fluchtwege, Warnungen.
-   * @param inp {grid, result, osm, ignition, weatherHours, positions, P, state?, extra?}
+   * @param inp {grid, result, osm, ignition, weatherHours, positions, P, state?, extra?, found?, wege?}
+   *   found/wege: schon berechnetes Ergebnis von findAreas()/wegeModell() für dieselbe Prognose und denselben Stand der
+   *   verworfenen Flächen (0.9.15: die App braucht beides schon für die Standortwahl)
    */
   function plan(inp) {
     const t0 = Date.now();
     const P = inp.P;
     const s = params(P);
-    const found = findAreas(inp);
-    const er = escapeRoutes({ grid: inp.grid, osm: inp.osm, areas: found.areas, positions: inp.positions || [], P, result: inp.result });
+    const found = inp.found || findAreas(inp);
+    const er = escapeRoutes({ grid: inp.grid, osm: inp.osm, areas: found.areas, positions: inp.positions || [], P, result: inp.result, wege: inp.wege });
     const warnings = checkRoutes({ grid: inp.grid, result: inp.result, routes: er.routes, P });
     const notes = [...found.notes];
     const alerts = groupWarnings(warnings.filter((w) => w.status === "kritisch"))
@@ -1199,7 +1258,7 @@
     params, sigmaFromRothermel, flameFromRothermel, flameForClass,
     deltaFactor, requiredRadius, toblerKmh,
     components, inscribedCircle, edgeClasses, slopeToFire, slopeBetween,
-    findAreas, closeTimes, escapeRoutes, checkRoutes, groupWarnings, plan, rasterExtra, areaRings, forProtocol, fmtMin,
+    findAreas, closeTimes, wegeModell, fahrwegFeld, escapeRoutes, checkRoutes, groupWarnings, plan, rasterExtra, areaRings, forProtocol, fmtMin,
   };
   root.SafeArea = SafeArea;
   if (typeof module !== "undefined" && module.exports) module.exports = SafeArea;

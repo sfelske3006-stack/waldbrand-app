@@ -518,13 +518,21 @@
    * Sicherer Standort nahe (tx, ty): früheste Ankunft (einzelner Lauf) >= Bereitschaft + Puffer,
    * Abstand zum 1-h-"möglich"-Bereich, befahrbar (mit OSM), nicht zu nah an bereits belegten Standorten,
    * optional nicht auf der Brandseite einer Linie (behind = {ux, uy, x, y}).
+   *
+   * FAHRWEG ZUERST (0.9.15, Festlegung Auftraggeber 24.12.2026: „Ja, Fahrweg bevorzugen“): Unter den sicheren Zellen
+   * gehen die vor, von denen ein Fahrweg zu einer Rückzugsfläche offen bleibt (opt.fahrweg = SafeArea.fahrwegFeld()),
+   * danach entscheidet wie bisher Nähe, Zeit und Straße. Die Sicherheitsbedingungen und der Umkreis sind unverändert;
+   * gibt es darin keine solche Zelle, bleibt es beim bisherigen Standort. Kein Fahrzeug verliert dadurch seine Aufgabe.
+   * Kein Fahrweg (Stufe 2) und vom Feuer gesperrter Fahrweg (3) zählen gleich: Beide Male kommt das Fahrzeug nicht weg.
+   * @returns {k, score, drv, x, y, distM} oder null; mit Fahrweg-Feld zusätzlich weg = {stufe, sonst, versatzM, umkreisM}
    */
   function pickPosition(g, result, osm, ctx, P, tx, ty, radiusM, opt = {}) {
     const S = P.suggestions, e = ctx.eNah;
     const r = Math.ceil(radiusM / g.cell);
     const ci0 = Math.floor((tx - g.x0) / g.cell), cj0 = Math.floor((ty - g.y0) / g.cell);
     const minDist = opt.minDistTo1h ?? S.vehicleMinDistM;
-    let best = null;
+    const feld = opt.fahrweg || null, ready = opt.readyMin ?? ctx.readyMin;
+    let best = null, sonst = null; // sonst = Wahl ohne Blick auf den Fahrweg
     for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
       const a = ci0 + di, b = cj0 + dj;
       if (a < 0 || b < 0 || a >= g.nx || b >= g.ny) continue;
@@ -538,9 +546,28 @@
       if (opt.behind && (x - opt.behind.x) * opt.behind.ux + (y - opt.behind.y) * opt.behind.uy < -g.cell) continue;
       if (opt.used && opt.used.some(([ux, uy]) => Math.hypot(ux - x, uy - y) < 60)) continue;
       const score = -dist / 100 + Math.min(isFinite(e[k]) ? e[k] : 400, 400) / 200 + (drv === 1 ? 1 : drv === 2 ? 0.5 : 0);
-      if (!best || score > best.score) best = { k, score, drv, x, y };
+      const stufe = feld ? feld.stufe(k, ready) : 0;
+      if (!sonst || score > sonst.score) sonst = { k, score, drv, x, y, stufe };
+      const rang = Math.min(stufe, 2);
+      if (!best || rang < best.rang || (rang === best.rang && score > best.score)) best = { k, score, drv, x, y, stufe, rang, distM: dist };
     }
-    return best;
+    return best && feld ? { ...best, weg: wegWahl(best, sonst, radiusM) } : best;
+  }
+
+  /** Was der Fahrweg an der Wahl geändert hat: Stufe am Standort, Stufe und Entfernung des sonst gewählten Platzes. */
+  function wegWahl(best, sonst, umkreisM) {
+    return { stufe: best.stufe, sonst: sonst.stufe, versatzM: Math.round(Math.hypot(best.x - sonst.x, best.y - sonst.y)), umkreisM };
+  }
+  const WEG_SONST = {
+    1: "bliebe der Fahrweg zur Rückzugsfläche nur knapp offen",
+    2: "gäbe es keinen Fahrweg zu einer Rückzugsfläche",
+    3: "könnte das Feuer den Fahrweg zur Rückzugsfläche vor der Einsatzbereitschaft abschneiden",
+  };
+  /** Satz für die Begründung: Standort wegen des Fahrwegs versetzt bzw. kein besserer im Umkreis. Sonst leer. */
+  function wegText(weg, was, wo) {
+    if (!weg) return "";
+    return (weg.versatzM > 0 && WEG_SONST[weg.sonst] ? ` ${was} um ${weg.versatzM} m versetzt: Am sonst gewählten Platz ${WEG_SONST[weg.sonst]}.` : "")
+      + (weg.stufe > 0 ? ` ${wo} gibt es keinen freien, sicheren Platz, von dem ein Fahrweg zu einer Rückzugsfläche lange genug offen bleibt.` : "");
   }
 
   function nearestWater(waterPoints, lat, lon, k) {
@@ -582,7 +609,8 @@
   /**
    * Hauptfunktion. state: {locked: Map(id->suggestion), excluded: Set(candId|vehicleId)}
    * opts: {stations: [] (Wachen mit Koordinaten), maxAnfahrtMin (Option "nur bis X min"),
-   *        grundschutzOverride: {wacheId: vehicleId}}
+   *        grundschutzOverride: {wacheId: vehicleId},
+   *        fahrweg: SafeArea.fahrwegFeld() – Fahrweg zu den Rückzugsflächen je Zelle (0.9.15), ohne = keine Bevorzugung}
    * Rückgabe: {lines, vehicles, notes, alerts, stage, lineInfo, demand, ctx, dispatch, grundschutz}
    */
   function compute(g, result, osm, ignition, vehicles, P, mainDir, state, opts = {}) {
@@ -590,6 +618,7 @@
     const Dp = D();
     const stMap = Dp.stationMap(opts.stations || []);
     const maxAnf = opts.maxAnfahrtMin ?? A.maxAnfahrtMin;
+    const fahrweg = opts.fahrweg || null;
     const excluded = state?.excluded || new Set();
     const locked = state?.locked || new Map();
     const notes = [], alerts = [];
@@ -811,13 +840,15 @@
           continue;
         }
         let pos;
-        if (t.task === "Riegel" || t.task === "Verstärkung") pos = pickPosition(g, result, osm, ctx, P, t.x, t.y, 500, { used, readyMin: ready, behind: { x: t.x, y: t.y, ux: dirU[0], uy: dirU[1] } });
-        else if (t.task === "Objektschutz") pos = pickPosition(g, result, osm, ctx, P, t.x, t.y, 300, { used, readyMin: ready });
-        else if (t.task === "Flanke") pos = pickPosition(g, result, osm, ctx, P, t.x, t.y, 500, { used, readyMin: ready });
+        const platz = (x, y, radiusM, behind) => pickPosition(g, result, osm, ctx, P, x, y, radiusM, { used, readyMin: ready, behind, fahrweg });
+        const dahinter = { x: t.x, y: t.y, ux: dirU[0], uy: dirU[1] };
+        if (t.task === "Riegel" || t.task === "Verstärkung") pos = platz(t.x, t.y, 500, dahinter);
+        else if (t.task === "Objektschutz") pos = platz(t.x, t.y, 300);
+        else if (t.task === "Flanke") pos = platz(t.x, t.y, 500);
         else {
           const tx = t.water ? g.proj.toXY(t.water.lat, t.water.lon) : null;
-          pos = tx ? pickPosition(g, result, osm, ctx, P, tx[0], tx[1], 200, { used, readyMin: ready }) : null;
-          if (!pos) pos = pickPosition(g, result, osm, ctx, P, t.x - dirU[0] * 300, t.y - dirU[1] * 300, 400, { used, readyMin: ready, behind: { x: t.x, y: t.y, ux: dirU[0], uy: dirU[1] } });
+          pos = tx ? platz(tx[0], tx[1], 200) : null;
+          if (!pos) pos = platz(t.x - dirU[0] * 300, t.y - dirU[1] * 300, 400, dahinter);
         }
         if (!pos) { // ohne sicheren Standort für dieses Fahrzeug (Bereitschaft zu spät): nächstes prüfen
           why(v, `kein sicherer Standort für ${t.task}${label ? " " + label : ""} bei Bereitschaft nach ${Math.round(ready)} min`);
@@ -872,13 +903,16 @@
           : `Wasserversorgung/Pendelverkehr für ${label}: keine Entnahmestelle in den Daten. Entnahmestelle vor Ort klären; Fahrzeug mit großem Tank rückwärtig der Linie.`) + anfTxt;
       }
       reason += osm ? (p.drv === 1 ? " Liegt an einer Straße (OSM)." : " Liegt an einem Wirtschaftsweg (OSM): Befahrbarkeit prüfen.") : " Befahrbarkeit nicht geprüft (keine OSM-Daten).";
+      let fahrwegText = p.weg ? wegText(p.weg, "Standort", `Im Umkreis von ${p.weg.umkreisM} m`) : "";
+      if (p.weg && p.weg.versatzM > 0 && taskKind === "Riegel" && t.task !== "Nachrücker" && p.distM > S.hoseMaxM) fahrwegText += ` Bis zu seinem Platz an der Linie sind es ca. ${Math.round(p.distM / 10) * 10} m: Schlauchbedarf prüfen.`;
+      reason += fahrwegText;
       reason += " Rückzugsweg nicht geprüft.";
       veh.push({
         id: `fz:${v.id}`, type: "fahrzeug", vehicleId: v.id, vehicle: v, task, taskKind, lat, lon,
         // 0.9.3 Punkt B: Kennzeichnung „Nachrücker“ (später eingetroffene Verstärkung der ersten Linie)
         spaet: t.task === "Nachrücker" || undefined,
         reason, water, waterInfo: waterText(v, water, P), lineId: t.line?.id || null,
-        arrivalMin: ctx.eNah[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready,
+        arrivalMin: ctx.eNah[p.k], distTo1hM: ctx.dist1h[p.k], anfahrt: anf, readyMin: rr.ready, fahrweg: p.weg, fahrwegText: fahrwegText || undefined,
         source: osm ? "Modellprognose + OSM (nicht verifiziert) + Fahrzeugliste" : "Modellprognose + Fahrzeugliste",
       });
       return true;
@@ -1043,29 +1077,6 @@
     }
     if (late.size) notes.push(`Zu spät für Riegel (Bereitschaft + ${S.lineMinLeadMin || 0} min Mindest-Wirkzeit nach Eintreffen der „möglich“-Front, Anfahrt geschätzt): ${[...late.entries()].map(([id, ls]) => `${(vehicles.find((v) => v.id === id) || {}).bezeichnung || id} (${ls.join(", ")})`).join("; ")}.`);
 
-    // ---------------- Bereitstellungsraum: rückwärtig (Halbebene gegen die Hauptrichtung), sicher, befahrbar,
-    // >= 300 m vom 1-h-Bereich; gewählt wird der nächstgelegene geeignete Punkt (Annahme)
-    let stage = null, stageNoRoad = false;
-    for (const needRoad of [true, false]) {
-      if (stage) break;
-      if (!needRoad && !(osm && osm.drivable)) break;
-      stageNoRoad = !needRoad;
-      const step = 1; // Wege sind 1 Zelle breit: jede Zelle prüfen
-      for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
-        const k = j * g.nx + i;
-        if (!safeCell(ctx, k) || ctx.dist1h[k] < 300) continue;
-        const drv = osm && osm.drivable ? osm.drivable[k] : 0;
-        if (needRoad && osm && osm.drivable && !drv) continue;
-        const [x, y] = G.cellCenter(g, k);
-        const dx = x - ctx.ignXY[0], dy = y - ctx.ignXY[1];
-        const back = -(dx * dirU[0] + dy * dirU[1]); // > 0: gegen die Hauptrichtung
-        const dist = Math.hypot(dx, dy);
-        if (dist > 3000 || back < 0.3 * dist) continue; // innerhalb ca. ±72° um die Gegenrichtung
-        if (used.some(([ux, uy]) => Math.hypot(ux - x, uy - y) < 60)) continue;
-        const score = dist + (drv === 2 ? 150 : 0) + (dist - back) * 0.5;
-        if (!stage || score < stage.score) stage = { k, score, drv, x, y };
-      }
-    }
     // Begründung je Fahrzeug im Bereitstellungsraum (0.4.2: immer nachvollziehbar, nie nur „Reserve“)
     const whyOf = (v) => {
       const r = vehWhy.get(v.id);
@@ -1090,10 +1101,40 @@
     const notNeeded = [...reserveAll.slice(reserve.length), ...leadAll.filter((v) => !lead.some((x) => x.v === v)), ...crewAll.filter((v) => !crew.some((x) => x.v === v))];
     if (notNeeded.length) notes.push(`Nicht benötigt (nicht eingeplant, Begrenzung Bereitstellungsraum: max. ${A.maxReserve} Reserve, ${A.maxStageLead} Führung, ${A.maxStageCrew} Personal; Annahme): ${notNeeded.map((v) => v.bezeichnung || v.typ).join(", ")}.`);
     const staged = [...pflichtStaged, ...lead, ...reserve, ...crew];
+
+    // ---------------- Bereitstellungsraum: rückwärtig (Halbebene gegen die Hauptrichtung), sicher, befahrbar,
+    // >= 300 m vom 1-h-Bereich; gewählt wird der nächstgelegene geeignete Punkt (Annahme). 0.9.15: Auch hier gehen
+    // Plätze vor, von denen ein Fahrweg zu einer Rückzugsfläche offen bleibt. Maßgeblich ist das Fahrzeug, das zuletzt eintrifft.
+    const stageReady = Math.max(ctx.readyMin, ...staged.map((s) => rdy.get(s.v.id).ready));
+    let stage = null, stageSonst = null, stageNoRoad = false;
+    for (const needRoad of [true, false]) {
+      if (stage) break;
+      if (!needRoad && !(osm && osm.drivable)) break;
+      stageNoRoad = !needRoad;
+      const step = 1; // Wege sind 1 Zelle breit: jede Zelle prüfen
+      for (let j = 0; j < g.ny; j += step) for (let i = 0; i < g.nx; i += step) {
+        const k = j * g.nx + i;
+        if (!safeCell(ctx, k) || ctx.dist1h[k] < 300) continue;
+        const drv = osm && osm.drivable ? osm.drivable[k] : 0;
+        if (needRoad && osm && osm.drivable && !drv) continue;
+        const [x, y] = G.cellCenter(g, k);
+        const dx = x - ctx.ignXY[0], dy = y - ctx.ignXY[1];
+        const back = -(dx * dirU[0] + dy * dirU[1]); // > 0: gegen die Hauptrichtung
+        const dist = Math.hypot(dx, dy);
+        if (dist > 3000 || back < 0.3 * dist) continue; // innerhalb ca. ±72° um die Gegenrichtung
+        if (used.some(([ux, uy]) => Math.hypot(ux - x, uy - y) < 60)) continue;
+        const score = dist + (drv === 2 ? 150 : 0) + (dist - back) * 0.5;
+        const stufe = fahrweg && needRoad ? fahrweg.stufe(k, stageReady) : 0;
+        if (!stageSonst || score < stageSonst.score) stageSonst = { k, score, drv, x, y, stufe };
+        const rang = Math.min(stufe, 2); // wie in pickPosition()
+        if (!stage || rang < stage.rang || (rang === stage.rang && score < stage.score)) stage = { k, score, drv, x, y, stufe, rang };
+      }
+    }
+    const stageWeg = stage && fahrweg && !stageNoRoad ? wegWahl(stage, stageSonst, 3000) : undefined;
     let stageInfo = null;
     if (stage && staged.length) {
       const [lat, lon] = G.cellLatLng(g, stage.k);
-      const where = `Rückwärtiger Bereitstellungsraum gegen die Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[stage.k])} m vom 1-h-Bereich${isFinite(ctx.eNah[stage.k]) ? `, Feuer dort oder direkt daneben frühestens in ${fmtMin(ctx.eNah[stage.k])}` : ", im Horizont nicht erreicht"}.${stageNoRoad ? " Kein befahrbarer Weg in den OSM-Daten: Zufahrt vor Ort prüfen." : ""}`;
+      const where = `Rückwärtiger Bereitstellungsraum gegen die Hauptausbreitungsrichtung, ${Math.round(ctx.dist1h[stage.k])} m vom 1-h-Bereich${isFinite(ctx.eNah[stage.k]) ? `, Feuer dort oder direkt daneben frühestens in ${fmtMin(ctx.eNah[stage.k])}` : ", im Horizont nicht erreicht"}.${stageNoRoad ? " Kein befahrbarer Weg in den OSM-Daten: Zufahrt vor Ort prüfen." : ""}${wegText(stageWeg, "Bereitstellungsraum", "Im Suchbereich (bis 3 km rückwärtig)")}`;
       stageInfo = { lat, lon, reason: where, vehicleIds: staged.map((s) => s.v.id) };
       for (const s of staged) {
         const anf = disp(rdyAt(s.v, lat, lon, S.setupMin));
@@ -1101,7 +1142,7 @@
           id: `fz:${s.v.id}`, type: "fahrzeug", vehicleId: s.v.id, vehicle: s.v, task: `Bereitstellung: ${s.role}`, taskKind: "Bereitstellung", role: s.role,
           lat, lon, water: [], waterInfo: s.role === "Reserve" ? waterText(s.v, nearestWater(osm?.waterPoints, lat, lon, 3), P) : "",
           reason: `${s.why} ${where} Bereitschaft: ${anf.text}.`, stage: true, anfahrt: anf, pflicht: !!s.pflicht,
-          arrivalMin: ctx.eNah[stage.k], distTo1hM: ctx.dist1h[stage.k], source: "Modellprognose + Fahrzeugliste",
+          arrivalMin: ctx.eNah[stage.k], distTo1hM: ctx.dist1h[stage.k], fahrweg: stageWeg, source: "Modellprognose + Fahrzeugliste",
         });
       }
     } else if (staged.length) {
@@ -1124,6 +1165,7 @@
       const r = s.vehicle ? rdyAt(s.vehicle, s.lat, s.lon, s.taskKind === "Objektschutz" ? S.objectSetupMin : S.setupMin) : null;
       s.check = checkPosition(g, result, ctx, P, s.lat, s.lon, r && r.ok ? r.ready : undefined);
       s.arrivalMin = s.check.arrivalMin; s.distTo1hM = s.check.distTo1hM;
+      s.fahrweg = undefined; // 0.9.15: galt für die Prognose, mit der der Standort gewählt wurde; der Text bleibt in der Begründung
     }
     alerts.unshift(...keptAlerts({ lines: allLines, vehicles: lockedVeh }));
     notes.push(...gs.notes);

@@ -4135,6 +4135,85 @@ try {
   check("Testablauf 0.9.13 Standorte und Nachprüfung", false, e.message);
 }
 
+// ------------------------------------------------------------------ Version 0.9.15: Standorte bevorzugt mit offenem Fahrweg
+// Synthetische Lage „Falle“ (fallenOsm): Von der Riegelstraße führt der einzige Weg zur Rückzugsfläche durch den Brand,
+// nebenan liegt ein Wegstück mit freiem Abzug nach Norden.
+try {
+  const { fallenOsm } = await import("./synth-osm.mjs");
+  const pg = await newPage();
+  await ack(pg);
+  await pg.evaluate(() => window.__wb.demReady());
+  const la0 = 50.8045, lo0 = 7.3405;
+  await pg.evaluate((p) => window.__wb.setPolygon(p), Array.from({ length: 12 }, (_, k) => [la0 + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo0 + (60 / (111195 * Math.cos((la0 * Math.PI) / 180))) * Math.sin((k / 6) * Math.PI)]));
+  await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), fallenOsm(la0, lo0));
+  await pg.click("#btn-wx-sample");
+  await pg.evaluate(() => {
+    for (const [k, v] of [["windKmh", 18], ["windDirDeg", 180], ["tempC", 28], ["rh", 28]]) { const f = document.querySelector(`#ov-${k}`); f.value = String(v); f.dispatchEvent(new Event("change", { bubbles: true })); }
+    window.__wb.run();
+  });
+  await pg.waitForFunction(() => { const s = window.__wb.state; return s.run && s.sug && s.sa; }, null, { timeout: 60000 });
+  await pg.waitForTimeout(500);
+  await pg.evaluate(() => {
+    /** Stand der Vorschläge: Standort, Fahrweg-Stufe, Rückzugsbewertung und was auf der Karte des Fahrzeugs steht. */
+    window.__stand = () => {
+      const S = window.__wb.state;
+      return S.sug.vehicles.map((v) => {
+        const el = document.querySelector(`#suggestions [data-id="${v.id}"]`), t = el ? el.innerText.replace(/\s+/g, " ") : "", w = S.sa.warnings.find((q) => q.positionId === v.id), r = S.sa.routes.find((q) => q.positionId === v.id);
+        return { id: v.id, task: v.task, stage: !!v.stage, ort: [v.lat, v.lon].join(), f: v.fahrweg || null, status: w.status, zeile: (t.match(/Fahrweg: (Standort um|Im Umkreis)/g) || []).length, saetze: (t.match(/Am sonst gewählten Platz|gibt es keinen freien, sicheren Platz/g) || []).length, beimVorschlag: /Begründung beim Vorschlag:/.test(t), ziel: r.fahrzeug ? r.fahrzeug.areaId : null };
+      });
+    };
+    window.__klickFlaeche = async (id) => {
+      const S = window.__wb.state, alt = S.sug;
+      document.querySelector(`#sa-panel [data-sa-dismiss="${id}"]`).click();
+      const sofort = S.sa.areas.find((a) => a.id === id).dismissed, hinweis = document.querySelector("#map-hint").textContent;
+      for (let q = 0; q < 200 && S.sug === alt; q++) await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => setTimeout(r, 300));
+      return { neu: S.sug !== alt, sofort, hinweis, meldung: document.querySelector("#map-hint").textContent, grund: Protocol.all().filter((e) => e.typ === "vorschlaege_neu").map((e) => e.daten.automatisch_wegen).pop(), stand: window.__stand() };
+    };
+  });
+  const passt = (s) => s.every((v) => !v.f || (v.f.stufe === 0) === (v.status === "ok"));
+  const riegel = (s) => s.filter((v) => /Abschnitt/.test(v.task));
+
+  const vor = await pg.evaluate(() => window.__stand());
+  const versetzt = riegel(vor).filter((v) => v.f.versatzM > 0), bleibt = riegel(vor).filter((v) => v.f.versatzM === 0);
+  check("0.9.15: Fahrzeuge weichen auf den Weg mit freiem Abzug aus; wo es im Umkreis keinen gibt, bleibt der Platz samt Warnung",
+    versetzt.length >= 2 && versetzt.every((v) => v.status === "ok" && v.f.stufe === 0 && v.f.sonst === 3) && bleibt.length >= 2 && bleibt.every((v) => v.status === "kritisch" && v.f.stufe === 3) && passt(vor),
+    `${versetzt.length} versetzt (${versetzt.map((v) => v.f.versatzM + " m").join(", ")}), ${bleibt.length} geblieben`);
+  check("0.9.15: Zeile „Fahrweg:“ steht genau einmal auf der Karte des Fahrzeugs und nur, wenn der Fahrweg eine Rolle spielt",
+    [...versetzt, ...bleibt].every((v) => v.zeile === 1 && v.saetze === 1) && vor.filter((v) => !v.stage && v.f.stufe === 0 && !v.f.versatzM).every((v) => v.zeile === 0 && v.saetze === 0), JSON.stringify(vor.map((v) => [v.task, v.zeile, v.saetze])).slice(0, 400));
+  const proto = await pg.evaluate(() => Protocol.all().filter((e) => e.typ === "vorschlaege").pop().daten.fahrzeuge.map((v) => [v.id, v.fahrweg_rueckzug, v.standort_versetzt_m]));
+  check("0.9.15: Fahrweg und Versatz stehen im Protokoll", vor.every((v) => { const p = proto.find((q) => q[0] === v.id); return p && p[1] === ["offen", "knapp", "nur Fußweg", "gesperrt"][v.f.stufe] && p[2] === v.f.versatzM; }), JSON.stringify(proto).slice(0, 200));
+
+  // Ein versetztes Fahrzeug sperren, dann genau die Fläche verwerfen, zu der die versetzten Fahrzeuge fahren
+  const ziel = versetzt[0].ziel, fest = versetzt[0].id;
+  await pg.evaluate((id) => document.querySelector(`#suggestions [data-id="${id}"] button[data-act="lock"]`).click(), fest);
+  const weg = await pg.evaluate((id) => window.__klickFlaeche(id), ziel);
+  const f1 = weg.stand.find((v) => v.id === fest), frei = weg.stand.filter((v) => versetzt.some((q) => q.id === v.id) && v.id !== fest);
+  check("0.9.15: „Fläche verwerfen“ rechnet die Vorschläge selbst neu und sagt es auf der Karte",
+    weg.neu && weg.sofort === true && /werden neu berechnet/.test(weg.hinweis) && /^Vorschläge neu berechnet: .*geändert/.test(weg.meldung) && weg.grund === "Rückzugsfläche verworfen", `${weg.meldung} | ${weg.grund}`);
+  check("0.9.15: Nach dem Verwerfen gilt der Ausweichplatz nicht mehr als frei: freie Fahrzeuge stehen wieder am sonst gewählten Platz, mit Warnung",
+    frei.length >= 1 && frei.every((v) => v.f.versatzM === 0 && v.f.stufe > 0 && v.status !== "ok" && v.zeile === 1) && passt(weg.stand), JSON.stringify(frei.map((v) => [v.task, v.f, v.status])));
+  check("0.9.15: Gesperrtes Fahrzeug bleibt stehen, wird neu bewertet und zeigt den Fahrweg-Satz nur noch als alte Begründung",
+    f1.ort === versetzt[0].ort && f1.status !== "ok" && f1.f === null && f1.zeile === 0 && f1.saetze === 1 && f1.beimVorschlag, JSON.stringify(f1));
+  await pg.evaluate((id) => document.querySelector(`#suggestions [data-id="${id}"] button[data-act="lock"]`).click(), fest); // entsperren
+  const zurueck = await pg.evaluate((id) => window.__klickFlaeche(id), ziel);
+  const kurz = (s) => JSON.stringify(s.map((v) => [v.id, v.task, v.ort, v.status]).sort());
+  check("0.9.15: Fläche wieder aufgenommen – Standorte und Bewertungen wie zu Beginn", zurueck.grund === "Rückzugsfläche wieder aufgenommen" && kurz(zurueck.stand) === kurz(vor), `${zurueck.stand.length} Fahrzeuge`);
+
+  // Ein Fehler im Fahrweg-Feld kostet nur die Bevorzugung, nicht die Vorschläge und nicht die Rückzugsprüfung
+  const ausfall = await pg.evaluate(async () => {
+    const S = window.__wb.state, echt = SafeArea.fahrwegFeld, laut = console.error; let gemeldet = 0;
+    SafeArea.fahrwegFeld = () => { throw new Error("Testfehler"); }; console.error = () => { gemeldet++; }; delete S.run.rueckzug;
+    try { document.querySelector("#btn-resuggest").click(); } finally { SafeArea.fahrwegFeld = echt; console.error = laut; delete S.run.rueckzug; }
+    return { gemeldet, stand: window.__stand() };
+  });
+  check("0.9.15: Fällt das Fahrweg-Feld aus, gibt es Vorschläge ohne Bevorzugung und eine vollständige Rückzugsprüfung",
+    ausfall.gemeldet === 1 && ausfall.stand.length >= vor.length - 1 && ausfall.stand.every((v) => v.f === null && v.zeile === 0 && v.status) && riegel(ausfall.stand).every((v) => v.status === "kritisch"), JSON.stringify(ausfall.stand.map((v) => [v.task, v.status])).slice(0, 300));
+  await pg.context().close();
+} catch (e) {
+  check("Testablauf 0.9.15 Fahrweg bei der Standortwahl", false, e.message);
+}
+
 // Die CSP-Meldungen stammen aus der GEWOLLTEN Gegenprobe in Abschnitt 0.9.3 (C): ein nicht
 // erlaubter Host muss blockiert werden, und genau das meldet der Browser in der Konsole.
 const explainable = consoleErrors.filter((t) => /ERR_BLOCKED_BY_CLIENT|Failed to load resource|net::ERR|Content Security Policy|Refused to connect/.test(t));
