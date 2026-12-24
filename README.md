@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.13-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.14-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -74,6 +74,18 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON.
 13. **Drucken / PDF** (Reiter „Protokoll“, auch Strg+P): Blatt 1 zeigt den eingestellten Kartenausschnitt mit Legende, dahinter folgt eine Einsatzübersicht mit Uhrzeiten, danach alle Abschnitte. Vorher die Karte so einstellen, wie sie gedruckt werden soll.
+
+## Änderungen in Version 0.9.14
+
+Festlegung vom **24.12.2026**: Führt nur ein **Fußweg** zur Rückzugsfläche, gilt der Standort als **„knapp“**.
+
+- Bisher war er „ok“, wenn die Zeit reichte. Das Fahrzeug müsste dort aber stehen bleiben.
+- Die Warnung steht gelb an der Fahrzeugkarte, als △ am Marker, im Abschnitt Rückzug, im Ausdruck und im Protokoll.
+- „Kritisch“ bleibt „kritisch“. Steht das Fahrzeug schon in der Rückzugsfläche, bleibt der Standort „ok“.
+- **Folge:** deutlich mehr gelbe Hinweise. In 32 künstlichen Testlagen wechseln 252 von 560 Standorten von „ok“ auf „knapp“.
+  Fehlt ein Weg in den OSM-Daten, obwohl es ihn gibt, warnt die App ebenfalls. Vor Ort prüfen.
+- **Dabei behoben:** Die Seitenleiste lief bei den Einsatzvorschlägen seitlich über, weil das Auswahlfeld „Fahrzeug tauschen“ so
+  breit war wie sein längster Eintrag. Und „(geschätzt)“ stand bei manchen Anfahrten doppelt.
 
 ## Änderungen in Version 0.9.13
 
@@ -1207,8 +1219,8 @@ Einsatzvorschlägen). Die Berechnung läuft am Ende von `computeSuggestions()`, 
    ein Fahrzeug)?
 7. ~~Soll der Rückzugsweg zeitabhängig gegen die Front geprüft werden?~~ **Seit 0.9.12 umgesetzt.** Offen: Welcher Abstand
    zum Feuer und welcher Zeitpuffer gelten unterwegs (hier 25 m und 15 min, Annahmen), und wie sind Rauch und Sicht zu bewerten?
-8. Wie ist ein Standort zu bewerten, von dem **nur ein Fußweg** zur Rückzugsfläche führt, weil die OSM-Daten keinen Fahrweg
-   enthalten? Hier bleibt er „ok“, wenn die Zeit reicht; Text und Ausdruck nennen „nur Fußweg“.
+8. ~~Wie ist ein Standort zu bewerten, von dem **nur ein Fußweg** zur Rückzugsfläche führt?~~ **Festgelegt am 24.12.2026:**
+   mindestens „knapp“, auch wenn die Zeit reicht (seit 0.9.14).
 
 ## Änderungen in Version 0.4.2
 

@@ -2453,7 +2453,7 @@ meldete „ok“.
 | Umweg | Nur wenn er den spätesten Aufbruch um mehr hinausschiebt, als er länger dauert. Ist der schnellste Weg selbst knapp, zählt jede Minute | `[A]` |
 | Bereitschaft | Spätester Aufbruch vor der Einsatzbereitschaft = kritisch, weniger als 10 min danach = knapp | `[A]` |
 | Fahrzeug eingeschlossen | Kein offener Fahrzeugweg, aber ein Fußweg = kritisch, der Fußweg wird genannt | `[A]` |
-| Nur Fußweg in den Daten | Enthalten die OSM-Daten keinen Fahrweg zu einer Fläche, zählt der Fußweg. Reicht die Zeit, bleibt der Standort „ok“ (wie bisher), Text und Ausdruck nennen „nur Fußweg“ | `[A]`, **offen** |
+| Nur Fußweg in den Daten | Enthalten die OSM-Daten keinen Fahrweg zu einer Fläche, zählt der Fußweg. Seit 0.9.14 ist der Standort dann mindestens „knapp“ (bis 0.9.13 „ok“, wenn die Zeit reichte) | `[V]` 24.12.2026 |
 
 Warum die Nachbarzellen zählen: Befestigte Straßen brennen im Modell nicht und haben deshalb **nie** eine eigene Ankunftszeit.
 Eine Straße durch brennenden Wald hätte sonst immer als frei gegolten.
@@ -2561,3 +2561,18 @@ Prüfung (79 statt 102 min). Eine gesperrte Linie nannte 126 statt 111 min bis z
 - **„Entsperren“** eines von Hand gesetzten Fahrzeugs gibt es für „Vorschläge neu berechnen“ nicht frei; dafür muss man es
   entfernen. Verhalten seit 0.8.0, nicht geändert.
 - Nur mit synthetischen Lagen und nur in Chromium geprüft.
+
+# Neu in 0.9.14: Nur ein Fußweg gilt als „knapp“
+
+Festlegung des Auftraggebers vom 24.12.2026, Antwort „Ja, knapp“ auf die Frage, ob ein Standort, von dem nur ein Fußweg zur
+Rückzugsfläche führt, als „knapp“ gelten soll.
+
+| Entscheidung | Wert | Status |
+|---|---|---|
+| Kein befahrbarer Weg, Fußweg vorhanden | mindestens „knapp“, unabhängig von der Zeit | `[V]` |
+| Zeit reicht auch zu Fuß nicht, oder der Fahrweg ist durch Feuer gesperrt | weiter „kritisch“ | `[A]`, wie bisher |
+| Front erreicht den Standort im Prognosezeitraum nicht | ebenfalls „knapp“ | `[A]`, aus dem Wortlaut |
+| Fahrzeug steht schon in der Rückzugsfläche | „ok“, es braucht keinen Weg | `[A]` |
+
+**Gemessen:** 32 synthetische Lagen (2 Datensätze mit gleichem Straßennetz, 8 Windrichtungen, 2 Brandorte), 560 Standorte:
+252 wechseln von „ok“ auf „knapp“, 308 bleiben „ok“. Der Anteil hängt vom Wegenetz ab; mit echten OSM-Daten nicht gemessen.

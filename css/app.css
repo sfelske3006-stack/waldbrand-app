@@ -259,7 +259,11 @@ td.num, th.num { text-align: right; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-weight: 600; }
 
-.sug { border: 2px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; }
+/* 0.9.14: Spalten dürfen schrumpfen. Sonst bestimmt das breiteste Kind (Auswahlfeld „Fahrzeug tauschen“) die Breite, und die Seitenleiste läuft seitlich über. */
+#suggestions, .sug, .sug-sub, .sug label { grid-template-columns: minmax(0, 1fr); }
+.sug select { max-width: 100%; }
+.sug .anf { white-space: normal; }
+.sug { border: 2px solid var(--line); border-radius: 8px; padding: 10px; display: grid; gap: 6px; min-width: 0; }
 .sug.locked { border-color: var(--info); }
 .sug.moved { border-style: dashed; border-color: var(--info); }
 .sug h3 { margin: 0; font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

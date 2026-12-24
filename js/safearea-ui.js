@@ -185,6 +185,12 @@
       const liste = (ws) => SA().groupWarnings(ws).map((g) => (g.labels.length > 1
         ? `<p class="sa-group">${esc(g.text)} Das gilt für ${g.labels.length} Standorte:</p><ul>${g.labels.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>`
         : `<ul><li>${esc(g.labels[0])}: ${esc(g.text)}</li></ul>`)).join("");
+      // 0.9.14: Der Satz „nur Fußweg“ betrifft oft viele Standorte. Er steht einmal darüber, je Standort nur Zeit und Frist.
+      const fussListe = (ws) => {
+        const f = ws.filter((w) => w.footOnly), rest = ws.filter((w) => !w.footOnly);
+        const frist = (w) => (Number.isFinite(w.reserveMin) ? `Aufbruch bis ${SA().fmtMin(w.reserveMin)}` : "im Prognosezeitraum frei");
+        return `${rest.length ? liste(rest) : ""}${f.length ? `<p class="sa-group">Kein befahrbarer Weg zu einer Rückzugsfläche, nur zu Fuß (Fahrzeug bleibt stehen). Das gilt für ${f.length} Standort(e):</p><ul>${f.map((w) => `<li>${esc(w.label || w.positionId)}: ca. ${Math.round(w.escapeMin)} min zu Fuß, ${frist(w)}</li>`).join("")}</ul>` : ""}`;
+      };
       const crit = res.warnings.filter((w) => w.status === "kritisch");
       const tight = res.warnings.filter((w) => w.status === "knapp");
       // 0.9.2 Punkt B: Sammelhinweis statt dreizehn Kartenschilder. Der GRUND steht hier und am
@@ -201,7 +207,7 @@
       }
       if (tight.length) {
         h.push(`<div class="sa-msg cond"><b>Knapp bei ${tight.length} Standort(en).</b>
-          Am Fahrzeugmarker: gestrichelter Rand und hohles Dreieck △.${liste(tight)}</div>`);
+          Am Fahrzeugmarker: gestrichelter Rand und hohles Dreieck △.${fussListe(tight)}</div>`);
       }
 
       h.push(`<h3 class="sa-h">Rückzugsflächen (${res.areas.filter((a) => !a.dismissed).length} von ${res.allAreaCount})</h3>`);

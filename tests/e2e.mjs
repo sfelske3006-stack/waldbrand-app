@@ -1782,6 +1782,24 @@ try {
   });
   check("0.9.12: kein angebotener Fluchtweg führt zum spätesten Aufbruch durch das Feuer; jede Prüfung kennt die Einsatzbereitschaft",
     wege.n >= 10 && wege.durchFeuer === 0 && wege.ohneBereitschaft === 0 && wege.umwege > 0 && !wege.unsinn, JSON.stringify(wege));
+  const nurFuss = await pg.evaluate(() => {
+    const S = window.__wb.state, w = new Map(S.sa.warnings.map((x) => [x.positionId, x])), liste = S.sa.routes.filter((r) => !r.fahrzeug && r.fuss && !r.fuss.atArea);
+    const mitZeit = liste.filter((r) => /^Knapp: Kein befahrbarer Weg/.test(w.get(r.positionId).text));
+    const karte = mitZeit.length ? document.querySelector(`#suggestions [data-id="${mitZeit[0].positionId}"]`) : null;
+    return { n: liste.length, ok: liste.filter((r) => w.get(r.positionId).status === "ok").length, mitZeit: mitZeit.length, karte: karte ? [...karte.querySelectorAll(".msg.warn")].some((e) => /Rückzug:.*Kein befahrbarer Weg/.test(e.textContent)) : null,
+      panel: /Knapp bei \d+ Standort/.test(document.querySelector("#sa-panel").innerText) && (document.querySelector("#sa-panel .sa-msg.cond").innerText.match(/Kein befahrbarer Weg/g) || []).length === 1 && document.querySelectorAll("#sa-panel .sa-msg.cond li").length >= mitZeit.length, marker: document.querySelectorAll("#map .sa-knapp").length, fahrzeugOk: S.sa.routes.filter((r) => r.fahrzeug && w.get(r.positionId).status === "ok").length };
+  });
+  check("0.9.14: Standort mit nur einem Fußweg ist nie „ok“, sondern „knapp“ an Karte, Marker und im Abschnitt Rückzug; mit Fahrweg bleibt „ok“ möglich",
+    nurFuss.mitZeit > 0 && nurFuss.ok === 0 && nurFuss.karte === true && nurFuss.panel && nurFuss.marker > 0 && nurFuss.fahrzeugOk > 0, JSON.stringify(nurFuss));
+  const breite = [];
+  for (const [b, h] of [[1280, 860], [390, 780]]) {
+    await pg.setViewportSize({ width: b, height: h });
+    await pg.waitForTimeout(300);
+    breite.push(await pg.evaluate(() => { const p = document.querySelector(".panel"), r = p.getBoundingClientRect(); return { b: innerWidth, ueber: p.scrollWidth - p.clientWidth, raus: [...document.querySelectorAll("#suggestions .sug, #suggestions .sug *")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && q.right > r.right + 1; }).length, doppelt: /\(geschätzt\) \(geschätzt/.test(document.querySelector("#suggestions").textContent) }; }));
+  }
+  await pg.setViewportSize({ width: 1280, height: 860 });
+  await pg.waitForTimeout(300);
+  check("0.9.14: Einsatzvorschläge bleiben in der Seitenleiste (PC und Handy), „geschätzt“ steht nicht doppelt", breite.every((x) => x.ueber <= 1 && x.raus === 0 && !x.doppelt), JSON.stringify(breite));
   check("0.9.12: Tabellen im Abschnitt Rückzug passen in die Seitenleiste", wege.tabellen >= 2 && wege.zuBreit === 0, `${wege.tabellen} Tabellen, ${wege.zuBreit} zu breit`);
 
   // --- Ausdruck am Schreibtisch

@@ -280,7 +280,7 @@ test("Warnung: zu knappe Zeit wird als kritisch gemeldet, ausreichende als ok", 
     const result = emptyResult(g, frontMin);
     const found = SA.findAreas({ grid: g, result, osm: { drivable: null }, ignition: [], weatherHours: WX(10), P, extra });
     const [la, lo] = g.proj.toLatLng(0, -600);
-    const er = SA.escapeRoutes({ grid: g, osm: null, areas: found.areas, P, positions: [{ id: "x", lat: la, lon: lo, label: "Testfahrzeug" }] });
+    const er = SA.escapeRoutes({ grid: g, osm: { drivable: new Uint8Array(g.nx * g.ny).fill(2) }, areas: found.areas, P, positions: [{ id: "x", lat: la, lon: lo, label: "Testfahrzeug" }] }); // überall befahrbar, sonst gilt die Fußweg-Regel (0.9.14)
     return SA.checkRoutes({ grid: g, result, routes: er.routes, P })[0];
   };
   const eng = mk(5), weit = mk(600);
@@ -522,7 +522,7 @@ test("0.9.12: der schnellste Weg führt durch das Feuer -> Umweg außen herum, m
   assert.ok(r.fuss.cells.every((c) => zu[c] === Infinity), "Umweg berührt das Feuer");
   assert.ok(r.fuss.timeMin > frei.r.fuss.timeMin);
   assert.ok(Math.abs(r.fuss.insteadOf.timeMin - frei.r.fuss.timeMin) < 1e-9);
-  assert.equal(w.status, "ok");
+  assert.equal(w.status, "knapp", "nur Fußweg (0.9.14)");
   assert.match(w.text, /Umweg, weil der schnellste Weg \(\d+ min\) durch das Feuer führt/);
   assert.match(querung(g, kasten(30)).w.text, /Umweg, weil der schnellste Weg \(\d+ min\) nur bis 30 min frei ist/);
 });
@@ -531,7 +531,8 @@ test("0.9.12: Riegel quer durch das Gelände – spätester Aufbruch gegen Einsa
   const g = makeTestGrid();
   const feuer = frontResult(g, (x) => (Math.abs(x) < 60 ? 100 : Infinity)); // schließt den einzigen Durchgang nach 100 min
   const { r, w } = querung(g, feuer);
-  assert.equal(w.status, "ok");
+  assert.equal(w.status, "knapp", "Zeit reicht, aber nur Fußweg (0.9.14)");
+  assert.equal(querung(g, feuer, { road: true }).w.status, "ok", "mit Straße reicht dieselbe Zeit");
   assert.equal(w.frontMin, Infinity, "der Standort selbst wird nie erreicht – bis 0.9.11 war er deshalb immer „ok“");
   assert.equal(w.byRoute, true);
   assert.match(w.text, /Das Feuer kann den Weg ab 1 h 40 min abschneiden, den Standort selbst im Prognosehorizont nicht/);
@@ -564,6 +565,27 @@ test("0.9.12: Straße gesperrt, zu Fuß noch ein Weg frei -> kritisch, Fußweg w
   assert.equal(w.blocked, true);
   assert.match(w.text, /Kein Weg ohne Feuer für das Fahrzeug: jeder Weg zu einer Rückzugsfläche führt durch die „möglich“-Zone/);
   assert.match(w.text, /Zu Fuß bleibt: Fluchtweg zu Fuß/);
+});
+
+test("0.9.14: Führt nur ein Fußweg zur Rückzugsfläche, ist der Standort mindestens „knapp“ (Festlegung vom 24.12.2026)", () => {
+  const g = makeTestGrid(), ruhig = emptyResult(g);
+  // gleiche Lage, viel Zeit: mit Straße „ok“, ohne „knapp“ – auch wenn die Front den Standort nie erreicht
+  assert.equal(querung(g, ruhig, { road: true }).w.status, "ok");
+  const { r, w } = querung(g, ruhig);
+  assert.ok(!r.fahrzeug && r.fuss && !r.blocked.fahrzeug);
+  assert.equal(w.status, "knapp");
+  assert.match(w.text, /^Knapp: Kein befahrbarer Weg zu einer Rückzugsfläche, nur zu Fuß \(Fahrzeug bleibt stehen\)\. Fluchtweg zu Fuß/);
+  // die Regel mildert nichts ab: zu wenig Zeit bleibt kritisch
+  const eng = querung(g, emptyResult(g, Math.ceil(w.escapeMin) + 3)).w; // Weg gerade noch offen, Puffer nicht eingehalten
+  assert.equal(eng.status, "kritisch");
+  assert.match(eng.text, /nur Fußweg geprüft/);
+  // steht das Fahrzeug schon in der Fläche, braucht es keinen Weg
+  const [lat, lon] = g.proj.toLatLng(400, 0), pos = [{ id: "x", lat, lon, label: "X" }], areas = [rectArea(g, 300, -100, 500, 100)];
+  const { routes } = SA.escapeRoutes({ grid: g, osm: { drivable: new Uint8Array(g.nx * g.ny) }, areas, P, result: ruhig, positions: pos });
+  const drin = SA.checkRoutes({ grid: g, result: ruhig, routes, P })[0];
+  assert.equal(drin.atArea, true);
+  assert.equal(drin.status, "ok");
+  assert.doesNotMatch(drin.text, /befahrbarer Weg/);
 });
 
 test("0.9.12: abgebrannte Fläche hinter der Front ist kein Fluchtziel (bis 0.9.11 als „ok“ angeboten)", () => {

@@ -1785,7 +1785,7 @@
     const w = Dispatch.ortLabel(v.kurz || v.wache || "");
     return `${v.typ}${w ? " " + String(w).slice(0, 16) : ""}`;
   }
-  const anfLabel = (a) => (!a ? "–" : a.ok ? `${a.short}${a.fallback ? "" : " (geschätzt, kein Routing)"}` : `unbekannt (${a.reason})`);
+  const anfLabel = (a) => (!a ? "–" : a.ok ? `${a.short.replace(/ \(geschätzt\)$/, "")}${a.fallback ? "" : " (geschätzt, kein Routing)"}` : `unbekannt (${a.reason})`);
 
   /** Rückzugswarnung (0.7.0) für die Fahrzeugkarte: kritisch = rot, knapp = gelb, sonst Fließtext. */
   function saWarnHtml(v) {

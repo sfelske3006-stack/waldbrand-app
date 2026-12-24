@@ -948,6 +948,7 @@
    *  1. Standortregel: Fluchtzeit + Puffer gegen die früheste „möglich“-Ankunft am Standort (Umkreis 25 m).
    *  2. Wegregel (0.9.12): jede Zelle des Wegs ist bufferMin vor ihrer Sperrung passiert (latestMin).
    * Liegt der späteste Aufbruch vor der Einsatzbereitschaft des Fahrzeugs, ist der Standort kritisch.
+   * Führt nur ein Fußweg zu einer Fläche, ist er mindestens „knapp“ (Festlegung vom 24.12.2026, 0.9.14).
    */
   function checkRoutes(inp) {
     const { grid, result, P } = inp;
@@ -1044,8 +1045,14 @@
         o.text += ` Zu Fuß (Fahrzeug bleibt stehen): ca. ${Math.round(r.fuss.timeMin)} min.`;
       } else if (r.fahrzeug && blocked.fuss) {
         o.text += " Zu Fuß kein Weg ohne Feuer.";
-      } else if (!r.fahrzeug) {
-        o.text += " Kein befahrbarer Weg zu einer Fläche: nur Fußweg geprüft.";
+      } else if (!r.fahrzeug && !o.atArea) {
+        // Festlegung Auftraggeber 24.12.2026 (0.9.14): Ohne befahrbaren Weg ist der Standort höchstens „knapp“,
+        // auch wenn die Zeit zu Fuß reicht. Bis 0.9.13 „ok“. Steht das Fahrzeug schon in der Fläche, braucht es keinen Weg.
+        if (o.status === "ok") {
+          o.status = "knapp";
+          o.footOnly = true; // nur der fehlende Fahrweg macht den Standort knapp, nicht die Zeit
+          o.text = `Knapp: Kein befahrbarer Weg zu einer Rückzugsfläche, nur zu Fuß (Fahrzeug bleibt stehen). ${o.text}`;
+        } else o.text += " Kein befahrbarer Weg zu einer Fläche: nur Fußweg geprüft.";
       }
       out.push(o);
     }
