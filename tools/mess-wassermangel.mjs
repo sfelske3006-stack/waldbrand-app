@@ -42,10 +42,13 @@ function neu(r, f) {
   return { plan, sim: Water.simulate(plan) };
 }
 
-/** Varianten: je ein Einfluss gegenüber „heute“ (Vorschlag mit Nachrückern, „Pendeln zuerst“). */
+/** Varianten: je ein Einfluss gegenüber 0.9.6 (Vorschlag mit Nachrückern, „Pendeln zuerst“). */
 export function varianten(L) {
   const heute = Rollen.mitPendelVorrang(L).sug, ohne = L.compute({ ohneNachruecker: true });
-  const ein = (sug = heute) => L.waterInput(sug);
+  // Die Ursachen a–g gelten für den Vorrang bis 0.9.6; „0.9.7“ rechnet mit dem strengen Vorrang.
+  const mitStreng = (i, an) => { const W = structuredClone(i.W); W.bedarf.vorrangStreng = an; return { ...i, W }; };
+  const ein = (sug = heute) => mitStreng(L.waterInput(sug), false);
+  const neu7 = () => mitStreng(ein(), true);
   const run = (i) => Water.run(i);
   const offen = (i) => { const W = structuredClone(i.W), Q = W.quellen; Q.hydrant.maxGleichzeitig = Q.offen.maxGleichzeitig = 50; Q.hydrant.defaultLpm = 80000; return { ...i, W }; };
   const spaetIds = new Set(heute.vehicles.filter((v) => v.spaet).map((v) => String(v.vehicleId)));
@@ -61,7 +64,10 @@ export function varianten(L) {
   const sperre = (p) => { const e = nurErst(p); for (const b of p.basins) if (!e.has(b.id)) b.shuttleTarget = false; };
   return {
     "ohne Nachrücker": run(ein(ohne)),
-    "heute": H,
+    "0.9.6 mit Nachrückern": H,
+    "0.9.7 strenger Vorrang": run(neu7()),
+    "0.9.7, +2 Saugstellen": run(mehr(neu7(), 2)),
+    "0.9.7, Quellen unbegrenzt": run(offen(neu7())),
     "a Nachrücker ohne Verbrauch": A,
     "b Nachrücker pendeln zusätzlich": run(frei(ein())),
     "c Quellen unbegrenzt": run(offen(ein())),

@@ -2134,7 +2134,7 @@ in `Suggest.compute`. Auslegung der Festlegung, vom Auftraggeber noch nicht best
   (`pendelMinGewinnMin`, [A]).
 - [A] Schutzregel: kein Freihalten, wenn die Fehlmenge steigt UND das erste Fahrzeug früher trocken ist.
 
-Messung im Endstand 0.9.6 (`node tools/mess-nachruecker.mjs`, Lage 7b, 12 Läufe, Werte der zuerst
+Messung im Endstand 0.9.6 (`node tools/mess-nachruecker.mjs`, ab 0.9.7 mit strengem Vorrang und deshalb anderen Werten; Lage 7b, 12 Läufe, Werte der zuerst
 eingeplanten Fahrzeuge: ungedeckt / erstes trocken / erstes Becken bereit). r = Startradius. „ohne Regel“ =
 Zuteilung wie 0.9.5, aber mit der berichtigten Ellipse aus Teil B. Nur Varianten, in denen die Regel
 greift (6 von 11, alle mit Gemeindeteil Seelscheid); in den übrigen 5 gibt es keine Nachrücker:
@@ -2218,7 +2218,7 @@ Bränden ist nicht geprüft.
 
 ## C – Ursache des Wassermangels mit Nachrückern (gemessen am 24.12.2026, App unverändert)
 
-Messung: `node tools/mess-wassermangel.mjs` (`--alles` für die volle Bilanz). Sechs Varianten der Lage 7b mit
+Messung: `node tools/mess-wassermangel.mjs` (`--alles` für die volle Bilanz; die Läufe a–g rechnen fest mit dem Vorrang bis 0.9.6). Sechs Varianten der Lage 7b mit
 Nachrückern, Betrachtung 6 h. Je Lauf wird EIN Einfluss geändert. Angegeben ist die ungedeckte Wassermenge der
 fünf zuerst eingeplanten Fahrzeuge (Bedarf rund 494.000 l) als Spanne über die sechs Varianten:
 
@@ -2252,10 +2252,11 @@ Warum Tanker trotz Vorrang zu Nachrücker-Becken fahren (Kopie des Wassermoduls 
 
 Den Nutzen haben die Nachrücker nur begrenzt: Ihnen fehlen heute 75 bis 84 % ihres Bedarfs.
 
-**Erprobt, nicht eingebaut (Entscheidung Auftraggeber offen):** Ziel erst bei Ankunft festlegen, Platz mit
+**Erprobt in einer Kopie (eingebaut wurde eine verbesserte Fassung, siehe „Neu in 0.9.7“):** Ziel erst bei Ankunft festlegen, Platz mit
 Verbrauch bis zur Ankunft rechnen, gemeinsame Becken ganz für die Erstfahrzeuge zurückhalten. Ergebnis:
 98.400 bis 108.000 l statt 154.400 bis 170.500 l, erstes Trockenlaufen nach 60 bis 88 statt 31 bis 40 min. Den
-Nachrückern fehlen dann 49.700 bis 71.700 l mehr.
+Nachrückern fehlen dann 49.700 bis 71.700 l mehr. Die Erprobung hatte zwei Mängel: Der Wechsel des Beckens bei
+der Ankunft kostete keine Fahrzeit, und Nachrücker an gemeinsamen Becken bekamen auch bei reichlich Wasser nichts.
 
 **Kennwert „erstes Trockenlaufen“:** Er taugt nicht als Maß für den Mangel. In drei nachgesehenen Varianten (r 60,
 r 100, Wind 16 km/h) ist das Trockenlaufen bei Minute 31 eine Lücke beim Anlaufen: Einem LF 20 fehlen rund
@@ -2271,3 +2272,54 @@ Nachrücker-Becken gehen kann (Sortierung nur nach Bedarf), ist aus dem Code abg
 Genauigkeit: Einzelwerte schwanken. Lauf b weicht um −16.500 bis +14.500 l vom Stand heute ab, obwohl er kaum etwas ändert.
 Unterschiede unter etwa 15.000 l in einer einzelnen Variante sind nicht belastbar. Synthetische Lagen,
 erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
+
+# Neu in 0.9.7: Festlegung des Auftraggebers vom 24.12.2026
+
+- **[V] Strenger Vorrang beim Wasser** für die zuerst eingeplanten Fahrzeuge (Antwort „Vorrang einbauen“ auf den
+  Befund in 0.9.6, Teil C).
+
+## A – Strenger Vorrang
+
+Umsetzung in `js/water.js` (`trenneNachruecker()` in der Planung, `platz()`, `freiNachr()` und `arrive()` in
+`simulate`), Schalter `bedarf.vorrangStreng`. Auslegung, vom Auftraggeber noch nicht einzeln bestätigt:
+1. Nachrücker hängen an eigenen Becken, wenn eines innerhalb von `maxAbstandBeckenM` (400 m) liegt. In Lage 7b
+   liegen sie 51 bis 186 m entfernt. Die Zahl der Becken bleibt gleich.
+2. Tanker legen das Becken der ersten Ladung erst bei der Ankunft fest; Umfahren kostet Fahrzeit.
+3. Der freie Platz im Becken wird mit dem Verbrauch der Erstfahrzeuge bis zur Ankunft gerechnet.
+4. Am gemeinsamen Becken (nur ohne eigenes in Reichweite) entnehmen Nachrücker nur, was dort und in den Tankern direkt
+   davor zusammen über eine volle Beckenfüllung hinausgeht, und nie aus der Reserve (`vorrangReserveMin`).
+
+Punkt 1 und 4 weichen vom Vorschlag ab („gemeinsame Becken ganz für die Erstfahrzeuge“). Grund: Mit voller
+Zurückhaltung fehlten Nachrückern an gemeinsamen Becken auch bei unbegrenzter Entnahme fast ihr ganzer Bedarf (5 von 6 Varianten).
+
+Messung (`node tools/mess-wassermangel.mjs`, 6 h, zuerst eingeplante Fahrzeuge: ungedeckt / erstes trocken):
+
+| Variante | ohne Nachrücker | 0.9.6 | 0.9.7 | 0.9.7, zwei weitere Saugstellen |
+|---|---|---|---|---|
+| r 60 | 81.781 l / 75 min | 170.466 l / 40 min | 94.600 l / 72 min | 472 l |
+| r 100 | 79.731 l / 75 min | 154.392 l / 31 min | 105.014 l / 64 min | 0 l |
+| r 60, ohne Geländewind | 79.028 l / 75 min | 164.514 l / 40 min | 95.600 l / 73 min | 0 l |
+| r 100, ohne Geländewind | 81.700 l / 79 min | 164.470 l / 35 min | 103.702 l / 70 min | 113 l |
+| r 60, Wind 16 km/h | 82.917 l / 75 min | 166.146 l / 31 min | 111.300 l / 64 min | 0 l |
+| r 150, Wind 10 km/h | 84.197 l / 66 min | 157.115 l / 31 min | 117.133 l / 75 min | 1.257 l |
+
+- Den Nachrückern fehlen 440.700 bis 622.600 l, 48.600 bis 79.400 l mehr als in 0.9.6. Ohne Grenze der Entnahmestellen
+  fehlen ihnen höchstens 11.200 l, den Erstfahrzeugen nichts.
+- **Rest:** 12.800 bis 32.900 l mehr als ohne Nachrücker. An Nachrücker-Becken gehen weiter 37.800 bis 48.200 l,
+  wenn die Becken der Erstfahrzeuge beim Eintreffen eines Tankers voll sind.
+- Zusätzlich geprüft: ein bzw. zwei Becken, drei Quellenstärken, 3 bis 16 Tanker (30 Kombinationen). Den
+  Erstfahrzeugen fehlt nirgends mehr als in 0.9.6. 16 davon prüft ein Unit-Test.
+- **Verworfen:** eine gelockerte Reserve, damit Nachrücker auch an einem Becken mit drei Erstfahrzeugen Wasser
+  bekommen. Bei einem Hydranten mit 800 l/min und 16 Tankern fehlten den Erstfahrzeugen 135.800 statt 117.000 l.
+
+**Bekannte Grenze (seit 0.9.5):** Ab drei Erstfahrzeugen an einem Becken bekommen Nachrücker dort auch bei reichlich
+Wasser nichts, weil die Reserve (5 min × 900 l/min) fast das ganze Becken umfasst. Das kommt nur vor, wenn kein eigenes
+Becken in Reichweite ist; der Reiter „Wasser“ warnt dann.
+
+## B – Fehler „erstes Leerlaufen“
+
+Beim Umbau auf Ränge (0.9.5) wurde `needB` nach Rang statt nach Becken gegliedert, die Abfrage für
+`firstEmptyMin` aber nicht angepasst. Bei zwei oder mehr Becken blieb der Wert immer leer. Betroffen waren Anzeige, Warnung
+`becken_leer`, Protokoll und Export, nicht die Mengen. Behoben, mit Unit-Test.
+
+Grenze wie bisher: synthetische Lagen, erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.

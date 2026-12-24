@@ -462,6 +462,30 @@
     return k.rohre * k.lpmJeRohr * Bd.einsatzAnteil;
   }
 
+  /**
+   * 0.9.7, strenger Vorrang (Festlegung Auftraggeber 24.12.2026): Nachrücker (Rang 1), die am Becken eines
+   * Erstfahrzeugs hängen, wechseln zu einem Becken, an dem nur Nachrücker hängen, wenn eines innerhalb von
+   * maxAbstandBeckenM liegt. Es entsteht kein zusätzliches Becken. Ohne solches Becken bleibt das gemeinsame;
+   * dort entnehmen Nachrücker nur den Überschuss (freiNachr() in simulate). Rückgabe: die Nachrücker ohne eigenes Becken.
+   */
+  function trenneNachruecker(consumers, basins, W) {
+    const mitErst = new Set(consumers.filter((c) => c.rang === 0).map((c) => c.basinId));
+    const eigene = basins.filter((b) => b.consumerIds.length && !mitErst.has(b.id));
+    const ohne = [];
+    for (const c of consumers) {
+      if (c.rang !== 1 || !mitErst.has(c.basinId)) continue;
+      const nah = eigene.map((b) => ({ b, d: distM(b, c) })).filter((x) => x.d <= W.bedarf.maxAbstandBeckenM);
+      if (!nah.length) { ohne.push(c); continue; }
+      const dmin = Math.min(...nah.map((x) => x.d));
+      const ziel = nah.filter((x) => x.d <= dmin + 30).sort((a, b) => a.b.demandLpm - b.b.demandLpm || a.d - b.d)[0];
+      const alt = basins.find((b) => b.id === c.basinId);
+      alt.consumerIds = alt.consumerIds.filter((id) => id !== c.id); alt.demandLpm -= c.demandLpm;
+      ziel.b.consumerIds.push(c.id); ziel.b.demandLpm += c.demandLpm;
+      c.basinId = ziel.b.id; c.basinDistM = ziel.d;
+    }
+    return ohne;
+  }
+
   function planSupply(input) {
     const W = input.W;
     const notes = [], warnings = [];
@@ -506,6 +530,12 @@
       basins.forEach((b, k) => { if (ds[k] <= dmin + 30 && (!best || b.demandLpm < best.demandLpm)) best = b; });
       c.basinId = best.id; c.basinDistM = distM(best, c);
       best.consumerIds.push(c.id); best.demandLpm += c.demandLpm;
+    }
+    if (W.bedarf.vorrangStreng) for (const c of trenneNachruecker(consumers, basins, W)) {
+      warnings.push(`${c.label}: Nachrücker hängt an Becken ${c.basinId} der zuerst eingeplanten Fahrzeuge und erhält dort nur Überschuss, evtl. nichts. Eigenes Becken innerhalb von ${W.bedarf.maxAbstandBeckenM} m setzen.`);
+    }
+    for (const c of basins.length ? consumers : []) {
+      const best = basins.find((b) => b.id === c.basinId);
       if (c.basinDistM > W.bedarf.maxAbstandBeckenM) warnings.push(`${c.label}: Becken ${best.id} ist ${Math.round(c.basinDistM)} m entfernt (> ${W.bedarf.maxAbstandBeckenM} m, Annahme).`);
     }
     if (!basins.length && consumers.length) warnings.push("Kein Becken: Abnehmer nur aus dem eigenen Tank.");
@@ -699,10 +729,38 @@
      */
     const bRang = B.map((_, i) => (C.some((c) => c.bi === i && rangOf(c) === 0) || !C.some((c) => c.bi === i) ? 0 : 1));
     const gibtNachrBecken = shuttleTargets.some((i) => bRang[i] === 1);
-    const platz = (i, x) => B[i].cap - B[i].level - B[i].committed >= Math.min(x.load || x.v.tankL || 0, 2000);
+    /*
+     * 0.9.7, Festlegung Auftraggeber 24.12.2026: strenger Vorrang (W.bedarf.vorrangStreng). Gemessen
+     * (tools/mess-wassermangel.mjs): Die Becken der Erstfahrzeuge galten zu früh als voll, weil alle
+     * Tanker ihre erste Ladung schon beim Losfahren anmeldeten und der Verbrauch bis zur Ankunft nicht
+     * zählte. Die Tanker fuhren deshalb zu Becken der Nachrücker, während vorne Wasser fehlte.
+     * Ohne Nachrücker ändert sich nichts.
+     */
+    const streng = !!W.bedarf.vorrangStreng && C.some((c) => rangOf(c) === 1);
+    const hatErst = B.map((_, i) => C.some((c) => c.bi === i && rangOf(c) === 0));
+    const bedarfErst = (bi, t) => { let d = 0; for (const c of C) if (c.bi === bi && rangOf(c) === 0 && t >= c.c.readyMin) d += c.c.demandLpm; return d; };
+    /**
+     * Wasser, das Nachrücker bei diesem Füllstand entnehmen dürfen. Streng, gemeinsames Becken: nur was
+     * im Becken und in den Tankern direkt davor (wartend, entleerend) zusammen über EINE volle
+     * Beckenfüllung hinausgeht, und nie aus der Reserve der Erstfahrzeuge. Sonst wie 0.9.5: nur die Reserve.
+     * Folge: Ab drei Erstfahrzeugen an einem Becken (5 min × 900 l/min) bleibt für Nachrücker dort nichts;
+     * planSupply() warnt. Eine gelockerte Reserve ist gemessen und verworfen: Bei schwacher Entnahmestelle
+     * und vielen Tankern fehlte den Erstfahrzeugen bis zu 16 % mehr Wasser.
+     */
+    const vorOrtL = (Bb) => { let l = 0; for (const xi of Bb.active) l += V[xi].load; for (const xi of Bb.queue) l += V[xi].load; return l; };
+    const freiNachr = (i, fuellung) => Math.max(0, Math.min(fuellung - reserveB[i], streng && hatErst[i] ? fuellung + vorOrtL(B[i]) - B[i].cap : Infinity));
+    /** Hat Becken i Platz für die Ladung? Streng: bei der Ankunft, also abzüglich Verbrauch der Erstfahrzeuge. */
+    const platz = (i, x, from, t) => {
+      let voll = B[i].level + B[i].committed;
+      if (streng && bRang[i] === 0) {
+        const tr = driveMin(from, B[i].b, W);
+        voll = Math.max(0, voll - Math.max(0, bedarfErst(i, t) - hoseQ(i, t)) * tr);
+      }
+      return B[i].cap - voll >= Math.min(x.load || x.v.tankL || 0, 2000);
+    };
     function chooseBasin(x, from, t) {
       let best = -1, bestScore = Infinity;
-      const vorrang = shuttleTargets.filter((i) => bRang[i] === 0 && platz(i, x));
+      const vorrang = shuttleTargets.filter((i) => bRang[i] === 0 && platz(i, x, from, t));
       // Ohne Nachrücker-Becken bleibt alles wie bis 0.9.4 (alle Becken Kandidaten).
       const kandidaten = gibtNachrBecken && vorrang.length ? vorrang : shuttleTargets;
       for (const i of kandidaten) {
@@ -760,6 +818,16 @@
       if (tg.t === "b") {
         const Bb = B[tg.i];
         x.pos = { lat: Bb.b.lat, lon: Bb.b.lon };
+        if (x.zielOffen) { // 0.9.7: Becken der ersten Ladung erst jetzt festlegen
+          x.zielOffen = false;
+          const n = chooseBasin(x, Bb.b, t);
+          if (n !== tg.i) {
+            x.target = { t: "b", i: n }; B[n].committed += x.load;
+            startDrive(x, Bb.b, B[n].b, "fahrt_beladen", driveMin(Bb.b, B[n].b, W));
+            return;
+          }
+          Bb.committed += x.load;
+        }
         if (Bb.active.length < W.becken.maxEntleerer && t >= Bb.readyMin) { Bb.active.push(x.idx); x.state = "entleeren"; x.ruest = W.pendel.entleerRuestMin; x.stuck = 0; }
         else { Bb.queue.push(x.idx); x.state = "warten_becken"; }
       } else {
@@ -780,7 +848,8 @@
         if (x.load > 0) {
           const bi = chooseBasin(x, shuttleTargets.length ? B[shuttleTargets[0]].b : { lat: 0, lon: 0 }, v.anfahrtMin);
           if (bi < 0) { x.state = "reserve"; continue; }
-          x.target = { t: "b", i: bi }; B[bi].committed += x.load; dest = B[bi].b;
+          x.target = { t: "b", i: bi }; dest = B[bi].b;
+          if (streng) x.zielOffen = true; else B[bi].committed += x.load; // 0.9.7: Anmeldung erst bei Ankunft
         } else {
           const ref = shuttleTargets.length ? B[shuttleTargets[0]].b : null;
           const si = ref ? chooseSource(x, ref, v.anfahrtMin) : -1;
@@ -841,7 +910,7 @@
         for (const r of [0, 1]) {
           if (needB[r][i] <= 0) continue;
           // Nachrücker: nur, was über der Reserve der Erstfahrzeuge liegt (W.bedarf.vorrangReserveMin)
-          if (r === 1) frei = Math.max(0, frei - reserveB[i]);
+          if (r === 1) frei = freiNachr(i, frei);
           fracB[r][i] = Math.min(1, frei / needB[r][i]);
           frei -= needB[r][i] * fracB[r][i];
         }
@@ -862,8 +931,8 @@
         const Bb = B[c.bi];
         if (t < Bb.readyMin || Bb.level < Bb.cap * W.bedarf.tankNachfuellAbFuellstand) continue;
         // Nachrücker füllen ihren Tank nur aus Wasser oberhalb der Reserve der Erstfahrzeuge
-        const unten = Math.max(Bb.cap * W.bedarf.tankNachfuellAbFuellstand, rangOf(c) === 1 ? reserveB[c.bi] : 0);
-        const r = Math.min(W.bedarf.tankNachfuellLpm * dt, c.c.tankL - c.tank, Bb.level - unten);
+        const frei = Math.min(Bb.level - Bb.cap * W.bedarf.tankNachfuellAbFuellstand, rangOf(c) === 1 ? freiNachr(c.bi, Bb.level) : Infinity);
+        const r = Math.min(W.bedarf.tankNachfuellLpm * dt, c.c.tankL - c.tank, frei);
         if (r > 0) { c.tank += r; Bb.level -= r; Bb.s_out[k] += r / dt; }
       }
       for (const Bb of B) if (Bb.level < 1e-9) Bb.level = 0;
@@ -982,7 +1051,7 @@
       for (const Bb of B) {
         if (Bb.level > Bb.cap) Bb.level = Bb.cap; // numerische Sicherheit (Zuflüsse sind auf den freien Platz begrenzt)
         if (Bb.firstFill === null && Bb.s_inHose[k] > 0) Bb.firstFill = t;
-        if (Bb.firstEmpty === null && Bb.firstFill !== null && t > Bb.firstFill && Bb.level <= 1 && needB[bIdx.get(Bb.b.id)] > 0) Bb.firstEmpty = t;
+        if (Bb.firstEmpty === null && Bb.firstFill !== null && t > Bb.firstFill && Bb.level <= 1 && needB[0][bIdx.get(Bb.b.id)] + needB[1][bIdx.get(Bb.b.id)] > 0) Bb.firstEmpty = t;
       }
       record(k + 1);
     }

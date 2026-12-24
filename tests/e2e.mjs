@@ -3060,6 +3060,23 @@ try {
   check("0.9.6 (A) Pendeln zuerst: Tanker ohne Rolle in „Lage“, im Reiter „Wasser“ eingesetzt, Hinweis und Protokoll",
     pz.info.angewendet && pz.info.fahrzeuge.length >= 1 && pz.inLage === 0 && pz.imWasser.every((r) => r && r !== "reserve") && /Für den Pendelverkehr freigehalten/.test(pz.text) && /Pendeln zuerst:/.test(pz.text),
     JSON.stringify(pz.info) + ` Rollen: ${pz.imWasser}`);
+  // 0.9.7: strenger Vorrang beim Wasser (Festlegung Auftraggeber 24.12.2026), dieselbe Lage mit Nachrückern
+  await pgP.click("#tab-wasser");
+  const sv = await pgP.evaluate(() => {
+    const { plan, sim } = window.__wb.water().result;
+    const erst = new Set(plan.consumers.filter((c) => !c.spaet).map((c) => c.basinId)), nachr = plan.consumers.filter((c) => c.spaet);
+    const ann = Protocol.all().filter((e) => e.typ === "wasser_annahmen").pop();
+    return {
+      nachr: nachr.length, geteilt: nachr.filter((c) => erst.has(c.basinId)).map((c) => c.basinId),
+      warnung: document.querySelector("#w-diag").innerText.split("\n").filter((t) => /Nachrücker hängt an Becken/.test(t)).length,
+      protokoll: ann && ann.daten.vorrang_erstfahrzeuge,
+      leer: sim.basins.filter((b) => b.firstFillMin !== null && b.minLevel <= 1 && b.demandLpm !== 0).length, becken: sim.basins.length,
+      kpi: document.querySelector("#w-kpi").innerText.split("\n").find((t) => /erstes Leerlaufen/.test(t)) || "",
+    };
+  });
+  check("0.9.7 (A) Strenger Vorrang: Nachrücker an eigenen Becken (sonst Hinweis im Reiter „Wasser“), Regel im Protokoll",
+    sv.nachr >= 1 && sv.warnung === sv.geteilt.length && /streng: eigene Becken/.test(sv.protokoll || ""), JSON.stringify(sv));
+  check("0.9.7 (B) „erstes Leerlaufen“ nennt bei mehreren Becken das leere Becken", sv.becken >= 2 && sv.leer >= 1 && /Becken \S+ nach/.test(sv.kpi), sv.kpi);
   await pgP.context().close();
 } catch (e) {
   check("0.9.6 (A) Pendeln zuerst in der Oberfläche", false, e.message);

@@ -2541,7 +2541,7 @@
         hinweis: P.wasser.hinweis, parameterversion: P.wasser.version, app_version: P.version,
         grundlagen: "Fahrwege Luftlinie × Umwegfaktor (kein Routing), Ergiebigkeiten/Zeiten sind Annahmen, drei Fahrzeuge speisen gleichzeitig in ein Becken ein (Festlegung Auftraggeber 29.11.2026)",
         vorrang_erstfahrzeuge: P.wasser.bedarf.vorrangErstfahrzeuge
-          ? `ja: Nachrücker erhalten Wasser nachrangig, Reserve der Erstfahrzeuge ${P.wasser.bedarf.vorrangReserveMin} min (Festlegung Auftraggeber 09.12.2026)` : "nein: anteilig",
+          ? `ja: Nachrücker erhalten Wasser nachrangig, Reserve der Erstfahrzeuge ${P.wasser.bedarf.vorrangReserveMin} min (Festlegung Auftraggeber 09.12.2026)${P.wasser.bedarf.vorrangStreng ? "; streng: eigene Becken für Nachrücker, Tanker wählen ihr Becken bei Ankunft (Festlegung Auftraggeber 24.12.2026)" : ""}` : "nein: anteilig",
         quelle: "docs/assumptions.md, Abschnitt Wasserversorgung",
       });
       refreshProtocol();

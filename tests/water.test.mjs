@@ -568,3 +568,80 @@ test("0.9.5 (A): ohne Nachrücker rechnet die Vorrangregel exakt wie bis 0.9.4",
   };
   assert.deepEqual(lauf(true), lauf(false));
 });
+
+// ------------------------------------------------------------------------------------------------ 0.9.7
+// Festlegung Auftraggeber 24.12.2026: strenger Vorrang („Vorrang einbauen“).
+/** 3 Erstfahrzeuge und 3 Nachrücker, Tankerzahl und Becken frei; Quelle ohne Engpass oder (schwach) ein Hydrant. */
+function strengLauf(streng, { n, basins = null, nachrX = 200, nachr = true, schwach = false }) {
+  const W = params({ bedarf: { vorrangStreng: streng } });
+  if (!schwach) Object.assign(W.quellen.hydrant, { maxGleichzeitig: 10, defaultLpm: 8000 });
+  const consumers = [cons("E1", 0, 0, 20), cons("E2", 60, 0, 20), cons("E3", 120, 0, 20)]
+    .concat(nachr ? [0, 60, 120].map((d, k) => cons(`N${k + 1}`, nachrX + d, 0, 30, "Riegel", { spaet: true })) : []);
+  const vehicles = Array.from({ length: n }, (_, k) => veh(`t${k + 1}`, "TLF 3000", 3000, 2000, 12 + k));
+  const res = Water.run(base(W, { consumers, vehicles, sources: [hydrant("h", -300, -2500)], basins }));
+  checkBalance(res.sim, W);
+  const sum = (sp, k) => res.sim.consumers.filter((c) => c.spaet === sp).reduce((a, c) => a + c[k], 0);
+  return { res, erst: sum(false, "unmetL"), nachr: sum(true, "unmetL"), nachrBecken: sum(true, "fromBasinL") };
+}
+
+test("0.9.7: Nachrücker hängen an eigenen Becken, wenn eines in Reichweite ist – ohne zusätzliches Becken", () => {
+  const basins = [{ id: "B1", ...at(60, -60) }, { id: "B2", ...at(330, -60) }];
+  const lauf = (streng) => strengLauf(streng, { n: 5, basins, nachrX: 160 }).res.plan;
+  const teilt = (plan) => plan.consumers.filter((c) => c.spaet && plan.consumers.some((e) => !e.spaet && e.basinId === c.basinId)).map((c) => c.id);
+  const alt = lauf(false), neu = lauf(true);
+  assert.deepEqual(teilt(alt), ["N1"], "Szenario: bis 0.9.6 hängt N1 am Becken der Erstfahrzeuge");
+  assert.deepEqual(teilt(neu), []);
+  assert.equal(neu.basins.length, alt.basins.length);
+  // Bedarf und Zuordnung der Becken sind mitgeführt
+  for (const b of neu.basins) {
+    const l = neu.consumers.filter((c) => c.basinId === b.id);
+    assert.deepEqual([...b.consumerIds].sort(), l.map((c) => c.id).sort());
+    assert.equal(b.demandLpm, l.reduce((a, c) => a + c.demandLpm, 0));
+  }
+  // zu weit weg: bleibt am gemeinsamen Becken
+  const fern = strengLauf(true, { n: 5, basins: [{ id: "B1", ...at(60, -60) }, { id: "B2", ...at(700, -60) }], nachrX: 160 }).res.plan;
+  assert.ok(fern.consumers.filter((c) => c.spaet).every((c) => c.basinId === "B1"));
+});
+
+test("0.9.7: einziges gemeinsames Becken – Erstfahrzeuge nie schlechter als bis 0.9.6, Hinweis auf ein eigenes Becken", () => {
+  const eins = [{ id: "B1", ...at(160, -60) }], zwei = [{ id: "B1", ...at(60, -60) }, { id: "B2", ...at(260, -60) }];
+  // auch bei schwacher Entnahmestelle und vielen Tankern (dort war eine gelockerte Reserve bis 16 % schlechter)
+  for (const schwach of [false, true]) for (const n of [3, 5, 12, 16]) {
+    for (const basins of [eins, zwei]) {
+      const alt = strengLauf(false, { n, basins, schwach }), neu = strengLauf(true, { n, basins, schwach });
+      assert.ok(neu.erst <= alt.erst + 1, `${n} Tanker, ${basins.length} Becken, schwach=${schwach}: ${Math.round(neu.erst)} l gegen ${Math.round(alt.erst)} l`);
+    }
+  }
+  const hinweis = (r) => r.res.plan.warnings.filter((w) => /Nachrücker hängt an Becken B1/.test(w)).length;
+  const a = strengLauf(true, { n: 16, basins: eins }), b = strengLauf(true, { n: 16, basins: zwei });
+  assert.equal(hinweis(a), 3);
+  assert.equal(hinweis(b), 0);
+  assert.deepEqual([Math.round(b.erst), Math.round(b.nachr)], [0, 0], "reichlich Wasser: alle versorgt");
+  assert.ok(b.nachrBecken > a.nachrBecken + 100000, `mit eigenem Becken ${Math.round(b.nachrBecken)} l, ohne ${Math.round(a.nachrBecken)} l`);
+});
+
+test("0.9.7: Umfahren zu einem anderen Becken bei der Ankunft kostet Fahrzeit", () => {
+  const basins = [{ id: "B1", ...at(0, -60) }, { id: "B2", ...at(120, -60) }, { id: "B3", ...at(900, -60) }];
+  const { sim } = strengLauf(true, { n: 8, basins, nachrX: 900 }).res;
+  const st = Water.STATES || ["reserve", "anfahrt", "fuellen", "fahrt_beladen", "entleeren", "rueckfahrt", "warten_quelle", "warten_becken", "pumpen"];
+  let um = 0;
+  for (const v of sim.vehicles.filter((x) => x.role === "pendel")) {
+    const folge = [...v.state].map((i) => st[i]).filter((s, k, a) => k === 0 || s !== a[k - 1]);
+    const k = folge.indexOf("anfahrt");
+    if (k >= 0 && folge[k + 1] === "fahrt_beladen") um++;
+  }
+  assert.ok(um >= 1, "mindestens ein Tanker fährt nach der Ankunft beladen weiter");
+});
+
+test("0.9.7: ohne Nachrücker ändert der strenge Vorrang nichts", () => {
+  const f = (streng) => { const { sim } = strengLauf(streng, { n: 5, nachr: false }).res; return [sim.consumers.map((c) => [c.id, c.unmetL, c.firstDryMin]), sim.vehicles.map((v) => [v.id, v.deliveredL, v.cycles])]; };
+  assert.deepEqual(f(true), f(false));
+});
+
+test("0.9.7: „erstes Leerlaufen“ wird auch bei mehreren Becken erkannt (Fehler seit 0.9.5)", () => {
+  const { res } = strengLauf(true, { n: 2, basins: [{ id: "B1", ...at(0, -60) }, { id: "B2", ...at(120, -60) }], nachr: false });
+  const leer = res.sim.basins.filter((b) => b.firstFillMin !== null && b.minLevel <= 1);
+  assert.ok(leer.length >= 1, "Szenario: ein Becken läuft leer");
+  assert.ok(leer.every((b) => b.firstEmptyMin !== null), JSON.stringify(res.sim.basins.map((b) => [b.id, b.firstFillMin, b.minLevel, b.firstEmptyMin])));
+  assert.ok(res.sim.diagnosis.some((d) => d.code === "becken_leer"));
+});

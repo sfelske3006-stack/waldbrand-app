@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.6-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.7-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -74,6 +74,33 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
 
+## Änderungen in Version 0.9.7
+
+Festlegung des Auftraggebers vom **24.12.2026**: strenger Vorrang beim Wasser für die zuerst eingeplanten
+Fahrzeuge. Messwerte: [docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.7“.
+
+**A – Strenger Vorrang für die zuerst eingeplanten Fahrzeuge** (`PARAMS.wasser.bedarf.vorrangStreng`)
+
+- **Eigene Becken für Nachrücker:** Hängt ein Nachrücker am Becken eines zuerst eingeplanten Fahrzeugs,
+  wechselt er zu einem Becken, an dem nur Nachrücker hängen, wenn eines innerhalb von 400 m liegt. Es
+  entsteht kein zusätzliches Becken.
+- **Kein eigenes Becken in Reichweite:** Der Nachrücker erhält dort nur Überschuss, evtl. nichts. Der
+  Reiter „Wasser“ weist darauf hin und empfiehlt ein eigenes Becken.
+- **Tanker wählen das Becken ihrer ersten Ladung erst bei der Ankunft.** Umfahren kostet Fahrzeit. Der
+  Platz im Becken wird mit dem Verbrauch bis zur Ankunft gerechnet.
+- Wirkung in den 6 Varianten der Messlage 7b mit Nachrückern: Den zuerst eingeplanten Fahrzeugen fehlen
+  **94.600–117.100 l statt 154.400–170.500 l** in 6 h (−25 bis −45 %). Das erste läuft nach 64 bis 75 statt
+  31 bis 40 min trocken. Den Nachrückern fehlen 48.600–79.400 l mehr.
+- **Der Mangel ist damit kleiner, aber nicht weg.** Die Entnahmestellen bleiben der Engpass. Mit zwei
+  weiteren Saugstellen fehlen den zuerst eingeplanten Fahrzeugen höchstens 1.300 l.
+- Ohne Nachrücker rechnet die App unverändert (Unit-Test).
+
+**B – Fehler behoben: „erstes Leerlaufen“ eines Beckens**
+
+- Seit 0.9.5 zeigte der Reiter „Wasser“ bei zwei oder mehr Becken immer **„kein Becken läuft leer“**, auch wenn
+  eines leer lief. Warnung, Kartenhinweis, Protokoll und Export waren ebenso betroffen. Die berechneten Wassermengen
+  stimmten.
+
 ## Änderungen in Version 0.9.6
 
 Festlegungen des Auftraggebers vom **23.12.2026**: keine Windbegrenzung im Ausbreitungsmodell
@@ -95,7 +122,7 @@ Festlegungen des Auftraggebers vom **23.12.2026**: keine Windbegrenzung im Ausbr
 - Wirkung in 11 Varianten der Messlage 7b (Endstand 0.9.6): In 6 gibt es Nachrücker, dort greift die
   Regel. Das Becken ist nach 23,7 statt 27,0 min bereit, das erste Fahrzeug läuft 3 bis 12 min später
   trocken. Die Fehlmenge ändert sich um −14 bis +5 %. **Der Wassermangel mit Nachrückern ist damit
-  nicht behoben.** Ursache (gemessen am 24.12.2026, noch nichts geändert): Die Entnahmestellen sind
+  nicht behoben.** Ursache (gemessen am 24.12.2026, Abhilfe in 0.9.7): Die Entnahmestellen sind
   ausgelastet, und die Nachrücker nehmen einen Teil der begrenzten Menge; siehe
   [docs/assumptions.md](docs/assumptions.md), „Neu in 0.9.6“, Teil C.
 

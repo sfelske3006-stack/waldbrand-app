@@ -37,6 +37,14 @@
       // nahmen Nachrücker den Überschuss einer Entleerung sofort weg, und eine Minute später fehlte er
       // den Erstfahrzeugen (Unit-Test 0.9.5 A). 5 min ≈ Abstand zweier Entleerungen bei knapper Lage.
       vorrangReserveMin: 5,
+      // [V] Festlegung Auftraggeber 24.12.2026 („Vorrang einbauen“, 0.9.7), nur mit Nachrückern wirksam:
+      //  1. Tanker legen das Becken ihrer ersten Ladung erst bei der Ankunft fest (Umfahren kostet Zeit).
+      //  2. Der Platz im Becken wird mit dem Verbrauch bis zur Ankunft gerechnet.
+      //  3. Becken der Erstfahrzeuge gehören ihnen: Nachrücker hängen an eigenen Becken, wenn eines innerhalb
+      //     von maxAbstandBeckenM liegt. Sonst entnehmen sie am gemeinsamen Becken nur, was dort und
+      //     in den Tankern direkt davor zusammen über eine volle Beckenfüllung hinausgeht (und nie die Reserve).
+      // false = Vorrang wie in 0.9.5/0.9.6.
+      vorrangStreng: true,
     },
 
     // ---------------------------------------------------------------- Entnahmestellen

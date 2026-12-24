@@ -69,3 +69,19 @@ test("0.9.6 (A): Freihalten gilt nur bei früherem Becken und nie, wenn es den E
   assert.equal(lauf(res(1100, 24, 60)).angewendet, true, "etwas mehr Fehlmenge, aber erst viel später trocken");
   assert.equal(lauf(res(1100, 24, 20)).angewendet, false, "mehr Fehlmenge UND früher trocken");
 });
+
+test("0.9.7: strenger Vorrang – Lage 7b, den Erstfahrzeugen fehlt mindestens 20 % weniger Wasser", async () => {
+  assert.equal(P.wasser.bedarf.vorrangStreng, true);
+  const L = await lage();
+  const { sug } = Rollen.mitPendelVorrang(L);
+  const lauf = (streng) => {
+    const i = L.waterInput(sug), W = structuredClone(i.W);
+    W.bedarf.vorrangStreng = streng;
+    const r = L.runWater({ ...i, W });
+    return { erst: Rollen.erstVersorgung(r), becken: r.plan.basins.length };
+  };
+  const alt = lauf(false), neu = lauf(true);
+  assert.ok(neu.erst.unmetL < alt.erst.unmetL * 0.8, `${Math.round(neu.erst.unmetL)} l gegen ${Math.round(alt.erst.unmetL)} l`);
+  assert.ok(neu.erst.dryMin > alt.erst.dryMin, `${neu.erst.dryMin} gegen ${alt.erst.dryMin} min`);
+  assert.equal(neu.becken, alt.becken);
+});
