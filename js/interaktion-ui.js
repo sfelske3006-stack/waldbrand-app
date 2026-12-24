@@ -98,7 +98,7 @@
     const STORE_KEY = opt.storeKey || "wb_wind_open";
     const readOpen = () => {
       if (typeof opt.getOpen === "function") return opt.getOpen() !== false;
-      try { const v = root.localStorage.getItem(STORE_KEY); return v === null ? true : v === "1"; } catch { return true; }
+      try { const v = root.localStorage.getItem(STORE_KEY); return v === null ? opt.openDefault !== false : v === "1"; } catch { return opt.openDefault !== false; }
     };
     const writeOpen = (open) => {
       if (typeof opt.setOpen === "function") { opt.setOpen(open); return; }

@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.9-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.10-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -73,6 +73,28 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 10. **Fahrzeuge per Drag & Drop (neu in 0.8.0)**: Im Reiter „Fahrzeuge“ am Griff `⠿` ein Fahrzeug auf die Karte ziehen. Während des Ziehens zeigen Hilfslinien Abstand zur Front, nächste Riegelstellung und nächste Entnahmestelle mit Zahlen. Beim Ablegen wird der Standort mit derselben Prüfung wie die Vorschläge geprüft (`Suggest.checkPosition`), das Fahrzeug einer Riegellinie zugeordnet und die Linie **nur dann** verlängert oder verschoben, wenn sie dabei sicher bleibt – sonst bleibt sie unverändert, mit Begründung. Von Hand gesetzte Fahrzeuge sind gesperrt und werden von „Vorschläge neu berechnen“ nicht umgesetzt; Entfernen und Rückgängig stehen unter den Einsatzvorschlägen.
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON, Drucken/PDF über den Browser.
+
+## Änderungen in Version 0.9.10
+
+Festlegung des Auftraggebers vom **24.12.2026** („Auf Handy einklappen“). Messwerte:
+[docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.10“.
+
+**Windfeld und Legende starten auf dem Handy eingeklappt**
+
+- Gilt für Bildschirme bis 520 px Breite oder Höhe, also Hoch- und Querformat. Tablet und Desktop starten wie bisher
+  ausgeklappt.
+- Wer ein Feld selbst auf- oder zuklappt, behält diese Wahl auf dem Gerät. Drehen des Geräts ändert nichts,
+  die Voreinstellung wird nur beim Laden bestimmt.
+- Pfeil, Richtung, Stärke und „manuell überschrieben“ bleiben sichtbar, Drehen geht auch eingeklappt.
+- Freie Kartenfläche beim Start (390 × 780): **48 statt 17 %**.
+
+**Dabei gefundene Fehler auf dem Handy, behoben**
+
+- Das ausgeklappte Windfeld ragte oben aus der Karte, sein Klappknopf war nicht erreichbar.
+- Eingeklappt war das Windfeld im Querformat höher als die Karte. Es ist jetzt flach: Pfeil links, Text rechts.
+- Der Knopf „Werkzeuge“ war verdeckt: im Hochformat durch den Ebenenschalter, im Querformat durch das Windfeld.
+- Das Löschkreuz der Suche lag im Querformat und auf dem Tablet im Hochformat unter dem Ebenenschalter.
+- Nach dem Löschen der Suche blieb „… Treffer“ stehen und verdeckte Werkzeugknöpfe (auf allen Geräten).
 
 ## Änderungen in Version 0.9.9
 

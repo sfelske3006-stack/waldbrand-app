@@ -84,7 +84,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
   border-top: 9px solid currentColor; transition: transform .12s linear;
 }
 .tool-toggle[aria-expanded="false"] .tool-chev { transform: rotate(-90deg); }
-@media (max-width: 520px) { .tool-toggle-txt { display: none; } }
+@media (max-width: 520px) { .tool-toggle-txt { display: none; } .tool-toggle { margin-right: 54px; } } /* 0.9.10: Platz für den Ebenenschalter, er lag auf dem Knopf */
 .maphint {
   position: absolute; z-index: 800; left: 12px; bottom: 12px; max-width: min(520px, calc(100% - 24px));
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 14px; font-weight: 600;
@@ -353,10 +353,13 @@ td.num, th.num { text-align: right; }
   .tabpanel[hidden] { display: grid !important; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
-@media (max-width: 520px) {
+@media (max-width: 520px), (max-height: 520px) { /* 0.9.10: auch im Querformat */
   .tool { min-height: 48px; padding: 0 10px; font-size: 14px; }
   .maptools { gap: 6px; left: 8px; right: 8px; top: 8px; }
   .legend { font-size: 11px; padding: 6px; bottom: 22px; right: 8px; }
+}
+@media (max-height: 520px) { .legend { max-height: 45%; } } /* sonst lag der Klappknopf unter den Werkzeugknöpfen */
+@media (max-width: 520px) {
   .layout { grid-template-rows: 64vh auto; }
 }
 .ready-label.r2 { border-style: dotted; opacity: .9; font-size: 11px; }

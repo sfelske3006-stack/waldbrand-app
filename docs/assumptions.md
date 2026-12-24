@@ -2380,3 +2380,28 @@ Auslegung, vom Auftraggeber noch nicht einzeln bestätigt:
 
 Rechenzeit (Chromium, kleine Testlage, Laborrechner): 0,3 s, mit vierfach gebremster CPU 1,4 bis 1,5 s. In dieser Zeit reagiert die
 Oberfläche nicht; die Meldung „Vorschläge werden neu berechnet …“ steht vorher auf der Karte. Auf echten Geräten nicht gemessen.
+
+# Neu in 0.9.10: Handy-Ansicht
+
+- **[V] Windfeld und Legende starten auf dem Handy eingeklappt** (Antwort „Auf Handy einklappen“ vom 24.12.2026).
+
+„Handy“ heißt: Fenster höchstens 520 px breit oder höchstens 520 px hoch `[A]`. 520 px ist die vorhandene Grenze der
+Stilregeln für schmale Geräte; die Höhe erfasst das Querformat. Umsetzung: `KLEINER_SCHIRM` in `js/app.js`, Layout in
+`css/interaktion.css`. Ein gespeicherter Zustand (`wb_wind_open`, `wb_legend_open`) geht vor.
+
+Messung in Chromium, Startansicht ohne Lage, Raster 6 px: Anteil der Kartenfläche, der nicht unter Bedienelementen liegt,
+und Bedienelemente, deren Mitte verdeckt ist (0.9.10 mit gesetztem manuellem Wind):
+
+| Fenster | Karte | frei 0.9.9 | frei 0.9.10 | verdeckt 0.9.9 (Zahl) | verdeckt 0.9.10 |
+|---|---|---|---|---|---|
+| 390 × 780 | 390 × 499 | 17 % | 48 % | 6 | 0 |
+| 360 × 640 | 360 × 410 | 10 % | 33 % | 6 | 0 |
+| 844 × 390 | 844 × 226 | 28 % | 35 % | 3 | 0 |
+| 667 × 375 | 667 × 218 | 20 % | 22 % | 3 | 0 |
+| 932 × 430 | 492 × 334 | 22 % | 33 % | 5 | 0 |
+
+- Im Querformat bleibt die Karte klein. Den meisten Platz nehmen Warnleiste (Pflichtanzeige) und Werkzeugknöpfe ein; diese
+  lassen sich über „Werkzeuge“ einklappen.
+- **Tablet nicht geändert:** Bei 820 × 1180 verdeckt das ausgeklappte Windfeld beim Start die Knöpfe „Werkzeuge“ und
+  „Entnahmestelle setzen“, bei 1180 × 820 „Brandfläche zeichnen“ und „Entnahmestelle setzen“.
+- Nicht auf echten Geräten geprüft. Eingeblendete Browserleisten verkleinern die Karte weiter.

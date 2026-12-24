@@ -96,11 +96,13 @@
 .maptools:focus-within { z-index: 1001; }
 .maptools:has(.sx-list:not([hidden]), .sx-card:not([hidden])) { z-index: 1001; }
 
-@media (max-width: 860px), (orientation: portrait) and (max-width: 1100px) {
+@media (max-width: 860px), (max-height: 520px), (orientation: portrait) and (max-width: 1100px) {
   /* volle Breite, rechts Platz für den (eingeklappten) Ebenenschalter von Leaflet lassen */
-  .sx-box { flex-basis: calc(100% - 60px); max-width: none; }
+  .sx-box { flex-basis: calc(100% - 60px); max-width: calc(100% - 60px); } /* 0.9.10: Obergrenze, sonst wuchs das Feld unter den Schalter */
 }
 @media (max-width: 520px) {
+  .sx-box { flex: 0 1 calc(100% - 104px); } /* daneben Knopf „Werkzeuge“ und Ebenenschalter */
+  .sx-list, .sx-card, .sx-status { right: -104px; } /* Treffer in voller Breite */
   .sx-input { font-size: 16px; } /* iOS: kein Auto-Zoom unter 16 px */
   .sx-opt { min-height: 52px; }
 }

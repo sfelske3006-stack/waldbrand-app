@@ -19,6 +19,11 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* nicht verfügbar */ } },
     del(k) { try { localStorage.removeItem(k); } catch { /* */ } },
   };
+  /*
+   * 0.9.10: Handy (hoch oder quer) – Windfeld und Legende starten eingeklappt (Festlegung Auftraggeber 24.12.2026).
+   * Nur die Voreinstellung: Ein von Hand gewählter Zustand ist gespeichert und geht vor. Gleiche Grenze in css/interaktion.css.
+   */
+  const KLEINER_SCHIRM = window.matchMedia("(max-width: 520px), (max-height: 520px)").matches;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmtTime = (t) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const fmtHour = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
@@ -339,11 +344,11 @@
   const WindCtl = L.Control.extend({
     options: { position: "bottomleft" },
     onAdd() {
-      const div = L.DomUtil.create("div", "leaflet-control");
+      const div = L.DomUtil.create("div", "leaflet-control wb-wind-ctl");
       L.DomEvent.disableClickPropagation(div);
       L.DomEvent.disableScrollPropagation(div);
       S.windCtl = InteraktionUI.windControl({
-        parent: div, P,
+        parent: div, P, openDefault: !KLEINER_SCHIRM,
         getBase: () => (S.run && S.run.hours && S.run.hours[0]) || firstWeatherHour(),
         onChange: (ov, meta) => {
           S.windOv = ov;
@@ -619,7 +624,7 @@
 
   /*
    * LEGENDE EIN-/AUSKLAPPBAR (0.9.4 A, Festlegung Auftraggeber 06.12.2026). Gleiches Muster wie die
-   * Werkzeugleiste: Zustand auf dem Gerät (wb_legend_open), Voreinstellung ausgeklappt.
+   * Werkzeugleiste: Zustand auf dem Gerät (wb_legend_open), Voreinstellung ausgeklappt, auf dem Handy eingeklappt (0.9.10).
    * Zweiter Grund (Befund 0.9.3): Ein Fahrzeugmarker genau unter der Legende bekommt kein
    * mouseover, weil der Kasten die Maus abfängt. Eingeklappt ist die Stelle wieder erreichbar.
    * Die Teil-Legenden (#sa-legend, #w-legend) liegen IN #legend-body und klappen mit; ihr Füllen
@@ -628,7 +633,7 @@
   const legendBox = $("legend");
   const legendBody = $("legend-body");
   const legendToggle = $("btn-legend-toggle");
-  let legendOpen = store.get("wb_legend_open", true) !== false;
+  let legendOpen = store.get("wb_legend_open", !KLEINER_SCHIRM) !== false;
   function applyLegendOpen() {
     legendBody.hidden = !legendOpen;
     legendBox.classList.toggle("collapsed", !legendOpen);

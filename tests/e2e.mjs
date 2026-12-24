@@ -3199,6 +3199,50 @@ try {
   check("0.9.8 Art der Entnahmestelle", false, e.message);
 }
 
+// ------------------------------------------------------------------ 0.9.10 Handy: Windfeld und Legende starten eingeklappt
+// Festlegung Auftraggeber 24.12.2026. Geprüft an der Startansicht: Klappzustand und ob die Mitte jedes Bedienelements frei liegt.
+try {
+  const lageM = (pg) => pg.evaluate(() => {
+    const offen = (id) => document.getElementById(id).getAttribute("aria-expanded") === "true";
+    const frei = (q) => { const e = document.querySelector(q), b = e.getBoundingClientRect(), t = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!t && e.contains(t); };
+    const alle = ["#sx-input", "#btn-tools-toggle", "#btn-draw", "#btn-point", "#btn-clear", "#btn-addwater", "#btn-fit", "#wb-wind-toggle", "#wb-wind-svg", "#btn-legend-toggle", ".leaflet-control-zoom-in", ".leaflet-control-zoom-out", ".leaflet-control-layers-toggle"];
+    const k = document.querySelector("#map").getBoundingClientRect(), w = document.querySelector(".wb-wind").getBoundingClientRect();
+    return { wind: offen("wb-wind-toggle"), legende: offen("btn-legend-toggle"), verdeckt: alle.filter((q) => !frei(q)), inKarte: w.top >= k.top && w.bottom <= k.bottom, hoehe: Math.round(w.height),
+      gespeichert: [localStorage.getItem("wb_wind_open"), localStorage.getItem("wb_legend_open")] };
+  });
+  const start = async (width, height) => { const pg = await newPage(); await pg.setViewportSize({ width, height }); await ack(pg); await pg.waitForTimeout(400); return pg; };
+  const zeilen = [];
+  for (const [b, h] of [[390, 780], [360, 640], [844, 390], [667, 375], [932, 430]]) { const pg = await start(b, h); zeilen.push([`${b}x${h}`, await lageM(pg)]); await pg.context().close(); }
+  check("0.9.10 Handy hoch und quer: Windfeld und Legende starten eingeklappt, kein Bedienelement ist verdeckt",
+    zeilen.every(([, z]) => !z.wind && !z.legende && !z.verdeckt.length && z.inKarte && z.gespeichert.every((v) => v === null)), zeilen.map(([n, z]) => `${n}: ${z.verdeckt.join(" ") || "frei"}`).join("; "));
+  const gross = [];
+  for (const [b, h] of [[820, 1180], [1280, 800]]) { const pg = await start(b, h); const z = await lageM(pg); gross.push([z.wind, z.legende]); await pg.context().close(); }
+  check("0.9.10 Tablet und Desktop: Windfeld und Legende starten wie bisher ausgeklappt", gross.flat().every(Boolean), JSON.stringify(gross));
+
+  const pgM = await start(390, 780);
+  const h0 = (await lageM(pgM)).hoehe;
+  const dial = await pgM.locator("#wb-wind-svg").boundingBox(), mx = dial.x + dial.width / 2, my = dial.y + dial.height / 2;
+  await pgM.mouse.move(mx, my - 30); await pgM.mouse.down(); await pgM.mouse.move(mx + 34, my, { steps: 6 }); await pgM.mouse.up();
+  await pgM.waitForTimeout(300);
+  const man = await pgM.evaluate(() => { const f = document.getElementById("wb-wind-flag"), b = f.getBoundingClientRect(); return { an: f.getAttribute("data-on") === "1", frei: f.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)), dir: document.getElementById("wb-wind-svg").getAttribute("aria-valuenow") }; });
+  const h1 = (await lageM(pgM)).hoehe;
+  check("0.9.10 Handy eingeklappt: Wind drehen geht, „manuell überschrieben“ ist sichtbar, das Feld behält seine Höhe", man.an && man.frei && Number(man.dir) !== 0 && Math.abs(h1 - h0) <= 2, JSON.stringify({ ...man, h0, h1 }));
+  await pgM.click("#wb-wind-toggle"); await pgM.waitForTimeout(200);
+  const auf = await lageM(pgM);
+  await pgM.evaluate(() => { document.querySelector(".wb-wind").scrollTop = 9999; });
+  const gerollt = await lageM(pgM);
+  await pgM.reload({ waitUntil: "load" }); await pgM.waitForSelector("#wb-wind-toggle"); await pgM.waitForTimeout(300);
+  const neuG = await lageM(pgM);
+  check("0.9.10 Handy ausgeklappt: Windfeld bleibt in der Karte, Klappknopf auch nach dem Rollen erreichbar; eigene Wahl übersteht das Neuladen",
+    auf.wind && auf.inKarte && !auf.verdeckt.includes("#wb-wind-toggle") && !gerollt.verdeckt.includes("#wb-wind-toggle") && neuG.wind && !neuG.legende, JSON.stringify([auf.hoehe, auf.inKarte, neuG.wind, neuG.legende, neuG.gespeichert]));
+  await pgM.fill("#sx-input", "Much"); await pgM.waitForFunction(() => /Treffer/.test(document.querySelector("#sx-status").textContent), null, { timeout: 15000 });
+  await pgM.click("#sx-clear"); await pgM.waitForTimeout(400);
+  check("0.9.10 Suche: Löschkreuz ist auf dem Handy antippbar und blendet auch die Trefferzahl aus", await pgM.evaluate(() => document.querySelector("#sx-input").value === "" && document.querySelector("#sx-status").hidden));
+  await pgM.context().close();
+} catch (e) {
+  check("0.9.10 Handy-Ansicht", false, e.message);
+}
+
 // ------------------------------------------------------------------ 0.9.3 (A) Hover-Fenster am Fahrzeug
 // Nutzermeldung 05.12.2026: „Wenn ich die Maus auf ein Fahrzeug setze erscheint das graue Fenster,
 // dieses ist aber oft durch andere Fenster verdeckt.“

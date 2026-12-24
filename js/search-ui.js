@@ -81,11 +81,13 @@
     });
     input.addEventListener("keydown", onKey);
     input.addEventListener("blur", () => setTimeout(() => { if (!box.contains(document.activeElement)) close(); }, 150));
-    clearBtn.addEventListener("click", () => { input.value = ""; clearBtn.hidden = true; close(); hideCard(); resultLayer.clearLayers(); input.focus(); });
+    clearBtn.addEventListener("click", () => { input.value = ""; clearBtn.hidden = true; close(); ohneTreffer(); hideCard(); resultLayer.clearLayers(); input.focus(); });
+    /** Leeres Suchfeld: Trefferzahl ausblenden (0.9.10, sie verdeckte Werkzeugknöpfe). Warnungen, z. B. „Suchindex nicht verfügbar“, bleiben. */
+    function ohneTreffer() { clearTimeout(timer); if (!status.classList.contains("warn")) setStatus(""); }
 
     function run() {
       const t = input.value.trim();
-      if (!t) { close(); return; }
+      if (!t) { close(); ohneTreffer(); return; }
       items = Search.query(t, { limit });
       const real = items.filter((h) => h.typ !== "hinweis").length;
       onlineRow = !!(Search.config.online.enabled && t.length >= 3 && !real && !Search.parseCoordinate(t));
@@ -151,7 +153,7 @@
         choose(opts[active >= 0 ? active : 0]);
       } else if (e.key === "Escape") {
         if (open) { e.preventDefault(); close(); }
-        else if (input.value) { e.preventDefault(); input.value = ""; clearBtn.hidden = true; hideCard(); }
+        else if (input.value) { e.preventDefault(); input.value = ""; clearBtn.hidden = true; ohneTreffer(); hideCard(); }
       } else if (e.key === "Tab") close();
     }
 
