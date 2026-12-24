@@ -109,7 +109,8 @@ Festlegungen des Auftraggebers vom **23.12.2026**: keine Windbegrenzung im Ausbr
   Riegellinien werden länger oder liegen weiter weg.
 - Wind und Hang wirken jetzt je Zelle als Vektorsumme wie bei behave. Kopfrate, Richtung, Ellipse und
   Rate in beliebiger Richtung sind in 2.100 Fällen abgeglichen (`tests/behave.test.mjs`).
-- Bewusst anders als behave: Der Hang bremst nie, auch nicht bergab. Das galt schon bisher.
+- Bewusst anders als behave: Der Hang bremst nie, auch nicht bergab. Das galt schon bisher und ist
+  seit dem 24.12.2026 Festlegung des Auftraggebers.
 - Rechenzeit: auf Grünland etwa doppelt so lang (12 Läufe 0,5 → 1,3 s), weil mehr Fläche brennt.
 
 ## Änderungen in Version 0.9.5

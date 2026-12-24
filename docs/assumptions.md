@@ -60,7 +60,7 @@ fachlich bestätigt ist.
 | Hang | Steigung je Zelle (seit 0.9.6) | Neigung und Exposition nach Horn (3 × 3 Zellen) | Literatur, übertragen |
 | Hang | Hangfaktor | φS = 5,275 · β^−0,3 · tan² (Rothermel 1972), Kopfrate R0 · (1 + φ) mit φ = Vektorsumme aus φW und φS | Literatur, übertragen |
 | Hang | Kombination mit Wind (seit 0.9.6) | vektoriell wie behave, Ellipse aus dem effektiven Wind | gegen behave geprüft (2.100 Fälle) |
-| Hang | bergab, Wind gegen den Hang | keine Verlangsamung: nie unter der Rate in der Ebene | Annahme (konservativ) |
+| Hang | bergab, Wind gegen den Hang | keine Verlangsamung: nie unter der Rate in der Ebene | **[V] Festlegung Auftraggeber 24.12.2026** (konservativ, abweichend von behave) |
 | Hang | Obergrenze `dem.maxTanSlope` | tan 0,7 (≈ 35°); steilere Zellen wie 35° | Annahme |
 | Hang | außerhalb DGM / fehlende Höhe | eben, mit Warnung | Annahme |
 | Anzeige | Schummerung offline | Horn, Licht aus 315°/45°, Überhöhung 1,5 | nur Darstellung |
@@ -2121,6 +2121,7 @@ Fixture-Werte gelten nur für die Anderson-Modelle der App.
 - **[V] „Pendeln zuerst“**: Wasserführende Fahrzeuge, die für den Pendelverkehr nötig sind, werden
   nicht als Nachrücker vergeben, solange das Becken sonst zu spät bereit ist.
 - **[V] Wind und Hang vektoriell** kombinieren wie behave (Teil B).
+- **[V] Hang bremst nie** (nachgetragen am 24.12.2026): auch nicht bergab oder bei Wind gegen den Hang.
 
 ## A – Pendeln zuerst
 
@@ -2182,7 +2183,7 @@ behave (Commit 3ca33d5, `tools/behave-referenz/driver-vektor.cpp`): 2.100 Fälle
 Feuchte (6/7/8 %, lebend 90 %), 5 Windstufen, 4 Hangneigungen, 5 Windrichtungen, mit und ohne
 Windbegrenzung. Toleranzen im Test: Kopfrate und L/B 1 %, Rate in beliebiger Richtung 2 %.
 
-**Bewusste Abweichung [A]:** Die Rate ist in keiner Richtung kleiner als in der Ebene bei gleichem Wind.
+**Bewusste Abweichung, [V] Festlegung Auftraggeber 24.12.2026 („Hang bremst nie“):** Die Rate ist in keiner Richtung kleiner als in der Ebene bei gleichem Wind.
 behave bremst bergab und bei Wind gegen den Hang. Beibehalten wird damit die bisherige Regel
 „bergab keine Verlangsamung“. Wirkung gegenüber reinem behave: 0 bis +11 % Fläche (Tabelle).
 
