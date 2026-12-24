@@ -40,6 +40,12 @@ test("0.9.6 (A): Einsatzaufgaben, Pflichtfahrzeuge und Grundschutz werden durch 
   assert.deepEqual(s.pendelVorgesehen, []);
 });
 
+test("Messlage 7b: Hydrant und Saugstelle werden als solche eingestuft (nicht als „Typ offen“)", async () => {
+  const L = await lage();
+  const { plan } = L.runWater(L.waterInput(L.compute({})));
+  assert.deepEqual(plan.sources.map((s) => s.typ), ["hydrant", "offen"]);
+});
+
 test("0.9.6 (A): ohne Entnahmestelle bleibt der Vorschlag unverändert", async () => {
   const L = await lage7(false, { r: 100 });
   const { sug, info } = Rollen.mitPendelVorrang(L);

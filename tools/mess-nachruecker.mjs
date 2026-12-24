@@ -35,7 +35,7 @@ export async function lage7(mitWasser, { wind = 12, teil = "Seelscheid", r = 60,
   const result = await F.runEnsemble({ grid: g, classList: CL, ignition: ign, weatherHours, P, runs: 12, terrain: tw ? undefined : false });
   const dir = F.metrics(result, g, ign, P).mainDirDeg;
   const at = (d) => { const [la, lo] = g.proj.toLatLng(-d / Math.SQRT2, -d / Math.SQRT2); return { lat: la, lon: lo }; };
-  const sources = mitWasser ? [{ id: "m1", kind: "Hydrant", typ: "hydrant", ...at(600) }, { id: "m2", kind: "Saugstelle", typ: "saugstelle", ...at(1500) }] : [];
+  const sources = mitWasser ? [{ id: "m1", kind: "Hydrant", wasserTyp: "hydrant", ...at(600) }, { id: "m2", kind: "Saugstelle", wasserTyp: "suction_point", ...at(1500) }] : [];
   const compute = (o) => Suggest.compute(g, result, null, ign, FZ.fahrzeuge, P, dir, null, { stations: FZ.wachen, grenzen: GRENZEN, teilMode: teil, ...o });
   const st = Dispatch.stationMap(FZ.wachen);
   const waterInput = (sug) => {

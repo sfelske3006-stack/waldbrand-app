@@ -94,8 +94,10 @@ Festlegungen des Auftraggebers vom **23.12.2026**: keine Windbegrenzung im Ausbr
   Abschalten: `PARAMS.suggestions.pendelVorNachruecker: false`.
 - Wirkung in 11 Varianten der Messlage 7b (Endstand 0.9.6): In 6 gibt es Nachrücker, dort greift die
   Regel. Das Becken ist nach 23,7 statt 27,0 min bereit, das erste Fahrzeug läuft 3 bis 12 min später
-  trocken. Die Fehlmenge ändert sich nur um −4 bis +4 %. **Der Wassermangel mit Nachrückern ist
-  damit nicht behoben.**
+  trocken. Die Fehlmenge ändert sich um −14 bis +5 %. **Der Wassermangel mit Nachrückern ist damit
+  nicht behoben.** Ursache (gemessen am 24.12.2026, noch nichts geändert): Die Entnahmestellen sind
+  ausgelastet, und die Nachrücker nehmen einen Teil der begrenzten Menge; siehe
+  [docs/assumptions.md](docs/assumptions.md), „Neu in 0.9.6“, Teil C.
 
 **B – Wind und Hang als Vektor; Fehler in der Ellipsenform behoben**
 

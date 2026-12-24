@@ -2141,21 +2141,26 @@ greift (6 von 11, alle mit Gemeindeteil Seelscheid); in den übrigen 5 gibt es k
 
 | Variante | ohne Nachrücker | ohne Regel | Pendeln zuerst |
 |---|---|---|---|
-| r 60 | 126.150 l / 60 / 23,7 min | 201.562 l / 28 / 27,0 min | 202.918 l / 40 / 23,7 min |
-| r 100 | 127.334 l / 60 / 23,7 min | 198.255 l / 28 / 27,0 min | 197.982 l / 31 / 23,7 min |
-| r 60, ohne Geländewind | 129.902 l / 60 / 23,7 min | 200.971 l / 28 / 27,0 min | 209.696 l / 40 / 23,7 min |
-| r 100, ohne Geländewind | 127.385 l / 73 / 23,7 min | 204.200 l / 28 / 27,0 min | 199.486 l / 35 / 23,7 min |
-| r 60, Wind 16 km/h | 127.253 l / 60 / 23,7 min | 201.231 l / 28 / 27,0 min | 193.104 l / 31 / 23,7 min |
-| r 150, Wind 10 km/h | 130.700 l / 60 / 23,7 min | 205.600 l / 28 / 27,0 min | 200.554 l / 31 / 23,7 min |
+| r 60 | 81.781 l / 75 / 23,7 min | 161.975 l / 28 / 27,0 min | 170.466 l / 40 / 23,7 min |
+| r 100 | 79.731 l / 75 / 23,7 min | 159.313 l / 28 / 27,0 min | 154.392 l / 31 / 23,7 min |
+| r 60, ohne Geländewind | 79.028 l / 75 / 23,7 min | 167.200 l / 28 / 27,0 min | 164.514 l / 40 / 23,7 min |
+| r 100, ohne Geländewind | 81.700 l / 79 / 23,7 min | 157.286 l / 28 / 27,0 min | 164.470 l / 35 / 23,7 min |
+| r 60, Wind 16 km/h | 82.917 l / 75 / 23,7 min | 161.677 l / 28 / 27,0 min | 166.146 l / 31 / 23,7 min |
+| r 150, Wind 10 km/h | 84.197 l / 66 / 23,7 min | 182.532 l / 28 / 27,0 min | 157.115 l / 31 / 23,7 min |
+
+**Berichtigt am 24.12.2026 (Fehler im Messskript, nicht in der App):** Das Skript übergab Hydrant und
+Saugstelle in einem Feld, das `Water.classifySource` nicht liest. Beide zählten deshalb als „Typ offen“
+(800 l/min, ein Fahrzeug gleichzeitig). Die zuerst veröffentlichten Fehlmengen (ohne Nachrücker 126.150 bis
+130.700 l, mit Nachrückern 193.104 bis 209.696 l) waren dadurch zu hoch. Die Aussage zur Regel bleibt gleich.
+Ein Unit-Test prüft jetzt die Einstufung.
 
 Freigehalten wird jeweils das TLF 3000 Siegburg Ost, in der letzten Variante zusätzlich das TLF 4000
 Buisdorf. Vor Teil B griff die Regel in 4 anderen Varianten; in einer davon lief das erste Fahrzeug
 9 min früher trocken (57 statt 66 min) bei 3 % weniger Fehlmenge. Das ist also möglich.
 
 **Befund:** Die Regel stellt die frühe Beckenbereitschaft wieder her. Das erste Trockenlaufen kommt 3 bis
-12 min später, die Fehlmenge ändert sich nur um −4 bis +4 %. Der Abstand zum Stand „ohne Nachrücker“
-bleibt groß, der größte Teil der Fehlmenge hängt also nicht an diesen Tankfahrzeugen. Die Ursache des
-Rests ist nicht untersucht.
+12 min später, die Fehlmenge ändert sich um −14 bis +5 %. Der Abstand zum Stand „ohne Nachrücker“
+bleibt groß, der größte Teil der Fehlmenge hängt also nicht an diesen Tankfahrzeugen. Ursache: Teil C.
 
 **Nicht reproduzierbar:** Das Messskript von 0.9.4/0.9.5 lag nicht im Repo und ist verloren. Die neu
 gebaute Lage 7b liefert andere Werte als die Tabelle in „Neu in 0.9.5“ (mit dem Code vor Teil B 1–6 statt 9 Nachrücker). Die
@@ -2210,3 +2215,59 @@ Ellipse gerechnet und nicht nachgeführt.
 
 Grenzen: Der Abgleich prüft die Umsetzung, nicht die Treffsicherheit. Das Verhalten auf realen
 Bränden ist nicht geprüft.
+
+## C – Ursache des Wassermangels mit Nachrückern (gemessen am 24.12.2026, App unverändert)
+
+Messung: `node tools/mess-wassermangel.mjs` (`--alles` für die volle Bilanz). Sechs Varianten der Lage 7b mit
+Nachrückern, Betrachtung 6 h. Je Lauf wird EIN Einfluss geändert. Angegeben ist die ungedeckte Wassermenge der
+fünf zuerst eingeplanten Fahrzeuge (Bedarf rund 494.000 l) als Spanne über die sechs Varianten:
+
+| Lauf | ungedeckt | Aussage |
+|---|---|---|
+| ohne Nachrücker | 79.000–84.200 l | Vergleichsstand |
+| heute, mit Nachrückern | 154.400–170.500 l | 72.900–88.700 l mehr |
+| a) Nachrücker an der Linie, aber ohne Verbrauch | 74.400–86.100 l | Mehrbedarf ist die Ursache |
+| b) Nachrücker rechnerisch zusätzlich im Pendelverkehr | 147.900–171.600 l | fehlende Tanker sind es nicht |
+| c) Entnahmestellen ohne Grenze | 50–2.500 l | Entnahmestellen sind der Engpass |
+| d) Nachrücker bekommen aus gemeinsamen Becken nichts | 132.800–148.900 l | Teilursache, 8.200 bis 31.800 l |
+| e) keine Tanker zu Becken, an denen nur Nachrücker hängen | 100.700–132.800 l | größere Teilursache, 37.700 bis 56.400 l |
+| d + e | 64.200–72.000 l | der Mehrmangel ist weg |
+| f) weniger Tanker (Auswahl wie in a) | 163.500–180.700 l | weniger Tanker helfen nicht |
+| g) eine zusätzliche Saugstelle, 1,5 km | 112.400–124.700 l | hilft, reicht nicht |
+| g) zwei zusätzliche Saugstellen | 55.000–86.500 l | etwa Stand ohne Nachrücker |
+
+**Ursache:** Hydrant und Saugstelle sind in allen Varianten zu 89 bis 102 % belegt und geben in 6 h mit
+Nachrückern 357.700 bis 379.500 l ab, ohne 386.500 bis 394.000 l. Die 5 bis 7 Nachrücker verdoppeln den Bedarf
+etwa (zusätzlich 488.700 bis 681.600 l) und teilen sich dieselbe Menge. Zwei Wege:
+1. **Eigene Becken der Nachrücker** (2 bis 3) erhalten 59.300 bis 80.000 l; davon 23.900 bis 46.700 l, während
+   ein Erstfahrzeug zu wenig Wasser hat.
+2. **Gemeinsame Becken:** Der Vorrang aus 0.9.5 hält dort nur 5 min Bedarf zurück
+   (`vorrangReserveMin`). Was darüber liegt, entnehmen die Nachrücker mit.
+
+Warum Tanker trotz Vorrang zu Nachrücker-Becken fahren (Kopie des Wassermoduls mit Zähler):
+- Bei der ersten Anfahrt (27.500 bis 39.900 l): Alle Tanker melden ihr Ziel schon beim Losfahren an. Die
+  Becken der Erstfahrzeuge gelten dadurch als voll, bevor der erste Tropfen da ist.
+- Im Umlauf (31.500 bis 45.400 l): Das Modell prüft den Platz im Becken beim Losfahren und rechnet nicht mit
+  dem Verbrauch bis zur Ankunft.
+
+Den Nutzen haben die Nachrücker nur begrenzt: Ihnen fehlen heute 75 bis 84 % ihres Bedarfs.
+
+**Erprobt, nicht eingebaut (Entscheidung Auftraggeber offen):** Ziel erst bei Ankunft festlegen, Platz mit
+Verbrauch bis zur Ankunft rechnen, gemeinsame Becken ganz für die Erstfahrzeuge zurückhalten. Ergebnis:
+98.400 bis 108.000 l statt 154.400 bis 170.500 l, erstes Trockenlaufen nach 60 bis 88 statt 31 bis 40 min. Den
+Nachrückern fehlen dann 49.700 bis 71.700 l mehr.
+
+**Kennwert „erstes Trockenlaufen“:** Er taugt nicht als Maß für den Mangel. In drei nachgesehenen Varianten (r 60,
+r 100, Wind 16 km/h) ist das Trockenlaufen bei Minute 31 eine Lücke beim Anlaufen: Einem LF 20 fehlen rund
+440 l, also etwa 1,5 min Wasser. In Lauf a tritt sie auch ohne Verbrauch der Nachrücker auf (28 bis 31 min).
+
+**Nebenbefund, App:** Von Hand auf der Karte gesetzte Entnahmestellen haben keinen Typ und lassen sich auch nicht
+einstufen. Das Wassermodul rechnet sie immer mit 800 l/min, einem Fahrzeug gleichzeitig und ohne
+Pumpe, auch wenn es eine Saugstelle ist. Nicht geändert.
+
+**Nicht geprüft:** Schlauchleitungen kommen in Lage 7b nicht vor. Dass eine Förderstrecke an ein
+Nachrücker-Becken gehen kann (Sortierung nur nach Bedarf), ist aus dem Code abgeleitet und nicht gemessen.
+
+Genauigkeit: Einzelwerte schwanken. Lauf b weicht um −16.500 bis +14.500 l vom Stand heute ab, obwohl er kaum etwas ändert.
+Unterschiede unter etwa 15.000 l in einer einzelnen Variante sind nicht belastbar. Synthetische Lagen,
+erfundene Entnahmestellen, alle Werte des Wassermoduls sind Annahmen.
