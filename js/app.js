@@ -23,7 +23,8 @@
    * 0.9.10: Handy (hoch oder quer) – Windfeld und Legende starten eingeklappt (Festlegung Auftraggeber 24.12.2026).
    * Nur die Voreinstellung: Ein von Hand gewählter Zustand ist gespeichert und geht vor. Gleiche Grenze in css/interaktion.css.
    */
-  const KLEINER_SCHIRM = window.matchMedia("(max-width: 520px), (max-height: 520px)").matches;
+  const HANDY = window.matchMedia("(max-width: 520px), (max-height: 520px)");
+  const KLEINER_SCHIRM = HANDY.matches;
   /*
    * 0.9.11: Tablet – das Windfeld startet eingeklappt, die Legende bleibt offen (Festlegung Auftraggeber 24.12.2026).
    * Erkannt am Finger als Hauptzeiger. Zusätzlich jedes Fenster bis 1200 px Breite: Ein Windows-Tablet mit Maus oder Dock
@@ -352,7 +353,7 @@
   baseLayers["Luftbild NRW (DOP)"].addTo(map);
   const layerCtl = L.control.layers(baseLayers, {}, { collapsed: true, position: "topright" }).addTo(map);
   L.control.zoom({ position: "bottomleft" }).addTo(map);
-  L.control.scale({ imperial: false, position: "bottomleft" }).addTo(map);
+  L.control.scale({ imperial: false, position: "bottomleft", maxWidth: KLEINER_SCHIRM ? 70 : 100 }).addTo(map); // Handy: neben dem Zoom, sonst reicht er unter die Legende
   // Windpfeil (0.8.0) unten links ÜBER Zoom und Maßstab: Leaflet stellt in den unteren Ecken jedes
   // neue Control vor die vorhandenen, der zuletzt hinzugefügte steht also oben. Die Werkzeugleiste
   // oben links (.maptools mit #sx-box) und die Legende unten rechts bleiben unberührt.
@@ -447,14 +448,12 @@
   // ---------------------------------------------------------------- Zeichnen
   const vxIcon = () => L.divIcon({ className: "", html: '<div class="vx-marker"></div>', iconSize: [34, 34], iconAnchor: [17, 17] });
 
-  /** Kurze Meldung auf der Karte (0.9.9). Antippen schließt sie; ein Kartenmodus (setMode) hat Vorrang. */
+  /** Kurze Meldung auf der Karte (0.9.9). Antippen schließt sie. Die Anleitung eines Kartenmodus steht seit 0.9.16 getrennt davon an der Leiste. */
   let mapNoteTimer = null;
   function mapNote(text, ms) {
     clearTimeout(mapNoteTimer);
-    if (S.mode) return;
-    const hint = $("map-hint"), weg = () => { if (!S.mode) hint.hidden = true; };
+    const hint = $("map-hint"), weg = () => { hint.hidden = true; };
     hint.textContent = text;
-    hint.classList.add("meldung");
     hint.hidden = false;
     hint.onclick = weg;
     if (ms) mapNoteTimer = setTimeout(weg, ms);
@@ -463,32 +462,31 @@
   function setMode(m) {
     S.mode = m;
     clearTimeout(mapNoteTimer);
-    $("map-hint").classList.remove("meldung");
+    $("map-hint").hidden = true; // ältere Meldung weg: Die Karte wird gebraucht
     // „Becken hinzufügen“ (Wassermodul) und die Kartenmodi hier schließen sich gegenseitig aus
     if (m && waterUI && waterUI.addMode) waterUI.setAddMode(false);
     // 0.9.1: Beim Zeichnen muss die Werkzeugleiste offen BLEIBEN – „Letzten Punkt entfernen“ und
     // „Fläche fertig“ liegen im klappbaren Block. Sie wird deshalb aufgeklappt und das Einklappen
     // so lange gesperrt; sonst verschwände „Fläche fertig“ mitten im Zeichnen und man käme aus dem
     // Modus nicht mehr heraus. Der GESPEICHERTE Zustand bleibt unberührt und gilt wieder, sobald
-    // der Zeichenmodus endet.
-    if (m === "poly") { setToolsOpen(true, false); toolsToggle.disabled = true; toolsToggle.title = "Während des Zeichnens bleibt die Werkzeugleiste offen („Fläche fertig“)"; }
-    else {
-      toolsToggle.disabled = false;
-      if (!m) setToolsOpen(store.get("wb_tools_open", true) !== false, false);
-    }
+    // der Zeichenmodus endet. 0.9.16: gilt für alle Kartenmodi, abgebrochen wird über den blauen Knopf.
+    setToolsOpen(!!m || store.get("wb_tools_open", true) !== false, false);
+    toolsToggle.disabled = !!m;
+    if (m) toolsToggle.title = "Bis zum Ende der Eingabe bleibt die Werkzeugleiste offen (Abbrechen: blauer Knopf)";
     $("btn-draw").classList.toggle("active", m === "poly");
     $("btn-point").classList.toggle("active", m === "point");
     $("btn-addwater").classList.toggle("active", m === "water");
     $("btn-undo").hidden = m !== "poly";
     $("btn-finish").hidden = m !== "poly";
-    const hint = $("map-hint");
     const texts = {
-      poly: "Eckpunkte der Brandfläche nacheinander antippen. Punkte lassen sich verschieben. Mindestens 3 Punkte, dann „Fläche fertig“.",
+      poly: "Mindestens 3 Eckpunkte antippen (verschiebbar), dann „Fläche fertig“.",
       point: "Zündpunkt auf der Karte antippen. Radius im Bedienfeld wählen.",
       water: "Position der Entnahmestelle antippen, danach die Art wählen.",
     };
-    hint.hidden = !m;
-    hint.textContent = texts[m] || "";
+    $("map-modus").hidden = !m;
+    $("map-modus").textContent = m ? `${texts[m]} Abbrechen: blauer Knopf.` : "";
+    if (m) mapwrap.dataset.modus = m; else delete mapwrap.dataset.modus;
+    kartenPlatz(); // andere Knöpfe, anderer Hinweis
     map.getContainer().style.cursor = m ? "crosshair" : "";
   }
 
@@ -633,6 +631,7 @@
     toolsOpen = !!open;
     applyToolsOpen();
     if (persist) store.set("wb_tools_open", toolsOpen);
+    kartenPlatz();
   }
   toolsToggle.onclick = () => setToolsOpen(!toolsOpen);
   applyToolsOpen();
@@ -662,6 +661,62 @@
   };
   applyLegendOpen();
 
+  /*
+   * PLATZ AUF DER KARTE (0.9.16, Auftrag „Knöpfe freilegen“ vom 25.12.2026). Bis 0.9.15 rechneten Windfeld, Legende,
+   * Randhinweis und Ebenenschalter mit festen Maßen und lagen je nach Fenstergröße auf Werkzeugknöpfen. Die Höhe der
+   * Leiste hängt aber von Fensterbreite, Schrift und Modus ab. Deshalb wird sie gemessen:
+   *   - Windfeld (--wind-hoch) und Legende (--legende-hoch) enden unter der Leiste und rollen in sich.
+   *   - Eingeklappt wird das Windfeld so flach wie nötig (Klassen „flach“, „eng“ in css/interaktion.css).
+   *   - In der ersten Zeile der Leiste bleibt rechts Platz für den Ebenenschalter (Klasse „zeilenende“).
+   *   - Unten stehen Legende, Meldung und Zoom über der Quellenangabe (--quelle-hoch), die mit jeder Ebene wächst.
+   *   - Auf einer kleinen Karte („karte-klein“) stehen die Hinweise in der Leiste statt darunter (css/app.css).
+   * Reicht der Platz trotzdem nicht (Handy unter 360 px), liegt die Leiste vor dem eingeklappten Windfeld (css/interaktion.css).
+   * Ausnahme: Der Wind ist von Hand gesetzt. Dann liegt das Feld vorn, „manuell überschrieben“ muss immer zu sehen sein.
+   * Der Randhinweis hängt von selbst unter der Leiste und zählt für die Legende, nicht für das offene Windfeld: Das bleibt
+   * gleich hoch, wenn er beim Verschieben der Karte kommt und geht. Sonst wandern Pfeil und Regler unter dem Finger.
+   */
+  const PLATZ = { luecke: 8, marke: 6, windMin: 100, legendeMin: 66, klein: 560 }; // px; marke: „manuell überschrieben“ ragt oben über das flache Feld; 66: Kopfzeile der Legende; klein: Kartenbreite
+  const HANDY_QUER = window.matchMedia("(max-height: 520px) and (min-width: 521px)");
+  const leiste = document.querySelector(".maptools"), windCtl = document.querySelector(".wb-wind-ctl"), mapwrap = document.querySelector(".mapwrap");
+  const quellenangabe = map.attributionControl.getContainer();
+  function kartenPlatz() {
+    if (windCtl.querySelector(".dragging")) return; // der Pfeil wird gerade gezogen; nachgeholt nach dem Loslassen
+    const klein = HANDY.matches || mapwrap.clientWidth < PLATZ.klein;
+    mapwrap.classList.toggle("karte-klein", klein);
+    mapwrap.style.setProperty("--quelle-hoch", `${quellenangabe.offsetHeight}px`);
+    // Reihenfolge wie auf dem Bildschirm: Das Suchfeld steht vorn (order: -1)
+    const teile = [$("sx-box"), ...leiste.querySelectorAll(klein ? ".tool, .leistenhinweis" : ".tool")].filter((e) => e.offsetWidth);
+    const ersteZeile = (e) => e.offsetTop < teile[0].offsetTop + 10;
+    for (const e of leiste.querySelectorAll(".zeilenende")) e.classList.remove("zeilenende");
+    for (let i = teile.length - 1; i >= 0; i--) {
+      if (!ersteZeile(teile[i])) continue;
+      teile[i].classList.add("zeilenende");
+      if (!i || ersteZeile(teile[i])) break;
+      teile[i].classList.remove("zeilenende"); // rutscht mit dem Rand in die nächste Zeile: dann endet die erste davor
+    }
+    const unten = (e) => (e.offsetWidth ? e.getBoundingClientRect().bottom : -Infinity);
+    const uLeiste = Math.max(...teile.filter((e) => e.id !== "map-offview" && e.id !== "map-modus").map(unten));
+    const uModus = unten($("map-modus")), uHinweis = Math.max(uModus, unten($("map-offview")));
+    // Auf der kleinen Karte stehen die Hinweise in der Leiste, also auch über dem Windfeld; sonst rechts daneben. Für das offene
+    // Feld zählt davon nur die Anleitung: Der Randhinweis kommt und geht beim Verschieben (siehe oben).
+    const platz = (hinweis) => unten(windCtl) - Math.max(uLeiste, klein ? hinweis : 0) - PLATZ.luecke, feld = windCtl.firstElementChild;
+    mapwrap.style.setProperty("--wind-hoch", `${Math.max(PLATZ.windMin, Math.floor(platz(uModus)))}px`);
+    mapwrap.style.setProperty("--legende-hoch", `${Math.max(PLATZ.legendeMin, Math.floor(unten(legendBox) - Math.max(uLeiste, uHinweis) - PLATZ.luecke))}px`);
+    windCtl.classList.toggle("flach", HANDY.matches);
+    windCtl.classList.toggle("eng", HANDY_QUER.matches);
+    if (S.windCtl.isOpen()) return;
+    if (feld.offsetHeight > platz(uHinweis)) windCtl.classList.add("flach");
+    if (feld.offsetHeight > platz(uHinweis) - PLATZ.marke) windCtl.classList.add("eng");
+  }
+  kartenPlatz();
+  if (window.ResizeObserver) { // im nächsten Bild statt sofort: Die Rechnung ändert selbst Größen
+    let bild = 0;
+    const neu = () => { cancelAnimationFrame(bild); bild = requestAnimationFrame(kartenPlatz); };
+    const ro = new ResizeObserver(neu);
+    for (const e of [leiste, windCtl, $("map-modus"), $("map-offview"), quellenangabe, map.getContainer()]) ro.observe(e);
+    for (const art of ["pointerup", "pointercancel"]) windCtl.addEventListener(art, neu);
+  }
+
   $("btn-draw").onclick = () => { if (S.mode === "poly") { setMode(null); S.tmpPts = []; drawTmp(); return; } S.tmpPts = []; drawTmp(); setMode("poly"); };
   $("btn-point").onclick = () => setMode(S.mode === "point" ? null : "point");
   // 0.9.2 (C2): Die Auswahl wirkt jetzt auch auf eine BEREITS erzeugte Kreisfläche – sie ist dort
@@ -679,7 +734,7 @@
   map.on("moveend zoomend", () => updateOffView());
   $("btn-undo").onclick = () => { S.tmpPts.pop(); drawTmp(); };
   $("btn-finish").onclick = () => {
-    if (S.tmpPts.length < 3) { $("map-hint").textContent = "Mindestens 3 Punkte setzen."; return; }
+    if (S.tmpPts.length < 3) { $("map-modus").textContent = "Mindestens 3 Punkte setzen."; return; }
     S.poly = S.tmpPts.slice(); S.tmpPts = []; drawTmp(); setMode(null);
     S.polyCircle = null; // handgezeichnet: Eckpunkte sind hier die einzige Bearbeitungsart (0.9.2 C2)
     savePoly("Brandfläche gezeichnet");
@@ -1275,7 +1330,7 @@
   const recalc = InteraktionUI.createRecalc({
     P,
     run: (_a, api) => runForecast(null, api.onProgress),
-    onStart: () => { if (S.windCtl) S.windCtl.progress.show(0, P.ensemble.runs, "Neuberechnung (Wind geändert) …"); },
+    onStart: () => { if (S.windCtl) S.windCtl.progress.show(0, P.ensemble.runs, "Rechnet …"); },
     onProgress: (d, t) => { if (S.windCtl) S.windCtl.progress.show(d, t); },
     onDone: (run) => {
       if (S.windCtl) S.windCtl.progress.hide();
@@ -1487,7 +1542,7 @@
   /** Knopf „Auf Lage zoomen“: der einzige Weg, auf dem die App den Ausschnitt selbst setzt. */
   function zoomToLage() {
     const b = lageBounds();
-    if (!b) { $("map-hint").hidden = false; $("map-hint").textContent = "Noch keine Lage: Brandfläche zeichnen und Prognose berechnen."; setTimeout(() => { $("map-hint").hidden = true; }, 5000); return false; }
+    if (!b) { mapNote("Noch keine Lage: Brandfläche zeichnen und Prognose berechnen.", 5000); return false; }
     map.fitBounds(b.pad(0.25), { maxZoom: 17 });
     return true;
   }
@@ -3520,9 +3575,7 @@
     },
     onIgnition(lat, lon, h) {
       const r = setIgnitionPoint(lat, lon, `Zündpunkt mit Radius ${Number($("sel-radius").value)} m aus Suchtreffer „${h.label}“ (${h.typ}, Quelle: ${h.quelle || "Eingabe"})`);
-      $("map-hint").hidden = false;
-      $("map-hint").textContent = `Zündpunkt aus Suchtreffer „${h.label}“ gesetzt (Radius ${r} m). Lage vor Ort prüfen.`;
-      setTimeout(() => { $("map-hint").hidden = true; }, 6000);
+      mapNote(`Zündpunkt aus Suchtreffer „${h.label}“ gesetzt (Radius ${r} m). Lage vor Ort prüfen.`, 6000);
     },
   });
   // ---------------------------------------------------------------- Kopfzeile, Tabs, Theme

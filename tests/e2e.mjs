@@ -3612,11 +3612,16 @@ try {
   check("0.9.3 (A): Leaflet-Tooltip bleibt Quelle des Textes (bindTooltip/getTooltip), wird aber nicht mehr angezeigt",
     quelle.verborgen && quelle.anzahl >= 1 && quelle.gleich, `${quelle.anzahl} Tooltip(s) verborgen, Inhalt deckungsgleich: ${quelle.gleich}`);
 
-  // Zeiger weg -> Fenster schließt
-  await pgH.mouse.move(5, 760);
+  // Zeiger weg -> Fenster schließt. Die Stelle wird gesucht: An einem festen Punkt kann ein anderer Marker mit eigenem Fenster liegen.
+  const leer = await pgH.evaluate(() => {
+    const k = document.getElementById("map").getBoundingClientRect(), frei = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && !!e.closest("#map") && !e.closest(".leaflet-marker-icon, .leaflet-interactive, .leaflet-control, .wb-hover"); };
+    for (let y = k.bottom - 20; y > k.top + 20; y -= 10) for (let x = k.left + 20; x < k.right - 20; x += 10) if ([[0, 0], [-8, 0], [8, 0], [0, -8], [0, 8]].every(([i, j]) => frei(x + i, y + j))) return [x, y];
+    return null;
+  });
+  await pgH.mouse.move(...leer);
   await pgH.waitForTimeout(300);
   check("0.9.3 (A): Fenster schließt, wenn der Zeiger das Fahrzeug verlässt",
-    await pgH.evaluate(() => { const b = document.querySelector("#map .wb-hover"); return !!b && b.hidden; }));
+    await pgH.evaluate(() => { const b = document.querySelector("#map .wb-hover"); return !!b && b.hidden; }), `freie Kartenstelle ${leer}`);
 
   // 0.9.12: Ohne OSM-Daten sind alle Standorte kritisch, die Texte großer Fahrzeuggruppen damit lang. Das Fenster schneidet
   // nichts still ab, und die Rückzugswarnung liegt immer im sichtbaren Teil – auch am Handy im Querformat.
@@ -4212,6 +4217,142 @@ try {
   await pg.context().close();
 } catch (e) {
   check("Testablauf 0.9.15 Fahrweg bei der Standortwahl", false, e.message);
+}
+
+// ------------------------------------------------------------------ Version 0.9.16: Bedienelemente der Karte überdecken sich nicht
+// Auftrag „Knöpfe freilegen“ vom 25.12.2026. Gemessen an 15 Punkten je Element (0.9.10 prüft nur die Mitte), mit Randhinweis,
+// weil gerade er auf den Knöpfen lag, und beim Zeichnen, weil die Leiste dann am höchsten ist.
+try {
+  const { fallenOsm } = await import("./synth-osm.mjs");
+  const pg = await newPage();
+  await ack(pg);
+  await pg.evaluate(() => window.__wb.demReady());
+  const la0 = 50.8045, lo0 = 7.3405;
+  await pg.evaluate((p) => window.__wb.setPolygon(p), Array.from({ length: 12 }, (_, k) => [la0 + (60 / 111195) * Math.cos((k / 6) * Math.PI), lo0 + (60 / (111195 * Math.cos((la0 * Math.PI) / 180))) * Math.sin((k / 6) * Math.PI)]));
+  await pg.evaluate((j) => window.__wb.injectOsm(j, "Testdaten (synthetisch)"), fallenOsm(la0, lo0));
+  await pg.evaluate(() => { document.querySelector("#btn-wx-sample").click(); window.__wb.run(); });
+  await pg.waitForFunction(() => { const s = window.__wb.state; return s.run && s.sug && s.sa; }, null, { timeout: 60000 });
+  await pg.evaluate(() => {
+    const LEISTE = ".maptools button, #sx-input", HINWEISE = ", #map-offview, #map-modus", ECKEN = ", .leaflet-control-zoom a, #btn-legend-toggle, .leaflet-control-layers-toggle", WIND = ", #wb-wind-toggle, .leaflet-control-scale-line";
+    /** Alles, was sichtbar, aber nicht vollständig frei ist. umfang: "leiste" (nur Knöpfe), "ohneWind" oder "alles" */
+    window.__verdeckt = (umfang = "alles") => {
+      const aus = [];
+      for (const e of document.querySelectorAll(LEISTE + (umfang === "leiste" ? "" : HINWEISE + ECKEN) + (umfang === "alles" ? WIND : ""))) {
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        let frei = 0;
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const t = document.elementFromPoint(r.left + 3 + ((r.width - 6) * i) / 4, r.top + 3 + ((r.height - 6) * j) / 2); if (t && (e.contains(t) || (e.id === "sx-input" && t.closest(".sx-field")) || (e.id === "wb-wind-toggle" && t.id === "wb-wind-flag"))) frei++; } // Die Marke klappt wie der Knopf
+        if (frei < 15) aus.push(`${e.id || e.className.toString().split(" ")[0]} ${Math.round(frei / 0.15)} %`);
+      }
+      return aus;
+    };
+    window.__leiste = () => [...document.querySelectorAll("#maptools-btns .tool")].filter((e) => e.offsetWidth).map((e) => e.id);
+  });
+  const stelle = async (w, h) => {
+    await pg.setViewportSize({ width: w, height: h });
+    // Klappzustände wie nach dem Öffnen auf diesem Gerät: Handy beide zu, Fenster bis 1200 px nur das Windfeld zu
+    await pg.evaluate(([la, lo, handy]) => {
+      for (const [id, auf] of [["wb-wind-toggle", !handy && innerWidth > 1200], ["btn-legend-toggle", !handy]]) { const e = document.getElementById(id); if ((e.getAttribute("aria-expanded") === "true") !== auf) e.click(); }
+      window.__wb.map.invalidateSize({ animate: false }); window.__wb.map.setView([la, lo], 16, { animate: false });
+    }, [la0, lo0, w <= 520 || h <= 520]);
+    await pg.waitForTimeout(250);
+  };
+  const GR = [[1280, 720], [1366, 650], [1536, 730], [1920, 950], [960, 950], [768, 1024], [390, 780], [360, 640], [740, 360], [667, 375], [932, 430]];
+  const mess = { prognose: [], zeichnen: [], leisteZu: [] }, knoepfe = {}, hinweisDa = [];
+  for (const [w, h] of GR) {
+    await stelle(w, h);
+    const n = `${w}x${h}`, nimm = async (z) => { const v = await pg.evaluate(() => window.__verdeckt()); if (v.length) mess[z].push(`${n}: ${v.join(", ")}`); };
+    hinweisDa.push(await pg.evaluate(() => document.querySelector("#map-offview").offsetHeight > 0));
+    await nimm("prognose");
+    await pg.evaluate(() => window.__wb.tools.setOpen(false)); await pg.waitForTimeout(120); await nimm("leisteZu");
+    await pg.evaluate(() => window.__wb.tools.setOpen(true));
+    await pg.click("#btn-draw"); await pg.waitForTimeout(120); await nimm("zeichnen"); knoepfe[n] = await pg.evaluate(() => window.__leiste());
+    await pg.click("#btn-draw"); await pg.waitForTimeout(60);
+  }
+  check("0.9.16: Nach der Prognose ist trotz Randhinweis jedes Bedienelement der Karte vollständig frei (PC, Tablet, Handy hoch und quer)",
+    hinweisDa.every(Boolean) && !mess.prognose.length, mess.prognose.join("; ") || `${GR.length} Fenstergrößen frei`);
+  check("0.9.16: Mit eingeklappter Werkzeugleiste ebenso", !mess.leisteZu.length, mess.leisteZu.join("; ") || `${GR.length} Fenstergrößen frei`);
+  check("0.9.16: Beim Zeichnen ebenso, die Anleitung liegt auf keinem Bedienelement und unter keinem", !mess.zeichnen.length, mess.zeichnen.join("; ") || `${GR.length} Fenstergrößen frei`);
+  check("0.9.16: Beim Zeichnen zeigt nur die kleine Karte allein die nötigen Knöpfe",
+    ["960x950", "390x780", "667x375"].every((n) => knoepfe[n].join() === "btn-draw,btn-undo,btn-finish") && ["1280x720", "768x1024"].every((n) => knoepfe[n].length === 7), JSON.stringify([knoepfe["390x780"], knoepfe["1280x720"]]));
+
+  // Mit weiteren Ebenen wächst die Quellenangabe auf mehrere Zeilen. Sie lag auf den Zoomknöpfen und dem Klappknopf der Legende.
+  const ebenen = (an) => pg.evaluate((a) => { for (const l of document.querySelectorAll(".leaflet-control-layers-overlays label")) if (/Rettungspunkte|Schummerung/.test(l.innerText) && l.querySelector("input").checked !== a) l.querySelector("input").click(); }, an);
+  await ebenen(true);
+  const mitEbenen = [];
+  for (const [w, h] of [[1280, 720], [768, 1024], [390, 780], [844, 390]]) {
+    await stelle(w, h);
+    const q = await pg.evaluate(() => { const e = document.querySelector(".leaflet-control-attribution"); return { h: Math.round(e.offsetHeight), kwf: /Datenurheber, www\.rettungspunkte-forst\.de/.test(e.innerText.replace(/\s+/g, " ")), v: window.__verdeckt("ohneWind") }; });
+    mitEbenen.push([`${w}x${h}`, q]);
+  }
+  await ebenen(false);
+  check("0.9.16: Mehrzeilige Quellenangabe (Rettungspunkte, Schummerung) verdeckt weder Zoom noch Legende und bleibt vollständig",
+    mitEbenen.every(([, q]) => q.h > 30 && q.kwf && !q.v.length), mitEbenen.map(([n, q]) => `${n}: ${q.h} px ${q.v.join(", ") || "frei"}`).join("; "));
+
+  // Der Randhinweis kommt und geht beim Verschieben: Das offene Windfeld bleibt dabei gleich hoch, sonst wandern die Regler unter dem Finger
+  await stelle(1280, 720);
+  const windH = () => pg.evaluate(() => [document.querySelector("#map-offview").hidden, document.querySelector(".wb-wind").offsetHeight, document.querySelector("#wb-wind-toggle").getAttribute("aria-expanded")]);
+  const mitH = await windH();
+  await pg.evaluate(([la, lo]) => window.__wb.map.setView([la, lo], 13, { animate: false }), [la0, lo0]); await pg.waitForTimeout(250);
+  const ohneH = await windH();
+  check("0.9.16: Offenes Windfeld behält seine Höhe, wenn der Randhinweis verschwindet", mitH[0] === false && ohneH[0] === true && mitH[1] === ohneH[1] && mitH[2] === "true", JSON.stringify([mitH, ohneH]));
+
+  // Anleitung und Sperre gelten in allen drei Kartenmodi, danach ist alles wie vorher
+  await stelle(390, 780);
+  const vorher = await pg.evaluate(() => window.__leiste());
+  const modi = [];
+  for (const id of ["btn-draw", "btn-point", "btn-addwater"]) {
+    await pg.click(`#${id}`); await pg.waitForTimeout(80);
+    const an = await pg.evaluate(() => ({ text: document.querySelector("#map-modus").innerText, rand: document.querySelector("#map-offview").offsetHeight, knoepfe: window.__leiste(), sperre: document.querySelector("#btn-tools-toggle").disabled }));
+    if (id === "btn-draw") { await pg.click("#btn-finish"); an.zuWenig = await pg.evaluate(() => document.querySelector("#map-modus").innerText); }
+    await pg.click(`#${id}`); await pg.waitForTimeout(80);
+    an.danach = await pg.evaluate(() => [document.querySelector("#map-modus").hidden, document.querySelector("#btn-tools-toggle").disabled, window.__leiste().join()]);
+    modi.push([id, an]);
+  }
+  check("0.9.16: Zeichnen, Zündpunkt und Entnahmestelle: Anleitung mit Abbruchweg, Leiste gesperrt, nach dem Abbrechen alles wie vorher",
+    modi.every(([id, a]) => /Abbrechen: blauer Knopf/.test(a.text) && a.rand === 0 && a.sperre && a.knoepfe[0] === id && a.danach[0] && !a.danach[1] && a.danach[2] === vorher.join())
+    && /^Mindestens 3 Punkte/.test(modi[0][1].zuWenig) && modi[1][1].knoepfe.length === 1, JSON.stringify(modi.map(([id, a]) => [id, a.text.slice(0, 40), a.knoepfe.length, a.danach])));
+
+  // iPhone SE und Anzeigezoom: Nicht alles hat Platz. Die Werkzeugknöpfe liegen dann vor dem Windfeld, eingeklappt ist auch das frei.
+  await stelle(320, 568);
+  const eng = await pg.evaluate(() => window.__verdeckt("leiste"));
+  await pg.evaluate(() => window.__wb.tools.setOpen(false)); await pg.waitForTimeout(150);
+  const engZu = await pg.evaluate(() => window.__verdeckt().filter((v) => /wb-wind|tools-toggle|sx-input|offview/.test(v)));
+  await pg.evaluate(() => window.__wb.tools.setOpen(true));
+  check("0.9.16: 320 × 568 px: Werkzeugknöpfe sind frei, mit eingeklappter Leiste auch das Windfeld", !eng.length && !engZu.length, JSON.stringify([eng, engZu]));
+
+  // SICHERHEITSRELEVANT: Wind von Hand gedreht, die Neuberechnung läuft. „manuell überschrieben“ und „Abbrechen“ sind immer ganz frei, auch
+  // wo nicht alles Platz hat, und das Feld behält seine Höhe. Mit der Fortschrittszeile IM Feld wuchs es unter die Werkzeugknöpfe.
+  const dreh = [], KNAPP = ["320x568", "568x320"];
+  for (const [w, h] of [[1280, 720], [1024, 768], [390, 780], [360, 640], [320, 568], [667, 375], [740, 360], [932, 430], [568, 320]]) {
+    await stelle(w, h);
+    dreh.push([`${w}x${h}`, await pg.evaluate(async () => {
+      const W = window.Windrose, S = window.__wb.state, hoch = () => document.querySelector(".wb-wind").offsetHeight, warte = () => new Promise((r) => setTimeout(r, 200));
+      const frei = (id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); let n = 0; for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = document.elementFromPoint(r.left + 2 + ((r.width - 4) * i) / 4, r.top + 2 + ((r.height - 4) * j) / 2); if (x && e.contains(x)) n++; } return n; };
+      const h0 = hoch(); window.__wb.setWindOverride(W.setDirection(W.emptyOverride(), 200)); await warte(); const h1 = hoch();
+      S.windCtl.progress.show(9, 24); await warte();
+      const r = { marke: frei("wb-wind-flag"), an: document.getElementById("wb-wind-flag").dataset.on, abbruch: frei("wb-wind-abort"), text: document.querySelector("#wb-wind-progress .ptext").innerText, hoehen: [h0, h1, hoch()], verdeckt: window.__verdeckt().filter((v) => !/scale-line/.test(v)) }; // Der Maßstab ist nur Anzeige
+      S.windCtl.progress.hide(); window.__wb.setWindOverride(null); return r;
+    })]);
+  }
+  check("0.9.16: Wind gedreht, Neuberechnung läuft: „manuell überschrieben“ und „Abbrechen“ sind ganz frei, das Windfeld behält seine Höhe",
+    dreh.every(([n, r]) => r.an === "1" && r.marke === 15 && r.abbruch === 15 && r.text === "Lauf 9/24" && Math.max(...r.hoehen) - r.hoehen[0] <= 2 && (KNAPP.includes(n) || !r.verdeckt.length)),
+    dreh.map(([n, r]) => `${n}: Marke ${r.marke}/15, Abbrechen ${r.abbruch}/15, ${r.hoehen.join("→")} px${r.verdeckt.length ? ", " + r.verdeckt.join(" ") : ""}`).join("; "));
+  await stelle(390, 780);
+  await pg.evaluate(() => window.__wb.setWindOverride(window.Windrose.setDirection(window.Windrose.emptyOverride(), 200)));
+  const auf = []; for (let k = 0; k < 2; k++) { await pg.click("#wb-wind-flag"); auf.push(await pg.evaluate(() => document.querySelector("#wb-wind-toggle").getAttribute("aria-expanded"))); }
+  await pg.evaluate(() => window.__wb.setWindOverride(null));
+  check("0.9.16: Tippen auf „manuell überschrieben“ klappt das Windfeld auf und wieder zu", auf.join() === "true,false", auf.join());
+
+  // Der Randhinweis gehört in den Ausdruck (0.9.12), Knöpfe und Anleitung nicht. Er steht jetzt in der Leiste, die sonst nicht gedruckt wird.
+  await stelle(1280, 720);
+  await pg.click("#btn-draw");
+  await pg.emulateMedia({ media: "print" }); await pg.waitForTimeout(200);
+  const druck = await pg.evaluate(() => { const s = (q) => [...document.querySelectorAll(q)].filter((e) => e.offsetWidth && getComputedStyle(e).visibility !== "hidden").length; return { hinweis: s("#map-offview"), text: document.querySelector("#map-offview").innerText.trim(), sonst: s(".maptools button, #sx-input, #map-modus, #btn-offview-fit"), lage: getComputedStyle(document.querySelector("#map-offview")).position }; });
+  await pg.emulateMedia({ media: null }); await pg.click("#btn-draw");
+  check("0.9.16: Ausdruck: Der Randhinweis steht weiter unter der Karte, Knöpfe und Anleitung nicht", druck.hinweis === 1 && druck.sonst === 0 && druck.lage === "static" && /^Die Lage setzt sich außerhalb des Kartenausschnitts fort\.$/.test(druck.text), JSON.stringify(druck));
+  await pg.context().close();
+} catch (e) {
+  check("Testablauf 0.9.16 Bedienelemente der Karte", false, e.message);
 }
 
 // Die CSP-Meldungen stammen aus der GEWOLLTEN Gegenprobe in Abschnitt 0.9.3 (C): ein nicht

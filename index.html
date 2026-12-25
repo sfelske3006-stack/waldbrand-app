@@ -35,14 +35,14 @@
   "js": ["vendor/leaflet/leaflet.js", "config.js", "js/params.js", "js/fuelhistory-params.js", "js/interaktion-params.js", "js/grid.js", "js/dem.js", "js/terrain.js", "js/model.js", "js/contour.js", "js/weather.js", "js/osm.js", "js/dispatch.js", "js/suggest.js", "js/protocol.js", "js/search.js", "js/search-ui.js", "js/water-params.js", "js/water.js", "js/water-ui.js", "js/safearea.js", "js/safearea-ui.js", "js/windrose.js", "js/vehicle-drag.js", "js/interaktion-ui.js", "js/fuelhistory.js", "js/fuelhistory-ui.js", "js/rollen.js", "js/hover.js", "js/validate.js", "js/app.js"]
 }
 </script>
-<script src="loader.js?v=0.9.15-prototyp"></script>
+<script src="loader.js?v=0.9.16-prototyp"></script>
 <!--/WB-LOADER-->
 </head>
 <body>
 <div id="app">
   <header class="warnbar" role="note" aria-label="Pflichthinweis">
     <span class="testbadge" id="hdr-test">TESTVERSION – nicht für den Einsatz</span>
-    <span class="hdr-version" id="hdr-version">Version 0.9.15-prototyp</span>
+    <span class="hdr-version" id="hdr-version">Version 0.9.16-prototyp</span>
     <strong>Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.</strong>
     <span id="hdr-status" class="hdr-status"></span>
     <span id="hdr-offline" class="hdr-offline" role="status" hidden></span>
@@ -94,14 +94,18 @@
           <button id="btn-addwater" class="tool" type="button">Entnahmestelle setzen</button>
           <button id="btn-fit" class="tool" type="button" title="Ansicht bewusst auf Brandfläche und Prognose setzen">Auf Lage zoomen</button>
         </div>
+        <!-- HINWEISE AN DER LEISTE (0.9.16). Sie liegen IN der Leiste und hängen so immer unter ihr, nie auf den Knöpfen
+             (css/app.css). Es ist immer nur einer zu sehen:
+             #map-modus: was bei Zeichnen, Zündpunkt und Entnahmestelle zu tun ist (bis 0.9.15 unten links unter Zoom und Maßstab).
+             #map-offview: dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht (0.9.1).
+             Kein Zwangszoom: der Ausschnitt bleibt, wo der Anwender ihn hingestellt hat. -->
+        <div id="map-modus" class="leistenhinweis anleitung" hidden role="status"></div>
+        <div id="map-offview" class="leistenhinweis" hidden role="status">
+          <span id="map-offview-text"></span>
+          <button type="button" class="btn small" id="btn-offview-fit">Auf Lage zoomen</button>
+        </div>
       </div>
       <div id="map-hint" class="maphint" role="status" hidden></div>
-      <!-- Dezenter Hinweis, wenn die Lage über den sichtbaren Ausschnitt hinausreicht (0.9.1).
-           Kein Zwangszoom: der Ausschnitt bleibt, wo der Anwender ihn hingestellt hat. -->
-      <div id="map-offview" class="mapoffview" hidden role="status">
-        <span id="map-offview-text"></span>
-        <button type="button" class="btn small" id="btn-offview-fit">Auf Lage zoomen</button>
-      </div>
       <!-- 0.9.4 (A), Festlegung Auftraggeber 06.12.2026: Legende ein-/ausklappbar wie Windfeld und
            Werkzeugleiste. Eingeklappt bleibt nur die Kopfzeile; alles andere (auch „Konturen/Raster“
            und die Teil-Legenden Rückzugsflächen und Wasser) liegt in #legend-body. -->

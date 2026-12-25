@@ -1515,7 +1515,7 @@ Karte mit **z-index 400** auf.
 | `.leaflet-map-pane` (die ganze Karte nach aussen) | **400** | – |
 | `.legend` (Legende) | 700 | **darueber** |
 | `.maptools` (Werkzeugleiste) | 800, bei offener Trefferliste 1001 | **darueber** |
-| `.maphint`, `.mapoffview` | 800 | **darueber** |
+| `.maphint`, `.mapoffview` (seit 0.9.16 `.leistenhinweis` in der Werkzeugleiste) | 800 | **darueber** |
 | `.leaflet-bottom/.leaflet-top` (Zoom, Massstab, Windfeld `.wb-wind`) | 1000 | **darueber** |
 | `.modal`, `.wb-drag-ghost` | 2000 | darueber (bleibt so) |
 
@@ -2429,7 +2429,8 @@ Messung in Chromium, Startansicht mit manuellem Wind, Legende offen, Raster 8 px
 | 1366 × 1024 | 66 % | 75 % | nichts | nichts |
 
 - **PC mit Maus, 1280 × 800:** Startet wie bisher offen. Mit manuellem Wind verdeckt das Feld dort „Zündpunkt + Radius“. Bei
-  1440 × 900 und 1920 × 1080 ist nichts verdeckt.
+  1440 × 900 und 1920 × 1080 ist nichts verdeckt. (Richtigstellung vom 25.12.2026: Gemessen war nur die Mitte der Knöpfe und
+  ohne den Randhinweis. Mit ihm waren auch dort Knöpfe verdeckt. Behoben in 0.9.16.)
 - Nicht auf echten Geräten geprüft.
 
 # Neu in 0.9.12: Fluchtwege gegen das Feuer, Ausdruck
@@ -2635,3 +2636,70 @@ Unit-Test vergleicht beides zusätzlich für jede dritte befahrbare Zelle in fü
 - Ein als offen gemeldeter Weg ist nicht vor Ort geprüft. Schranken, Tragfähigkeit, Breite und Wendemöglichkeit kennt die App nicht.
 - Der Vorrang ist streng: Auch 400 m Versatz werden in Kauf genommen, wenn näher kein Fahrweg offen bleibt. Ob das taktisch passt,
   muss die Feuerwehr entscheiden.
+
+# Neu in 0.9.16: Bedienelemente der Karte überdecken sich nicht mehr
+
+Auftrag vom 25.12.2026, Antwort „Knöpfe freilegen“.
+
+**Ursachen bis 0.9.15** (gemessen):
+
+1. Der Randhinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ lag oben in der Mitte und damit fast immer auf Knöpfen.
+2. Das Windfeld war fest „Fensterhöhe minus 290 px“ hoch. Wie viele Zeilen die Werkzeugleiste hat und dass die Kopfzeile nach der
+   Prognose wächst, ging nicht ein.
+3. Der Ebenenschalter lag am PC auf dem letzten Knopf der ersten Zeile.
+4. Die Anleitung zum Zeichnen lag unter Zoom, Maßstab und Windfeld.
+5. Die Quellenangabe wird mit weiteren Ebenen bis zu sechs Zeilen hoch und lag auf Zoom und Legende.
+
+| Regel | Wert | Status |
+|---|---|---|
+| Werkzeugknöpfe sind frei | Windfeld, Legende und Hinweise enden unter der Leiste, die Höhe wird gemessen (`kartenPlatz()` in `js/app.js`) | `[V]` |
+| Windfeld am PC | bleibt beim Start offen, wird kürzer und rollt in sich, mindestens 100 px | `[A]`, vorher angekündigt |
+| Randhinweis und offenes Windfeld | Das Windfeld ändert seine Höhe nicht, wenn der Hinweis beim Verschieben kommt und geht. Sonst wandern die Regler unter dem Finger | `[A]` |
+| „Kleine Karte“ | Handy (höchstens 520 px breit oder hoch) oder Karte schmaler als 560 px, etwa ein halbes Fenster am PC | `[A]` |
+| Knöpfe bei der Eingabe | Auf der kleinen Karte sind beim Zeichnen, beim Zündpunkt und bei der Entnahmestelle nur die dafür nötigen Knöpfe zu sehen | `[A]` |
+| Knopfhöhe im Querformat | 44 statt 48 px, Schrift 13 statt 14 px. Dafür meist zwei statt drei Zeilen | `[A]` |
+| Quellenangabe | vollständig, auf der kleinen Karte in 11 px Schrift | `[A]` |
+| Zu wenig Platz für alles | Die Werkzeugleiste liegt vor dem eingeklappten Windfeld. Leiste einklappen gibt es frei | `[A]` |
+| „manuell überschrieben“ | ist immer ganz zu sehen. Bei manuellem Wind liegt das eingeklappte Windfeld deshalb vor der Leiste | Sicherheitsvorgabe, Umsetzung `[A]` |
+| Fortschritt der Neuberechnung | eigenes Kästchen neben dem Windfeld, auf dem Handy quer links davon, nicht höher als das flachste Feld | `[A]` |
+| Kurztext im eingeklappten Feld | ohne „(manuell)“, das sagt die rote Marke daneben. Sonst wüchse das Feld beim Drehen um eine Zeile | `[A]` |
+
+**Messung** in Chromium: 56 Fenstergrößen (29 PC, 12 Tablet, 15 Handy hoch und quer), 55 Punkte je Bedienelement, auch die
+Hinweistexte. „Betroffen“ heißt: Mindestens ein Element ist nicht vollständig frei.
+
+| Zustand | betroffen 0.9.15 | betroffen 0.9.16 |
+|---|---|---|
+| Start | 41 | 2 |
+| nach der Prognose, mit Randhinweis | 55 | 2 |
+| beim Zeichnen | 56 | 2 |
+| Werkzeugleiste eingeklappt | 55 | 2 |
+| Ebene „Rettungspunkte“ an | 55 | 4 |
+| Windfeld und Legende von Hand geöffnet | 55 | 17 |
+| Wind von Hand gedreht, Windfeld wie beim Start | 56 | 4 |
+| dasselbe, während die Neuberechnung läuft | 56 | 9 |
+
+Beispiele nach der Prognose, freier Anteil des am stärksten verdeckten Knopfs, Höhe des Windfelds und Höhe der Leiste beim Zeichnen:
+
+| Fenster | 0.9.15 | 0.9.16 | Windfeld | Leiste beim Zeichnen |
+|---|---|---|---|---|
+| PC 1280 × 720 | Werkzeuge 0 % | 100 % | 430 → 382 px | 172 → 172 px |
+| PC 1366 × 768 | Werkzeuge 0 % | 100 % | 478 → 430 px | 172 → 172 px |
+| PC 1920 × 950 | Brandfläche zeichnen 0 % | 100 % | 609 → 609 px | 112 → 112 px |
+| Tablet 1024 × 768 | Zündpunkt + Radius 0 % | 100 % | 252 → 252 px | 232 → 232 px |
+| Handy 390 × 780 | Zündpunkt + Radius 36 % | 100 % | 110 → 110 px | 268 → 173 px |
+| Handy 667 × 375 | Zündpunkt + Radius 0 % | 100 % | 90 → 78 px | 214 → 94 px |
+
+**Grenzen**
+
+- **iPhone SE (320 × 568, auch über „Anzeigezoom“) und quer 568 × 320:** Für alles zugleich reicht der Platz nicht. Die
+  Werkzeugknöpfe sind frei, der Klappknopf des Windfelds ist teilweise verdeckt, bis man die Leiste einklappt. Quer liegt dann der
+  Randhinweis auf dem Zoomknopf „+“.
+- **Rettungspunkte auf dem Handy:** Bei 360 × 640 und 800 × 336 verdeckt die Leiste 11 bis 20 % vom Klappknopf des Windfelds.
+- **Manueller Wind in sehr kleinen Fenstern** (320 × 568, 568 × 320, PC 880 × 560): Das Windfeld verdeckt rund ein Drittel eines
+  Werkzeugknopfs. Die Marke „manuell überschrieben“ hat Vorrang.
+- **Während der Neuberechnung** (am PC rund 1 s, auf Handys nicht gemessen) liegt das Fortschrittskästchen in schmalen Fenstern zum Teil
+  auf der Legende, bei 915 × 412 auf den Zoomknöpfen. Die Marke und „Abbrechen“ sind in allen 56 Größen frei.
+- **Von Hand geöffnetes Windfeld auf dem Handy** liegt weiter auf einem Teil der Werkzeugknöpfe. Suchfeld,
+  „Werkzeuge“ und der Klappknopf des Windfelds sind frei.
+- **1400 × 780:** Beim Zeichnen braucht die Leiste eine Zeile mehr (172 statt 112 px), weil der Ebenenschalter Platz bekommt.
+- Nachgestellte Fenstergrößen, keine echten Geräte und kein anderer Browser. Eingeblendete Browserleisten verkleinern die Karte weiter.

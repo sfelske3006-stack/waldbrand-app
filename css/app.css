@@ -23,13 +23,13 @@
   :root:not([data-theme="light"]) {
     --bg: #0d1218; --surface: #161e27; --ink: #e9eef3; --muted: #a5b1bd; --line: #33414f;
     --accent: #e0483e; --accent-ink: #ffffff; --warn-bg: #ffd84d; --warn-ink: #1a1400;
-    --alert: #ff8a80; --ok: #7fd49b; --info: #8cc4ff; --focus: #8cc4ff; color-scheme: dark;
+    --alert: #ff8a80; --ok: #7fd49b; --info: #8cc4ff; --info-ink: #0d1218; --focus: #8cc4ff; color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0d1218; --surface: #161e27; --ink: #e9eef3; --muted: #a5b1bd; --line: #33414f;
   --accent: #e0483e; --accent-ink: #ffffff; --warn-bg: #ffd84d; --warn-ink: #1a1400;
-  --alert: #ff8a80; --ok: #7fd49b; --info: #8cc4ff; --focus: #8cc4ff; color-scheme: dark;
+  --alert: #ff8a80; --ok: #7fd49b; --info: #8cc4ff; --info-ink: #0d1218; --focus: #8cc4ff; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -68,7 +68,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
   pointer-events: auto; min-height: var(--tap); padding: 0 16px; border-radius: 6px;
   border: 2px solid var(--ink); background: var(--surface); color: var(--ink); font-weight: 600; cursor: pointer;
 }
-.tool.active { background: var(--info); color: #fff; border-color: var(--info); }
+.tool.active { background: var(--info); color: var(--info-ink, #fff); border-color: var(--info); }
 .tool.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 /* Ein-/Ausklappen der Werkzeugleiste (0.9.1). Das Suchfeld bleibt immer sichtbar, nur dieser
    Block klappt weg; Begründung in index.html. Trefferfläche wie alle Knöpfe: --tap.
@@ -84,41 +84,51 @@ button, select, input, textarea { font: inherit; color: inherit; }
   border-top: 9px solid currentColor; transition: transform .12s linear;
 }
 .tool-toggle[aria-expanded="false"] .tool-chev { transform: rotate(-90deg); }
-@media (max-width: 520px) { .tool-toggle-txt { display: none; } .tool-toggle { margin-right: 54px; } } /* 0.9.10: Platz für den Ebenenschalter, er lag auf dem Knopf */
+@media (max-width: 520px) { .tool-toggle-txt { display: none; } }
+/* QUELLENANGABE (0.9.16): Mit Rettungspunkten und weiteren Ebenen wird sie mehrzeilig. Sie lag dann auf den Zoomknöpfen (auch am PC)
+   und auf dem Handy auf dem Klappknopf der Legende. Ihre Höhe misst kartenPlatz() (--quelle-hoch), Legende und Meldung stehen
+   darüber. Links bleibt die Ecke mit Zoom und Maßstab frei; auf dem Handy hoch geht sie über die ganze Breite, die Ecke rückt hoch. */
+.leaflet-bottom.leaflet-right { max-width: calc(100% - 60px); }
+@media (max-height: 520px) and (min-width: 521px) { .leaflet-bottom.leaflet-right { max-width: calc(100% - 160px); } } /* hier steht der Maßstab neben dem Zoom */
+@media (max-width: 520px) {
+  .leaflet-bottom.leaflet-right { max-width: none; }
+  .leaflet-bottom.leaflet-left { bottom: calc(var(--quelle-hoch, 16px) - 6px); }
+}
+/* Kurze Meldung (mapNote, 0.9.9) – über Zoom und Maßstab, sonst verdecken sie auf dem Handy den Text; Quellenangabe bleibt frei */
 .maphint {
-  position: absolute; z-index: 800; left: 12px; bottom: 12px; max-width: min(520px, calc(100% - 24px));
+  position: absolute; z-index: 1100; left: 12px; bottom: calc(var(--quelle-hoch, 20px) + 6px); max-width: min(520px, calc(100% - 24px)); cursor: pointer;
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px; padding: 10px 14px; font-weight: 600;
 }
-/* 0.9.9: kurze Meldung (mapNote) – über Zoom und Maßstab, sonst verdecken sie auf dem Handy den Text; Quellenangabe bleibt frei */
-.maphint.meldung { z-index: 1100; bottom: 26px; cursor: pointer; }
-/* Hinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ (0.9.1).
-   LAGE AUF DER KARTE: oben MITTE. Die vier Ecken sind alle belegt – oben links die Werkzeugleiste,
-   oben rechts der Ebenenschalter von Leaflet, unten links Windfeld, Maßstab und Zoom, unten rechts
-   die Legende. Oben rechts platziert (erster Entwurf) hat der Hinweis den Legendenkasten und die
-   Darstellungsknöpfe „Konturen/Raster 25 m“ überdeckt und unklickbar gemacht (im E2E-Test
-   aufgefallen). Die Mitte ist frei: die Werkzeugleiste hat dort keine Bedienelemente. */
-.mapoffview {
-  position: absolute; z-index: 800; left: 50%; transform: translateX(-50%); top: 12px;
-  max-width: min(420px, calc(100% - 40px));
+/* Hinweise an der Leiste: „Die Lage setzt sich außerhalb des Kartenausschnitts fort“ (0.9.1) und die Anleitung zum Zeichnen.
+   LAGE AUF DER KARTE (0.9.16): direkt UNTER der Werkzeugleiste, rechts neben der Spalte des Windfelds (222 px) und über
+   der Legende, die ausweicht (--legende-hoch). Bis 0.9.15 lag der eine oben in der Mitte, bei fast jeder gemessenen
+   Fenstergröße auf Werkzeugknöpfen, die andere unten links unter Zoom und Maßstab. Kleine Karte: siehe Dateiende. */
+.leistenhinweis {
+  pointer-events: auto; position: absolute; top: calc(100% + 8px); left: 222px; right: 0; margin: 0 auto;
+  width: fit-content; max-width: 420px;
   background: var(--surface); color: var(--ink); border: 2px solid var(--ink); border-radius: 6px;
   padding: 8px 10px; font-size: 13px; font-weight: 600;
-  display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
 }
-.mapoffview .btn { min-height: var(--tap, 44px); white-space: nowrap; }
-@media (max-width: 760px) { .mapoffview { grid-template-columns: 1fr; justify-items: start; } }
+.leistenhinweis > span { flex: 1 1 150px; }
+.leistenhinweis .btn { min-height: var(--tap, 44px); white-space: nowrap; }
+.leistenhinweis.anleitung { max-width: 520px; font-size: 15px; }
+@media screen { .mapwrap[data-modus] #map-offview { display: none; } } /* im Druck bleibt er stehen */
 /* HÖHENSCHRANKE (0.9.1): Der Kasten nimmt die Legenden der Prognose, der Rückzugsflächen und – nur
    bei offenem Reiter „Wasser“ – des Wassermoduls auf. Ohne Schranke wuchs er in einer vollen Lage
    auf 837 px und verdeckte bei 854 px Kartenhöhe fast die ganze rechte Kartenseite. Jetzt höchstens
    60 % der Kartenhöhe mit eigenem Rollbalken; die Darstellungsknöpfe „Konturen/Raster“ stehen oben
-   und bleiben damit immer erreichbar. */
+   und bleiben damit immer erreichbar. 0.9.16: Der Kasten endet außerdem unter Werkzeugleiste und Randhinweis
+   (--legende-hoch, gemessen in js/app.js). */
 .legend {
-  position: absolute; z-index: 700; right: 12px; bottom: 28px; background: var(--surface); color: var(--ink);
+  position: absolute; z-index: 700; right: 12px; bottom: calc(var(--quelle-hoch, 20px) + 8px); background: var(--surface); color: var(--ink);
   border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: grid; gap: 3px; max-width: 250px;
-  max-height: 60%; overflow-y: auto; overscroll-behavior: contain;
+  max-height: min(60%, var(--legende-hoch, 60%)); overflow-y: auto; overscroll-behavior: contain;
 }
+@media (min-width: 861px) { .legend { max-width: min(250px, calc(100% - 246px)); } } /* schmale Karte neben dem Bedienteil: nicht unter das Windfeld */
 /* 0.9.8: Bei offenem Kartenfenster treten Werkzeugknöpfe, Windfeld, Legende, Zoom, Maßstab und Randhinweis
    zurück (js/app.js, popupopen/popupclose). Sie lagen über dem Fenster und machten dessen Knöpfe unbedienbar. */
-.mapwrap.fenster-offen :is(.maptools .tool, .legend, .mapoffview, .wb-wind, .leaflet-control-zoom, .leaflet-control-scale) { visibility: hidden; }
+.mapwrap.fenster-offen :is(.maptools .tool, .legend, .leistenhinweis, .wb-wind, .leaflet-control-zoom, .leaflet-control-scale) { visibility: hidden; }
 .mapwrap.fenster-offen .leaflet-control:has(> .wb-wind) { pointer-events: none; }
 .lg-title { font-weight: 700; }
 /* 0.9.4 (A): Klappknopf der Legende, gleiche Bauart wie beim Windfeld (.wb-wind-toggle). Höhe --tap,
@@ -358,10 +368,51 @@ td.num, th.num { text-align: right; }
 @media (max-width: 520px), (max-height: 520px) { /* 0.9.10: auch im Querformat */
   .tool { min-height: 48px; padding: 0 10px; font-size: 14px; }
   .maptools { gap: 6px; left: 8px; right: 8px; top: 8px; }
-  .legend { font-size: 11px; padding: 6px; bottom: 22px; right: 8px; }
+  .legend { font-size: 11px; padding: 6px; bottom: calc(var(--quelle-hoch, 16px) + 4px); right: 8px; }
 }
-@media (max-height: 520px) { .legend { max-height: 45%; } } /* sonst lag der Klappknopf unter den Werkzeugknöpfen */
+@media (max-height: 520px) { .legend { max-height: min(45%, var(--legende-hoch, 45%)); } } /* sonst lag der Klappknopf unter den Werkzeugknöpfen */
 @media (max-width: 520px) {
   .layout { grid-template-rows: 64vh auto; }
 }
+/* 0.9.16 KLEINE KARTE (Klasse „karte-klein“, setzt kartenPlatz() in js/app.js): Handy hoch und quer, schmales Fenster am PC.
+   Hinweise stehen als letztes Element IN der Leiste statt darunter und brauchen dort meist keine eigene Zeile.
+   Randhinweis: „Auf Lage zoomen“ steht bei ausgeklappter Leiste schon daneben, der eigene Knopf entfällt so lange.
+   Eingabe (Zeichnen, Zündpunkt, Entnahmestelle): Die Leiste zeigt nur noch deren Knöpfe, weil die Karte zum Antippen gebraucht
+   wird. Mit allen Knöpfen und dem Text war sie auf 390 × 499 px bis auf Reste zugedeckt.
+   Nur Bildschirm: Der Druck hat eigene Maße (css/print.css). */
+@media screen {
+  .karte-klein .maptools { align-items: flex-start; }
+  .karte-klein .leistenhinweis { position: static; flex: 1 1 150px; max-width: none; margin: 0; padding: 4px 10px; font-size: 13px; line-height: 1.25; }
+  .karte-klein .anleitung { flex-basis: 200px; }
+  .karte-klein #map-offview { min-height: 44px; }
+  .karte-klein .maptools-btns[hidden] ~ #map-offview { flex-basis: 300px; }
+  .karte-klein .maptools-btns:not([hidden]) ~ .leistenhinweis .btn { display: none; }
+  .karte-klein[data-modus] .maptools-btns .tool:not(.active, #btn-undo, #btn-finish) { display: none; }
+  .karte-klein .leaflet-control-attribution { font-size: 11px; line-height: 1.2; }
+}
+@media screen and (max-width: 380px) { .karte-klein .leistenhinweis { font-size: 12px; padding: 3px 8px; } }
+/* Handy quer: zwei Zeilen statt drei. „Werkzeuge“ steht nur bei eingeklappter Leiste neben dem Pfeil. */
+@media screen and (max-height: 520px) and (min-width: 521px) {
+  .maptools { top: 6px; }
+  .tool, .maptools .sx-input { min-height: 44px; }
+  .tool { padding: 0 8px; font-size: 13px; }
+  .tool-toggle[aria-expanded="true"] .tool-toggle-txt { display: none; }
+  .karte-klein .leistenhinweis { font-size: 12px; }
+}
+/* … mit der Karte über dem Bedienteil (rund 200 px hoch): Bei eingeklappter Leiste steht der Randhinweis samt Knopf links neben dem Windfeld */
+@media screen and (max-height: 520px) and (min-width: 521px) and (max-width: 860px) {
+  .karte-klein .maptools-btns[hidden] ~ #map-offview { position: absolute; top: calc(100% + 6px); left: 0; right: auto; width: min(430px, calc(100% - 345px)); }
+  .leistenhinweis > span { flex-basis: 110px; }
+}
+/* Sehr kleines Handy (iPhone SE, Anzeigezoom): sonst eine Zeile mehr */
+@media screen and (max-width: 340px), screen and (max-height: 340px) {
+  .tool, .maptools .sx-input { min-height: 44px; }
+  .tool { padding: 0 6px; font-size: 12px; }
+}
+@media screen and (max-width: 340px) { .karte-klein .leistenhinweis { font-size: 11px; } }
+@media screen and (max-height: 340px) and (max-width: 640px) { .maptools-btns:not([hidden]) ~ #map-offview { display: none; } } /* „Auf Lage zoomen“ ist zu sehen, für den Satz bleibt keine Zeile */
+/* 0.9.16: Letztes Element der ersten Zeile, gesetzt von kartenPlatz() in js/app.js: rechts bleibt Platz für den Ebenenschalter.
+   Er lag am PC auf dem jeweils letzten Knopf (auf dem Handy seit 0.9.10 behoben). Nur die erste Zeile: Ein Rand für
+   die ganze Leiste kostet je nach Breite eine zusätzliche Zeile. */
+.maptools .zeilenende { margin-right: 54px; }
 .ready-label.r2 { border-style: dotted; opacity: .9; font-size: 11px; }

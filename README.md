@@ -1,4 +1,4 @@
-# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.15-prototyp)
+# Waldbrand-Lagebild Neunkirchen-Seelscheid (Prototyp, Version 0.9.16-prototyp)
 
 > **TESTVERSION – nicht für den Einsatz.** **Modellprognose, unvalidiert. Keine Handlungsanweisung. Entscheidung und Verantwortung liegen bei der Einsatzleitung.**
 
@@ -74,6 +74,29 @@ Google Maps (optional): In `config.js` `googleMapsApiKey` eintragen. Erst dann e
 11. **Szenario B** (z. B. „Wind aus 270°“) neben A vergleichen; der Vergleich zeigt zusätzlich eine Kennzahlentabelle mit Differenzen und kann **A und B gleichzeitig** zeichnen (durchgezogen/gestrichelt, ohne Farbe unterscheidbar).
 12. **Protokoll**: lokale Hash-Kette (SHA-256), Export als JSON und GeoJSON.
 13. **Drucken / PDF** (Reiter „Protokoll“, auch Strg+P): Blatt 1 zeigt den eingestellten Kartenausschnitt mit Legende, dahinter folgt eine Einsatzübersicht mit Uhrzeiten, danach alle Abschnitte. Vorher die Karte so einstellen, wie sie gedruckt werden soll.
+
+## Änderungen in Version 0.9.16
+
+Auftrag vom **25.12.2026** („Knöpfe freilegen“): Windfeld, Hinweise, Legende und Ebenenschalter liegen **nicht mehr auf den
+Werkzeugknöpfen**. Messwerte und Annahmen: [docs/assumptions.md](docs/assumptions.md), Abschnitt „Neu in 0.9.16“.
+
+- **Gemessen in 56 Fenstergrößen**, nach einer Prognose: Bisher war in 55 davon mindestens ein Bedienelement ganz oder teilweise
+  verdeckt, jetzt noch in 2 (iPhone SE hoch und quer). Bei 1280 × 720 war „Werkzeuge“ gar nicht zu treffen, bei 1920 × 950
+  „Brandfläche zeichnen“.
+- **Windfeld und Legende enden unter der Werkzeugleiste.** Die App misst den Platz, statt mit festen Maßen zu rechnen. Bei niedrigen
+  Fenstern ist das offene Windfeld etwas kürzer (1280 × 720: 382 statt 430 px) und rollt in sich.
+- **Der Hinweis „Die Lage setzt sich außerhalb des Kartenausschnitts fort“** hängt unter der Leiste statt auf den Knöpfen.
+- **Die Anleitung beim Zeichnen** steht jetzt ebenfalls dort. Bisher lag sie unten links unter Zoom und Maßstab. Neu ist der Satz,
+  wie man abbricht. Zündpunkt und Entnahmestelle sperren das Einklappen der Leiste jetzt genauso wie das Zeichnen.
+- **Neuberechnung nach dem Drehen am Windpfeil:** Fortschritt und „Abbrechen“ stehen jetzt neben dem Windfeld statt darin. Das Feld
+  behält seine Höhe. Bisher war „Abbrechen“ im offenen Feld auf den meisten Bildschirmen aus dem Bild gerollt. „manuell überschrieben“
+  ist in allen gemessenen Größen ganz zu sehen, ein Tippen darauf klappt das Feld auf oder zu.
+- **Handy und schmale Fenster:** Beim Zeichnen, beim Zündpunkt und bei der Entnahmestelle zeigt die Leiste nur die Knöpfe, die
+  dafür gebraucht werden. Danach sind alle wieder da. Im Querformat hat die Leiste meist zwei statt drei Zeilen.
+- **Dabei behoben:** Mit weiteren Ebenen, etwa den Rettungspunkten, wird die Quellenangabe mehrzeilig. Sie lag dann auf den
+  Zoomknöpfen (auch am PC) und auf dem Handy auf der Legende. Außerdem war der gewählte Werkzeugknopf nachts kaum lesbar.
+- **Unverändert:** Wer das Windfeld auf dem Handy von Hand öffnet, verdeckt damit einen Teil der Knöpfe, bis er es wieder schließt.
+- Nicht auf echten Geräten geprüft.
 
 ## Änderungen in Version 0.9.15
 

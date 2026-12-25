@@ -51,7 +51,7 @@ html.druck :is(.w-chart, #fh-chart) { width: 420px !important; }
 
   .nur-druck { display: block !important; }
   span.nur-druck { display: inline !important; }
-  .nur-schirm, #veh-table, .tabs, .maptools, .maphint, .progress, .modal:not(#modal-ack),
+  .nur-schirm, #veh-table, .tabs, .maptools > :not(#map-offview), .maphint, .progress, .modal:not(#modal-ack),
   .btn, .btnrow, .filebtn, .vehfilter, .check, .grid2, .row, .override, .tw-box, .panel :is(select, input, textarea), .panel label:has(select, input),
   .leaflet-control-zoom, .leaflet-control-layers, .leaflet-control-attribution, .leaflet-popup-pane, .wb-hover,
   .wb-wind-toggle, .wb-wind-body, .wb-wind-progress, .wb-wind-flag[data-on="0"], .lg-toggle, .lg-mode,
@@ -73,8 +73,9 @@ html.druck :is(.w-chart, #fh-chart) { width: 420px !important; }
   .leaflet-control .wb-wind { width: 132px; padding: 6px; max-height: none; overflow: visible; }
   .leaflet-control .wb-wind .wb-wind-svg { width: 92px; }
   .leaflet-control .wb-wind .wb-wind-label { min-height: 0; }
-  .mapwrap.fenster-offen :is(.legend, .mapoffview, .wb-wind, .leaflet-control-scale) { visibility: visible !important; } /* Fenster selbst wird nicht gedruckt */
-  .mapoffview:not([hidden]) { position: static; transform: none; display: block; max-width: none; margin: 4px 0 0; padding: 0; border: 0; font-size: 12px; }
+  .mapwrap.fenster-offen :is(.legend, .leistenhinweis, .wb-wind, .leaflet-control-scale) { visibility: visible !important; } /* Fenster selbst wird nicht gedruckt */
+  .maptools { position: static; display: block; } /* nur der Randhinweis bleibt übrig */
+  #map-offview:not([hidden]) { position: static; display: block; width: auto; max-width: none; margin: 4px 0 0; padding: 0; border: 0; font-size: 12px; }
 
   /* Legende: unter der Karte, immer aufgeklappt (auf Handy und Tablet ist sie eingeklappt) */
   .legend { position: static; max-width: none; max-height: none; overflow: visible; margin: 4px 0 8px; padding: 4px 6px; font-size: 11px; }

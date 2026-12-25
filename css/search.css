@@ -106,6 +106,14 @@
   .sx-input { font-size: 16px; } /* iOS: kein Auto-Zoom unter 16 px */
   .sx-opt { min-height: 52px; }
 }
+/* 0.9.16: Schmale Karte neben dem Bedienteil (420 bis 620 px): Suchfeld, „Werkzeuge“ und Ebenenschalter in einer Zeile.
+   Das Feld wächst weiter in den freien Platz; die Zahl ist nur die Breite, ab der umgebrochen wird. */
+@media (min-width: 861px) and (max-width: 1060px) and (min-height: 521px) { .sx-box { flex-basis: 200px; } }
+/* 0.9.16 Handy quer: Das Suchfeld teilt sich die Zeile mit den Knöpfen, die Leiste kommt so mit zwei statt drei Zeilen aus. */
+@media (max-height: 520px) and (min-width: 521px) {
+  .sx-box { flex: 1 1 190px; max-width: 300px; }
+  .sx-list, .sx-card, .sx-status { right: auto; width: 460px; }
+}
 @media print { .sx-box { display: none !important; } }
 
 /* ---------------------------------------------------------- Ortsnamen im Luftbild (neu in 0.9.1)

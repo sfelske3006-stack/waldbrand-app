@@ -117,6 +117,7 @@
       if (persist) writeOpen(open);
     }
     toggle.addEventListener("click", () => setOpen(!open));
+    flag.addEventListener("click", () => setOpen(!open)); // 0.9.16: Die Marke liegt eingeklappt auf dem oberen Rand des Knopfs
     applyOpen();
 
     let base = (opt.getBase && opt.getBase()) || { windDirDeg: 0, windKmh: 0, gustKmh: null };
@@ -150,7 +151,8 @@
       const aria = W().ariaLabel({ dirDeg: e.dirDeg, kmh: e.kmh, gustKmh: e.gustKmh });
       svg.setAttribute("aria-valuenow", String(Math.round(W().norm(e.dirDeg))));
       svg.setAttribute("aria-valuetext", `${aria}${W().isManual(ov) ? ", manuell überschrieben" : ", echtes Wetter"}`);
-      labelEl.textContent = `${lbl}${W().isManual(ov) ? " (manuell)" : ""}`;
+      labelEl.textContent = lbl;
+      if (W().isManual(ov)) labelEl.insertAdjacentHTML("beforeend", ' <span class="wb-wind-man">(manuell)</span>');
       slider.value = String(Math.round(e.kmh * 2) / 2);
       out.textContent = `${numDe(e.kmh, 1)} km/h`;
       const manual = W().isManual(ov);
@@ -242,7 +244,7 @@
         show(done, total, text) {
           prog.hidden = false;
           prog.querySelector(".bar").style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
-          prog.querySelector(".ptext").textContent = text || `Ensemble-Lauf ${done} von ${total}`;
+          prog.querySelector(".ptext").textContent = text || `Lauf ${done}/${total}`;
         },
         hide() { prog.hidden = true; },
         onAbort(fn) { $("wb-wind-abort").onclick = fn; },

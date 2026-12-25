@@ -150,7 +150,7 @@ Parameter `js/interaktion-params.js` (`PARAMS.interaktion`), Stile `css/interakt
 | Thema | Gewählt | Alternativen | Begründung |
 |---|---|---|---|
 | Platz auf der Karte | Windpfeil als **Leaflet-Control unten links**, zuletzt hinzugefügt und damit über Maßstab und Zoom | Werkzeugleiste oben links, Seitenleiste, eigener Reiter | Die Werkzeugleiste `.maptools` ist seit 0.5.0 mit Suchfeld und sechs Knöpfen voll (bis 0.9.0 sieben; der Knopf „Mein Standort“ wurde in 0.9.1 auf Festlegung des Auftraggebers ersatzlos entfernt); die Legende sitzt unten rechts. Leaflet stellt in den unteren Ecken jedes neue Control **vor** die vorhandenen, deshalb liegt der Pfeil oben und Maßstab/Zoom bleiben sichtbar (im E2E-Test geprüft). |
-| Höhe des Bedienelements | bei der Integration begrenzt: kleineres Pfeilfeld (132 px), kompaktere Zeilen, `max-height: calc(100vh - 290px)` mit eigenem Rollbalken | unverändert übernehmen | Unverändert war das Element 649 px hoch und wuchs in einer 730 px hohen Karte über den oberen Rand hinaus – es verdeckte das Suchfeld und machte es unklickbar (im E2E-Test aufgefallen). Jetzt 510 px. |
+| Höhe des Bedienelements | bei der Integration begrenzt: kleineres Pfeilfeld (132 px), kompaktere Zeilen, `max-height: calc(100vh - 290px)` mit eigenem Rollbalken | unverändert übernehmen | Unverändert war das Element 649 px hoch und wuchs in einer 730 px hohen Karte über den oberen Rand hinaus – es verdeckte das Suchfeld und machte es unklickbar (im E2E-Test aufgefallen). Jetzt 510 px. **Seit 0.9.16** gemessen statt fest: `--wind-hoch`, siehe „Platz auf der Karte“. |
 | Parameter | eigene Datei `js/interaktion-params.js` | Block in `js/params.js` | Wie beim Wassermodul: konfliktfrei hinzufügbar. Fehlt die Datei, arbeiten die Module mit ihren eigenen DEFAULTS weiter. |
 | Richtung ziehen, Stärke am Regler | getrennt; Radiusmodus als abschaltbare Zugabe | beides am Pfeilradius | Auf dem Tablet mit Handschuhen würde ein Radiusgriff beide Werte gleichzeitig verstellen. |
 | Tastatur | nur am fokussierten Pfeil, **keine globalen Kürzel** | globale Taste `w` | Die Suche behandelt ihre Tasten ebenfalls nur am Eingabefeld; so gibt es keine Überschneidung. |
@@ -308,6 +308,21 @@ Kennzeichnung in `js/app.js` (`vehCard`, `renderVehicleMarkers`).
 | Eingangsprüfung | eigenes Modul `js/validate.js` (`WbValidate.vehicles`), **Positivliste** der 28 übernommenen Felder | Prüfung in `js/app.js` lassen, Negativliste verbotener Feldnamen, Schema-Bibliothek (ajv/zod) | In `js/app.js` war die Prüfung nur über die Oberfläche testbar; als DOM-freies Modul ist sie Fall für Fall prüfbar (`tests/eingaben.test.mjs`). Eine Negativliste müsste jeden künftigen Angriffsnamen kennen – die Positivliste kennt nur das Schema und ist an der echten Liste gemessen (Test schlägt an, wenn ein Feld verloren geht). Eine Schema-Bibliothek wäre die erste Fremdabhängigkeit im Browser und bräuchte einen Build. |
 | Zahlen aus Fremddaten | eigener Wandler: nur echte Zahl oder nicht leere Zeichenkette | `Number(x)`, `parseFloat(x)` | Gemessen: `Number("")`, `Number(null)`, `Number([])` und `Number(false)` sind **alle 0** – bei `lat`/`lon` also eine gültige Koordinate im Golf von Guinea. `parseFloat("50,85 Nord")` wäre 50 und damit eine stille Falschangabe. |
 | Unplausibler Standort | **Hinweis** mit gerundetem Fenster (NRW, Deutschland), Fahrzeug wird übernommen | harter Fehler, Prüfung gegen Gemeindegrenzen (DVG1) | Ein harter Fehler würde Fahrzeuge aus Nachbarkreisen aus der Liste werfen – genau die, die bei einer Großlage kommen. Die Gemeindegrenzen liegen vor, der Rechtecktest reicht aber für „Zahlendreher oder Spalten vertauscht“ und bleibt erklärbar. |
+
+## Platz auf der Karte (0.9.16)
+
+Auftrag vom 25.12.2026. Messwerte: [assumptions.md](assumptions.md), Abschnitt „Neu in 0.9.16“. Alles rechnet `kartenPlatz()` in
+`js/app.js`; die Stile lesen nur `--wind-hoch`, `--legende-hoch`, `--quelle-hoch` und die Klassen `karte-klein`, `flach`, `eng`, `zeilenende`.
+
+| Thema | Gewählt | Alternativen | Begründung |
+|---|---|---|---|
+| Höhe von Windfeld und Legende | **messen**: Unterkante der Leiste, neu bei jeder Größenänderung (`ResizeObserver`, höchstens einmal je Bild) | feste Maße je Fenstergröße | Die Höhe der Leiste hängt von Breite, Schrift, Modus und Hinweisen ab, die der Kopfzeile von der Wetterquelle. Feste Maße passten nur zu den Größen, an denen sie eingestellt waren. |
+| Hinweise | **in** der Leiste (`.leistenhinweis`), am PC darunter gehängt, auf der kleinen Karte als letztes Element der Zeile | eigene Lage auf der Karte | Was Teil der Leiste ist, kann nicht auf ihr liegen. Auf dem Handy kostet der Hinweis so meist keine Zeile. |
+| Kleine Karte | Klasse `karte-klein` nach **Kartenbreite** | `@media` nach Fensterbreite, `@container` | Neben dem Bedienteil ist die Karte 440 px schmaler als das Fenster. `@container` verlangt Größen-Containment, das in den Ausdruck eingreift. |
+| Während des Ziehens am Windpfeil | keine Neuberechnung, erst nach dem Loslassen | sofort | Der Pfeil darf nicht unter dem Finger wegrutschen. |
+| Zu wenig Platz | Leiste (z 800) vor dem eingeklappten Windfeld (z 750), offenes Windfeld (z 1000) davor | Windfeld immer oben | Beide lassen sich einklappen, und der jeweils nötige Klappknopf bleibt erreichbar. |
+| Manueller Wind | eingeklapptes Windfeld wieder vor der Leiste (z 1000) | Marke an den unteren Rand, Marke in die Leiste | „manuell überschrieben“ muss immer zu sehen sein. Am unteren Rand läge sie auf dem Handy quer auf der Quellenangabe. |
+| Fortschritt der Neuberechnung | **neben** dem Windfeld (`.wb-wind-progress`, absolut am Bedienelement) | im Feld (bis 0.9.15), im Klappknopf | Im Feld machte er es rund 65 px höher: Der Pfeil wanderte, auf dem Handy geriet die Marke unter die Knöpfe. Im Klappknopf könnte ein Tippen zum Öffnen die Rechnung abbrechen. |
 
 ## Laufzeit (gemessen im Test, Chromium in der Sandbox)
 
